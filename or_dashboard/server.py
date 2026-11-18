@@ -1,0 +1,142 @@
+"""The small web server (Python standard library only). It serves three pages and a JSON API.
+
+    /            the live OR screen (during the run and, on the same screen, the end count)
+    /kit         the kit-list editor
+    /engineer    the numbers (not linked from the OR screen)
+
+The pages ask /api/state about once per second. Answers and Confirm POST to /api/<action>.
+There is no start, pause or auto-look action: the dashboard is always looking while the robot is ready.
+"""
+import json
+import os
+import socket
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import HERE
+
+STATIC = os.path.join(HERE, "static")
+PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html"}
+FILES = {"or.css": "text/css", "live.css": "text/css", "live.js": "application/javascript", "kit.js": "application/javascript",
+         "engineer.js": "application/javascript", "draw.js": "application/javascript",
+         "map.js": "application/javascript"}
+MAX_BODY = 64 * 1024
+
+
+def make_handler(engine):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "or_dashboard"
+
+        def log_message(self, fmt, *args):      # keep the console quiet: one line per POST only
+            if self.command == "POST":
+                print("  %s %s" % (self.command, self.path))
+
+        def _send(self, code, body, ctype="application/json"):
+            data = body if isinstance(body, bytes) else body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype + ("; charset=utf-8" if not ctype.startswith("image") else ""))
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _json(self, obj, code=200):
+            self._send(code, json.dumps(obj))
+
+        def _file(self, name, ctype):
+            with open(os.path.join(STATIC, name), "rb") as f:
+                self._send(200, f.read(), ctype)
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path in PAGES:
+                return self._file(PAGES[path], "text/html")
+            if path.startswith("/static/") and path[8:] in FILES and os.path.exists(os.path.join(STATIC, path[8:])):
+                return self._file(path[8:], FILES[path[8:]])
+            if path == "/api/state":
+                return self._json(engine.snapshot())
+            if path == "/api/engineer":
+                return self._json(engine.engineer())
+            if path == "/camera.jpg":                # the newest camera frame; the screens never reach the camera
+                jpeg = engine.camera.latest()[0] if engine.camera else None
+                if jpeg is None:
+                    return self._send(503, "no camera picture", "text/plain")
+                return self._send(200, jpeg, "image/jpeg")
+            self._send(404, "not found", "text/plain")
+
+        def do_POST(self):
+            path = self.path.split("?", 1)[0]
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if n > MAX_BODY:
+                return self._json({"ok": False, "error": "request too large"}, 413)
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+            except ValueError:
+                return self._json({"ok": False, "error": "bad request"}, 400)
+            if not isinstance(body, dict):
+                body = {}
+            actions = {
+                "/api/look": lambda: engine.look_now(),
+                "/api/answer": lambda: engine.answer(str(body.get("id", "")), str(body.get("answer", ""))),
+                "/api/confirm": lambda: engine.confirm(str(body.get("who", "")), bool(body.get("force")),
+                                                      str(body.get("note", ""))),
+                "/api/recount": lambda: engine.recount(),
+                "/api/abandon": lambda: engine.abandon(),
+                "/api/kit": lambda: engine.set_kit(body.get("kit")),
+                "/api/tray": lambda: engine.set_tray(body.get("tray") or {}),
+                # real robot: Look / Removed start a countdown; the arm moves only when it ends (Cancel stops it)
+                "/api/press": lambda: engine.press(str(body.get("kind", "")), _int(body.get("id"))),
+                "/api/cancel": lambda: engine.cancel(),
+                "/api/mode": lambda: engine.set_mode(str(body.get("mode", ""))),
+                "/api/calib/point": lambda: engine.calib_point(_int(body.get("id")), float(body.get("u", -1)),
+                                                               float(body.get("v", -1)), body.get("image")),
+                "/api/calib/save": lambda: engine.calib_save(),
+                "/api/calib/clear": lambda: engine.calib_clear(),
+                "/api/shape": lambda: engine.set_shape(body.get("type"), body.get("shape") or {}),
+            }
+            fn = actions.get(path)
+            if fn is None:
+                return self._send(404, "not found", "text/plain")
+            try:
+                ok, err = fn()
+            except (TypeError, ValueError):
+                ok, err = False, "bad request"
+            self._json({"ok": ok, "error": err})
+
+    return Handler
+
+
+def _int(v):
+    try:
+        return int(v) if v is not None and v != "" else None
+    except (TypeError, ValueError):
+        return None
+
+
+def exclusive_bind(sock):
+    """Make a listening socket fail if another program already holds the port.
+    On Windows SO_REUSEADDR lets a second program bind the same port silently (seen in the lab: a sim
+    dashboard kept answering on 8080 while the robot one started without error), so use
+    SO_EXCLUSIVEADDRUSE there. Elsewhere SO_REUSEADDR only allows a quick restart and is kept."""
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False         # set by exclusive_bind instead
+    daemon_threads = True
+
+    def server_bind(self):
+        exclusive_bind(self.socket)
+        super().server_bind()
+
+
+def serve(engine, host="0.0.0.0", port=8080):
+    httpd = Server((host, port), make_handler(engine))
+    httpd.daemon_threads = True
+    return httpd

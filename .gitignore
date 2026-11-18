@@ -1,0 +1,20 @@
+# Robot credentials - never commit
+robot_connection/.env
+.env
+
+# Copies of the robot's files downloaded before deploys
+robot_connection/backups/
+robot_connection/known_hosts
+log_*.txt
+
+__pycache__/
+*.pyc
+
+# OR dashboard: SQLite file and look logs
+or_dashboard/data/
+
+# Not part of the software: PHASE A is its own git repository; both hold papers / reports (330 MB)
+PHASE A/
+PHASE B/
+# Local Claude Code settings and agent notes
+.claude/

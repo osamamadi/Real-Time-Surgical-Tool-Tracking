@@ -1,0 +1,41 @@
+{
+  "gripper": {
+    "finger_len": 18.0,
+    "finger_thick": 8.0,
+    "finger_gap": 4.0
+  },
+  "tools": {
+    "1": {
+      "name": "stick",
+      "kind": "straight",
+      "length": 150.0,
+      "width": 8.0,
+      "thickness": 8.0,
+      "axis_deg": 90.0,
+      "symmetry": 180.0,
+      "calibrated": true,
+      "estimated": true
+    },
+    "2": {
+      "name": "scissors",
+      "kind": "ring_handle",
+      "length": 140.0,
+      "width": 8.0,
+      "ring_d": 25.0,
+      "thickness": 5.0,
+      "axis_deg": 247.0,
+      "symmetry": 360.0,
+      "calibrated": true,
+      "estimated": true
+    },
+    "3": {
+      "name": "round box",
+      "kind": "round",
+      "diameter": 55.0,
+      "thickness": 25.0,
+      "axis_deg": 0.0,
+      "calibrated": true,
+      "estimated": true
+    }
+  }
+}

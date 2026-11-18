@@ -1,0 +1,173 @@
+"""Start the OR dashboard.
+
+    python -m or_dashboard --source sim                     simulated tray, a pretend nurse takes the tools
+    python -m or_dashboard --source replay <log file>       a recorded look log (advisor.py or this dashboard)
+    python -m or_dashboard --source robot                   the real robot: press Play on test.urp
+
+Then open http://localhost:8080 on this PC, or http://<this PC's address>:8080 from another screen.
+"""
+import argparse
+import datetime
+import os
+import socket
+import sys
+
+from . import DATA, REPO, TRAY_BRAIN, camera
+from .calib import Calibration
+from .engine import Engine
+from .server import serve
+from .sources import LookLog, ReplaySource, RobotSource, SimSource
+from .store import Store
+
+ROBOT_IP = "192.168.1.2"
+
+
+def robot_ip_from_env():
+    """Only ROBOT_IP is read from robot_connection/.env; nothing else in that file is touched or shown."""
+    path = os.path.join(REPO, "robot_connection", ".env")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip().startswith("ROBOT_IP="):
+                    return line.split("=", 1)[1].strip() or None
+    except OSError:
+        pass
+    return None
+
+
+def brain_factory(source):
+    from brain import Brain
+    if source.kind == "sim":
+        def make():
+            b = Brain(mode="human")
+            b.lib.specs.update(source.specs())
+            for typ, z in source.sim.nz.items():       # as if each tool had been taught once
+                b.mem.see_z(typ, z)
+            return b
+        return make
+    tools = os.path.join(TRAY_BRAIN, "tools.json")
+    memory = os.path.join(TRAY_BRAIN, "brain_memory.json")
+
+    def make():
+        # mode="human": the robot only looks, people take the tools out. The brain then never writes its
+        # memory file, so tools.json / brain_memory.json (taught with advisor.py) are only read here.
+        return Brain(tools_path=tools, memory_path=memory if os.path.exists(memory) else None, mode="human")
+    return make
+
+
+def lan_addresses():
+    out = []
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if not ip.startswith("127.") and ip not in out:
+                out.append(ip)
+    except OSError:
+        pass
+    return out
+
+
+def build(argv=None):
+    ap = argparse.ArgumentParser(prog="python -m or_dashboard", description="Operating-room tray count dashboard")
+    ap.add_argument("--source", nargs="+", default=["sim"], metavar="KIND",
+                    help="sim | replay <log file> | robot   (default: sim)")
+    ap.add_argument("--port", type=int, default=8080, help="web page port (default 8080)")
+    ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = reachable from the LAN; 127.0.0.1 = this PC only")
+    ap.add_argument("--robot-ip", default=None, help="default: ROBOT_IP from robot_connection/.env, else %s" % ROBOT_IP)
+    ap.add_argument("--robot-port", type=int, default=50007, help="port the robot connects to (default 50007)")
+    ap.add_argument("--dash-port", type=int, default=29999, help="robot status server port (default 29999)")
+    ap.add_argument("--look-every", type=float, default=None, help="seconds between looks (sim 2, replay 1.5, robot 4)")
+    ap.add_argument("--shots", type=int, default=3, help="camera shots per look (default 3)")
+    ap.add_argument("--seed", type=int, default=1, help="sim only: which simulated tray")
+    ap.add_argument("--data", default=DATA, help="folder for the SQLite file and the look logs")
+    ap.add_argument("--camera-url", default=None,
+                    help="robot only: camera picture address (default %s); 'none' = no picture" % camera.DEFAULT_URL)
+    ap.add_argument("--camera-every", type=float, default=1.0,
+                    help="seconds between camera pictures (default 1; never while Eyes Locate runs)")
+    ap.add_argument("--countdown", type=float, default=3.0, help="robot: seconds of 'Hands out of the tray' (default 3)")
+    a = ap.parse_args(argv)
+
+    kind = a.source[0]
+    if kind not in ("sim", "replay", "robot") or (kind == "replay") != (len(a.source) == 2) or len(a.source) > 2:
+        ap.error("--source must be: sim | replay <log file> | robot")
+    os.makedirs(a.data, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    log = LookLog(os.path.join(a.data, "looks_%s_%s.txt" % (kind, stamp)))
+    if kind == "sim":
+        source = SimSource(seed=a.seed, log=log)
+        every = a.look_every or 2.0
+    elif kind == "replay":
+        if not os.path.exists(a.source[1]):
+            ap.error("no such log file: %s" % a.source[1])
+        source = ReplaySource(a.source[1], log=log)
+        every = a.look_every or 1.5
+    else:
+        ip = a.robot_ip or robot_ip_from_env() or ROBOT_IP
+        source = RobotSource(ip, port=a.robot_port, dash_port=a.dash_port, log=log)
+        every = a.look_every or 4.0     # not used: the real robot looks only after a button press
+    store = Store(os.path.join(a.data, "or_dashboard.sqlite3"))
+    names = None if kind == "sim" else os.path.join(TRAY_BRAIN, "tools.json")   # the one name mapping
+    calib = Calibration(os.path.join(a.data, "camera_calib.json")) if kind == "robot" else None
+    engine = Engine(source, store, brain_factory(source), look_every=every, shots=a.shots, names_path=names,
+                    calib=calib, countdown=max(0.0, a.countdown))
+    cam_url = a.camera_url or (camera.DEFAULT_URL if kind == "robot" else None)
+    if cam_url and cam_url.lower() != "none":
+        engine.camera = camera.CameraFeed(cam_url, every=max(0.1, a.camera_every), log=log)
+    from ports import PortBusy, busy_message, is_busy_error
+    try:
+        httpd = serve(engine, a.host, a.port)
+    except OSError as e:
+        source.close()
+        if is_busy_error(e):
+            raise PortBusy(busy_message(a.port)) from e
+        raise
+    return a, engine, httpd
+
+
+def main(argv=None):
+    try:
+        sys.stdout.reconfigure(line_buffering=True)    # show each line at once
+    except (AttributeError, ValueError):
+        pass
+    from ports import PortBusy
+    try:
+        a, engine, httpd = build(argv)
+    except PortBusy as e:                      # 50007 (robot) or the web page port
+        print(str(e))
+        print("Only one program may hold the robot port: this dashboard OR live_priority.py / advisor.py.")
+        sys.exit(1)
+    except OSError as e:
+        print("Cannot start: %s" % e)
+        sys.exit(1)
+    engine.run_forever()
+    if engine.camera:
+        engine.camera.start()
+    print("OR dashboard running  (source: %s)" % engine.source.kind)
+    if engine.camera:
+        print("  camera picture from: %s (read once right after each look, never during LOCATE)" % engine.camera.url)
+    print("  on this PC:        http://localhost:%d" % a.port)
+    if a.host == "0.0.0.0":
+        for ip in lan_addresses():
+            print("  from another screen: http://%s:%d" % (ip, a.port))
+    print("  engineer page:     http://localhost:%d/engineer" % a.port)
+    if engine.source.kind == "robot":
+        print("  waiting for the robot on port %d - press Play on test.urp" % a.robot_port)
+        print("  it NEVER looks by itself: the arm moves to its camera pose only after Look / Removed on the")
+        print("  screen and a %.0f s 'Hands out of the tray' countdown (Cancel stops it)." % a.countdown)
+        print("  Hand only: only PING / LOCATE / QUIT. Arm guide (your choice, v3 script): also HOVER / HOME. Stop: tablet.")
+    print("Press Ctrl+C to stop.")
+    try:
+        httpd.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        print("stopping...")
+    finally:
+        httpd.server_close()
+        if engine.camera:
+            engine.camera.close()
+        engine.shutdown()
+        engine.source.close()
+        engine.source.log.close()
+        engine.store.close()
+
+
+if __name__ == "__main__":
+    main()

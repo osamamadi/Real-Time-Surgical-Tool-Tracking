@@ -1,0 +1,17 @@
+# report.script  -  last node in Robot Program, after the Eyes Locate block (same level).
+# The robot is still at the Camera View pose here, so it is saved for MOVE to come back to.
+
+scan_q = get_actual_joint_positions()
+have_scan = True
+
+if n_items == 0:
+  say("ERR LOCATE no_object")
+elif not eyes_found:
+  say(str_cat(str_cat("ERR LOCATE no_reachable_tool items=", n_items), " (all out of reach - put tools closer to the robot)"))
+else:
+  have_target = True
+  msg = str_cat("OK LOCATE items=", n_items)
+  msg = str_cat(msg, str_cat(" target=", target_idx + 1))
+  msg = str_cat(msg, str_cat(" type=", last_type))
+  say(msg)
+end

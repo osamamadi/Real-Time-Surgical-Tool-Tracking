@@ -1,0 +1,16 @@
+ Program
+   Variables Setup
+   BeforeStart
+     Script: setup.script
+   Robot Program
+     Script: wait_cmd.script
+     Eyes Locate
+       Loop more
+         more=False
+         Eyes Get Workpiece
+           EyesWorkpCount≔eyes_workp_cnt
+           EyesWorkpPose≔eyes_workp_pose
+           EyesWorkpiece≔eyes_workp_type
+           Commands
+             Script: collect.script
+     Script: report.script

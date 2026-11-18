@@ -1,0 +1,60 @@
+cost = robot steps + 5 x human assists (lower is better). The floor is one step per tool.
+miscount% = trays where the program's own count of removed tools was wrong.
+
+A. 3 tools, roomy tray (360x260 mm), straight pick only
+  policy             cost    robot    human   failed  perfect%  double%  miscount%
+  first              3.43     3.38     0.01     0.40        69      0.5        1.0
+  ztop               3.40     3.33     0.01     0.34        73      0.5        1.5
+  brain              3.44     3.36     0.01     0.38        72      0.0        1.0
+  oracle             3.41     3.33     0.01     0.35        72      0.0        0.0
+
+B. 5 tools, crowded tray (260x190 mm), straight pick only
+  policy             cost    robot    human   failed  perfect%  double%  miscount%
+  first              6.33     6.06     0.06     1.14        38      2.5        4.5
+  ztop               6.71     6.30     0.08     1.41        34      2.5        5.0
+  brain              6.23     6.03     0.04     1.09        42      2.5        6.0
+  oracle             6.00     5.43     0.12     0.55        52      0.0        0.0
+
+C. 8 tools, crowded tray (280x200 mm), camera lists the most visible tool first
+  policy             cost    robot    human   failed  perfect%  double%  miscount%
+  first             10.53    10.15     0.07     2.31        14      7.5       11.5
+  ztop              11.89    10.54     0.27     2.87        14      5.5       12.5
+  brain             11.13    10.46     0.14     2.64        14      4.5        9.5
+  oracle            10.39     8.84     0.31     1.15        22      0.0        0.0
+
+D. same trays, camera lists tools in no particular order
+  policy             cost    robot    human   failed  perfect%  double%  miscount%
+  first             15.99    13.21     0.56     5.82         1      5.0       15.0
+  isolated          17.52    12.85     0.94     5.82         3      4.0       10.0
+  ztop              12.53    10.86     0.34     3.23        12      4.0       10.0
+  brain             11.24    10.94     0.06     3.04         9      3.5       13.0
+  oracle            10.52     8.95     0.32     1.26        20      0.0        0.0
+
+E. as D, plus things the robot does not have yet
+  policy             cost    robot    human   failed  perfect%  double%  miscount%
+  brain+grip        11.18    10.82     0.07     2.93         9      3.5        3.5
+  brain+img=0.9     10.75    10.28     0.10     2.39        19      2.0        9.5
+
+F. as D, robot can also slide a tool out of a ring
+  policy             cost    robot    human   failed  perfect%  double%  miscount%
+  first             15.99    13.21     0.56     5.82         1      5.0       15.0
+  brain             10.34    10.21     0.03     2.25        12      1.5        8.5
+  brain+grip        10.38    10.21     0.04     2.25        12      1.0        1.0
+  oracle             9.64     9.24     0.08     1.32        26      0.0        0.0
+
+Is 'A lies on B' right?  (belief -> how often true)
+  believed   0- 20%: true  15%   (3343 pairs)
+  believed  20- 40%: true  42%   (580 pairs)
+  believed  40- 60%: true  56%   (501 pairs)
+  believed  60- 80%: true  65%   (547 pairs)
+  believed  80-100%: true  90%   (4079 pairs)
+  when it has an opinion it is right 84% of the time (8549 of 9050 pairs had one)
+  learned reliability of each clue: z 84%, hits 68%, landed 86%, rank 57%
+Is 'this pick will work' right?  (predicted -> how often it worked)
+  predicted   0- 30%: worked  28%   (36 attempts)
+  predicted  30- 50%: worked  48%   (269 attempts)
+  predicted  50- 70%: worked  61%   (624 attempts)
+  predicted  70- 85%: worked  77%   (426 attempts)
+  predicted  85-100%: worked  87%   (828 attempts)
+
+(200 trays per row, 144 s)

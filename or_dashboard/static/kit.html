@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit List</title>
+<link rel="stylesheet" href="/static/or.css">
+</head>
+<body>
+<div class="wrap center">
+  <div class="card">
+    <h1 style="font-size:1.6rem;margin-bottom:6px">Kit list</h1>
+    <p style="margin:0 0 6px">What should be on the tray. Each tool needs its name, the number the camera reports for it,
+      and how many there are.</p>
+    <p class="muted small" style="margin:0">Which camera number is which tool: put one tool alone on the tray, look, and read the
+      number in "Raw detections" on the engineer page. The kit list can only be changed between runs.</p>
+  </div>
+  <div class="card">
+    <div class="scroll"><table>
+      <thead><tr><th>Tool name</th><th style="width:130px">Camera number</th><th style="width:120px">How many</th><th style="width:70px"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="actions" style="margin-top:14px">
+      <button class="btn plain" id="add" type="button">+ Add a tool</button>
+    </div>
+    <p id="err" class="bad-mark" hidden></p>
+    <div class="actions" style="margin-top:14px">
+      <button class="btn primary big" id="save" type="button">Save kit list</button>
+      <a class="btn plain big" href="/" style="text-decoration:none;text-align:center;line-height:40px">Back</a>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="/static/kit.js"></script>
+</body>
+</html>

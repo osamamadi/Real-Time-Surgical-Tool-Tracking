@@ -1,0 +1,161 @@
+# OR dashboard
+
+A web page for the operating-room team that shows the tray count while instruments are taken off the tray.
+It **helps with** the manual instrument count; it does **not replace** it. The count is final only when a
+person presses **Confirm**.
+
+One Python program does everything: it talks to the robot (port 50007), runs the tray brain, serves the page,
+and saves every run in a SQLite file. Python 3.7+ and the standard library only; nothing to install.
+
+## Start it
+
+From the repository folder (`Real-Time-Surgical-Tool-Tracking`):
+
+    python -m or_dashboard --source sim                      a simulated tray (use this without the robot)
+    python -m or_dashboard --source replay <log file>        a recorded look log, played back
+    python -m or_dashboard --source robot                    the real robot, then press Play on test.urp
+
+It prints the addresses to open. On this PC: **http://localhost:8080**. Stop it with Ctrl+C.
+
+- **sim**: a pretend nurse takes the tools out one by one, so a whole run plays out by itself in about a
+  minute. The simulated camera has trouble seeing the shiny round box, and once it reports a stick that is
+  not there. That is on purpose: it makes the "Please check" box appear, so you can try the buttons.
+- **replay**: every run writes a look log to `or_dashboard/data/looks_*.txt`, in the same format as
+  `tray_brain/advisor.py` (`brain_log_*.txt`). Either kind can be replayed.
+- **robot**: the robot's IP is read from `ROBOT_IP` in `robot_connection/.env` (nothing else in that file is
+  read), or given with `--robot-ip`. **It never looks by itself** (a hand may be in the tray). The arm moves to its
+  camera pose only after **Look** or **Removed** on the screen and a 3-second **"Hands out of the tray"** countdown
+  that **Cancel** stops (`--countdown`). One press = one look (3 LOCATEs, up to 6; the start count takes its 2 looks
+  back to back; one extra look only when the brain asks to look again). The screen shows "Arm moves to camera
+  pose" during every look. Nothing is sent while the robot is stopped, in a safety stop or not connected.
+- **Safety**: every robot write goes through `tray_brain/robot_guard.py`: only `PING`, `LOCATE`, `QUIT`, exact
+  match. No MOVE, no POINT, no gripper. Port 50007 has one owner: this dashboard **or** `live_priority.py` /
+  `advisor.py`. A busy port says `Port 50007 busy - another program (PID ...) holds it. Close it.`
+
+- **camera picture** (robot mode): the dashboard reads the Eyes camera's picture
+  (`http://192.168.1.1:4444/?multipart=0&h=480`, about once a second) and shows it in a corner of the tray panel.
+  It is **never read while Eyes Locate runs** (an open Eyes page once froze the robot program). It is marked
+  **Live** only while the arm is at the camera pose (the last LOCATE finished and the program kept playing on the
+  same connection since), otherwise **Not at camera pose**. `--camera-url none` turns it off.
+
+Other options: `--port 8080` (web page), `--look-every 2` (seconds between looks: sim 2, replay 1.5; robot: none),
+`--shots 3` (camera shots per look), `--seed 2` (another simulated tray). `python -m or_dashboard -h` lists all.
+
+## The pages
+
+| Address | Who it is for |
+|---|---|
+| `/` | The live OR screen, for the wall. Left: the tray from above, drawn from the tools' real coordinates (robot base marked): the planned removal number on every tool, a big arrow on the next one, colours for next / waiting / removed / not sure / lost; the camera picture in the corner. Right: the count (On tray / Out / Kit), **Next** with its one-line reason, **Removed** (the recommended tool) / **Other tool** / **Look** (robot only), **Why** (ranking with costs, on-top %, TIE, LOW CONFIDENCE, data age, CHECK OK / DISAGREE in red), the kit list. "Please check" when needed. When the tray is empty: the result and **Confirm**. |
+| `/kit` | Edit the kit list: tool name, the camera's number for it, how many. Only between runs. |
+| `/engineer` | Everything `live_priority.py` prints: raw robot lines, parsed items, fused tools, world state, the full ranking, the plan, what you said vs the camera, history; plus tray outline, camera calibration (4+ clicks), Look now / Count again / Abandon run. Not linked from the OR screen. |
+
+## Open it from another screen in the room
+
+1. Both computers must be on the same network (the OR's offline LAN is fine; no internet is needed or used).
+2. Start the dashboard on this PC. The line "from another screen: http://...:8080" shows the address
+   (on the robot network this PC is `192.168.1.142`, so: **http://192.168.1.142:8080**).
+3. The first time, Windows asks whether Python may accept connections: allow it on **Private** networks.
+   If no question appeared and the other screen cannot connect, run this once in an administrator
+   PowerShell:
+
+       netsh advfirewall firewall add rule name="OR dashboard 8080" dir=in action=allow protocol=TCP localport=8080
+
+4. Open that address in the other screen's browser. Several screens can watch at once; they all show the
+   same thing and any of them can answer or confirm.
+
+## A run, step by step
+
+Nobody starts or stops anything on the screen. The dashboard is always live.
+
+1. **Waiting.** Put the full tray under the camera, hands out, press **Look** (robot) - in sim it looks by itself.
+2. **Start count.** As soon as the camera is sure it sees tools, a new run starts. Its first looks (until the
+   tray stays the same) compare it with the kit list; the count turns green (all there) or red (something missing).
+3. **During the run** take out the tool with the arrow, then press **Removed** (or **Other tool** if you took a
+   different one). After the countdown the camera looks and the Why panel says **CHECK OK** or, in red,
+   **DISAGREE**. Only what you confirm is told to the brain; it never assumes its own suggestion was taken.
+   The three big numbers are On tray / Out / Kit (Out = the brain's own count of what left the tray).
+4. **End count.** When the tray is empty the screen shows e.g. "3 / 3" and a line per tool (counted by the
+   robot, or confirmed by staff). Compare it with the manual count, type your initials, press **Confirm**.
+   If something does not add up, Confirm asks a second time and the problems are saved with the count.
+   If a tool is put back on the tray before Confirm, counting simply goes on.
+5. After Confirm the run is saved and the screen goes back to waiting for the next tray.
+
+Sim / replay: if no new camera data has arrived for 10 seconds, the screen dims and shows the time of the last
+update. Robot: old data is normal between presses, so the Why panel shows "look 25 s ago" (orange after 10 s)
+and the screen dims only when the robot is not ready (stopped, safety stop, not connected).
+
+**There is no stop button on the dashboard** (Cancel only stops a countdown). To stop the arm, use **Stop** or
+the red **E-stop** on the robot's teach pendant (the tablet).
+
+## Names, count, logs
+
+- **Names**: one file, `tray_brain/tools.json` (camera type -> name, plus estimated sizes: nothing to measure), for the dashboard and
+  `live_priority.py`. `/kit` writes the names there. Lab mapping (confirmed 17 Nov): scissors = 2, stick = 1,
+  round box = 3.
+- **Count**: Out is the brain's own count of removals (`brain.removed`); the ledger only records how each was
+  counted (camera / staff). A test checks after every look that the two agree.
+- **Logs**: `data/looks_*.txt` use the `brain_log` format of `live_priority.py`: one session per brain
+  (`==== or_dashboard brain started ...`), RAW lines, and `EV` lines (tools snapshot, "Removed" answers).
+  Both `python -m or_dashboard --source replay <file>` and `python tray_brain/live_priority.py --replay <file>`
+  read either program's logs (also `tray_brain/brain_log_20261117.txt`).
+- **Calibration** (later, optional): `/engineer`, arm at the camera pose, pick a tool, click its centre on the
+  picture, 4+ points, Save -> `data/camera_calib.json` (with the pose it belongs to). The numbers are then drawn
+  on the picture itself, only while the arm is at that pose.
+
+## What "Please check" means
+
+The orange box (tool name, a short question, the answers) appears only when the brain is not sure about
+something. The long version of each question is on `/engineer`. The cases:
+
+- **A tool was not seen** for a look or more, and nothing lies on top of it. It may have been taken, or the
+  camera may just be missing it.
+- **A tool lost** without the camera seeing it leave.
+- **A tool vanished at the same moment** as the tool that was taken: two may have left together.
+- **Something was seen once and never again**: a false detection, or a tool that left before the camera was sure.
+
+Look at the tray and answer:
+
+- **Still there**: the tool is on the tray. It stays in the count as "on tray". If the camera then still
+  cannot see it, the box asks again rather than counting it as gone.
+- **Taken out**: it is counted as out, "Staff confirmed".
+- **Nothing there** (only for "seen once"): it was a false detection; nothing is counted.
+
+An unanswered "Please check" at the end is listed as a problem in the end count.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `__main__.py` | Command line; builds everything and starts the web server |
+| `engine.py` | The run: waiting, start count, looks, end count, confirm. One background thread takes the looks |
+| `count.py` | The count rules (start / during / end), kit list checks. No brain, easy to test |
+| `calib.py` | Robot mm -> picture pixels (4+ points), stored with the camera pose it is valid for |
+| `checks.py` | When to show "Please check", and how an answer is put back into the brain |
+| `words.py` | Plain sentences for the engineer page (next tool and why, where on the tray) |
+| `camera.py` | Robot mode: reads the Eyes camera picture in one thread; served at `/camera.jpg` |
+| `sources.py` | Where the shots come from: simulator, replay, robot (line protocol + status on port 29999) |
+| `store.py` | SQLite: kit lists, runs, events, final counts with who confirmed, settings |
+| `server.py` | The small web server (`http.server`) and the JSON API |
+| `static/` | The pages (plain HTML/CSS/JS, system fonts, nothing from the internet). Live screen: `or.html`, `live.css`, `live.js` |
+| `dev/` | `live_contract.md` (what `/api/state` sends the live screen) and `mock_server.py` (fake API for working on the screen's look) |
+| `data/` | The SQLite file and the look logs. Git-ignored |
+| `static/map.js` | The live tray map and the picture overlay (real coordinates only) |
+| `tests/` | 85 checks: `python -m unittest discover -s or_dashboard/tests -t .` (run from the repository folder) |
+
+The brain itself (`tray_brain/`) is used as it is, the same Brain (human mode) and planner as
+`live_priority.py`; "next tool and why" comes from `tray_brain/priority.py`, shared by both. It reads the tool
+estimated sizes and resting heights (`tools.json`, `brain_memory.json`); only `/kit` writes names to `tools.json`
+(and a hidden `t` on `/engineer` can change a size; never needed).
+
+## Verified on the real robot (17 Nov 2026)
+
+LOCATE items arrive and are counted; real camera numbers scissors = 2, stick = 1, round box = 3 (set in `/kit`); a
+full run ended 3 / 3 and was confirmed; the camera picture shows live. Details in [LAB_CHECKLIST.md](LAB_CHECKLIST.md).
+
+## Not verified yet
+
+Everything above was built and tested **without the robot and the camera**: with the simulator, recorded
+logs, and a fake robot that speaks the real protocol over a real network socket. What still has to be checked
+in the lab is in [LAB_CHECKLIST.md](LAB_CHECKLIST.md). In short: which camera number is which tool, the robot
+state words, where the tray is in robot coordinates, whether the camera can give an image, the real camera's
+habits (how often it misses the round box), and a full run with the real tools.

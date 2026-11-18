@@ -1,0 +1,16 @@
+# report.script  -  last node in Robot Program, after the Eyes Locate block (same level).
+# The robot is still at the camera pose here: it is saved for HOME, and its height is the transit height.
+
+scan_q = get_actual_joint_positions()
+scan_p = get_actual_tcp_pose()
+have_scan = True
+scene_fresh = True      # the item list now matches what is on the tray
+hovered = False
+
+if n_items == 0:
+  say(str_cat("ERR LOCATE no_object look=", look_id))
+elif not eyes_found:
+  say(str_cat(str_cat(str_cat(str_cat("ERR LOCATE no_reachable_tool items=", n_items), " look="), look_id), " (all out of reach)"))
+else:
+  say(str_cat(str_cat(str_cat("OK LOCATE items=", n_items), " look="), look_id))
+end

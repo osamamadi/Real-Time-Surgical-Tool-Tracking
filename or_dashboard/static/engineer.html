@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineer View</title>
+<link rel="stylesheet" href="/static/or.css">
+</head>
+<body class="eng">
+<div class="wrap" style="display:grid;gap:12px">
+  <div class="card warn">
+    <strong>To stop the arm: Stop, or the red E-stop, on the robot's tablet (teach pendant).</strong>
+    Real robot: it never looks by itself. A look starts only after Look / Removed (or Look now here) and a
+    "Hands out of the tray" countdown; every LOCATE moves the arm to its camera pose. Only PING / LOCATE / QUIT are
+    ever sent (robot_guard.py). Nothing is sent while the robot is stopped, in a safety stop or not connected.
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div><strong>Engineer view</strong> - source <span id="source"></span>, phase <span id="phase"></span>,
+        look <span id="look">-</span>, run <span id="run">-</span>,
+        last camera data <span id="updated">-</span></div>
+      <div class="row">
+        <button class="btn" id="look" type="button">Look now</button>
+        <button class="btn" id="recount" type="button">Count again</button>
+        <button class="btn orange" id="abandon" type="button">Abandon run</button>
+        <a class="btn plain" href="/kit" style="text-decoration:none;line-height:30px">Kit list</a>
+      </div>
+    </div>
+    <p style="margin:8px 0 0">Robot: <strong id="robotWord"></strong> <span class="muted" id="robotDetail"></span>
+      <br><span id="message" class="bad-mark"></span></p>
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <div class="card">
+        <h2>Tray map (same orientation as the camera picture, the brain's outlines)</h2>
+        <svg id="traySvg" viewBox="0 0 400 300" style="width:100%;height:auto;background:#f6f7f9;border-radius:8px;
+          --surface:#fff;--ground:#fff;--line:#9aa3ad;--dim:#9aa3ad;--muted:#6b737d;--ink:#161a1f;--blue:#1c5bbd;
+          --orange:#e07a1f;--red:#c0392b"></svg>
+        <form id="trayForm" class="row" style="margin-top:8px">
+          <div class="field"><label>centre x mm</label><input type="number" step="any" id="cx"></div>
+          <div class="field"><label>centre y mm</label><input type="number" step="any" id="cy"></div>
+          <div class="field"><label>width mm (x)</label><input type="number" step="any" id="tw"></div>
+          <div class="field"><label>height mm (y)</label><input type="number" step="any" id="th"></div>
+          <div class="field"><label>view turn deg</label><input type="number" step="90" id="rot"></div>
+          <button class="btn" type="submit">Save tray outline</button>
+        </form>
+      </div>
+      <div class="card scroll"><h2>Tracked tools</h2><table id="tracks"></table></div>
+      <div class="card scroll"><h2>Raw detections, last look (robot base frame, mm / deg)</h2><div id="shots"></div></div>
+      <div class="card scroll"><h2>Who lies on whom (touching pairs)</h2><table id="pairs"></table></div>
+      <div class="card scroll"><h2>Parsed items, last look (every shot, camera order)</h2><table id="items"></table></div>
+      <div class="card scroll"><h2>Fused tools (all shots merged)</h2><table id="fused"></table></div>
+      <div class="card scroll"><h2>World state (stable ids)</h2><table id="world"></table><p id="worldLists" class="small"></p></div>
+    </div>
+    <div class="col">
+      <div class="card scroll"><h2>Ranking (same as live_priority.py)</h2><p id="rankNext"></p><table id="ranking"></table>
+        <p id="rankFlags" class="bad-mark"></p></div>
+      <div class="card"><h2>What you said vs what the camera sees</h2><pre id="notesEng"></pre>
+        <p id="countLine" class="small"></p></div>
+      <div class="card scroll"><h2>History</h2><table id="history"></table></div>
+      <div class="card"><h2>Camera calibration (robot mm -> picture pixels)</h2>
+        <p class="small">Arm at the camera pose (press Look). Pick a tool seen in the last look, then click its
+          centre on the picture: the 3 tool centres (or 4+ points, far apart), then Save. Valid only at the camera pose.</p>
+        <div class="row"><select id="calTrack"></select>
+          <button class="btn" id="calSave" type="button">Save calibration</button>
+          <button class="btn plain" id="calClear" type="button">Clear points</button></div>
+        <p id="calInfo" class="small"></p>
+        <div style="position:relative"><img id="calImg" alt="camera picture" style="width:100%;cursor:crosshair;display:none"></div>
+      </div>
+      <details class="card" id="shapesBox"><summary class="small muted">t</summary>
+        <p class="small">Tool sizes in tray_brain/tools.json. They are estimated; nothing needs measuring. Only between runs.</p>
+        <table id="shapes"></table></details>
+      <div class="card scroll"><h2>Plan</h2><div id="planHead"></div><table id="plan"></table></div>
+      <div class="card"><h2>Count ledger</h2><div id="ledger"></div></div>
+      <div class="card"><h2>Brain report, last look</h2><pre id="report"></pre></div>
+      <div class="card"><h2>Events</h2><pre id="events"></pre></div>
+      <div class="card"><h2>Robot log</h2><p class="muted small" id="logFile" style="margin:0 0 6px;overflow-wrap:anywhere"></p><pre id="log"></pre></div>
+      <div class="card scroll"><h2>Recent runs</h2><table id="runs"></table></div>
+    </div>
+  </div>
+</div>
+<script src="/static/draw.js"></script>
+<script src="/static/map.js"></script>
+<script src="/static/engineer.js"></script>
+</body>
+</html>
