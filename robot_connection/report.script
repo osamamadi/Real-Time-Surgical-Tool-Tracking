@@ -8,9 +8,9 @@ scene_fresh = True      # the item list now matches what is on the tray
 hovered = False
 
 if n_items == 0:
-  say(str_cat("ERR LOCATE no_object look=", look_id))
+  say(str_cat(str_cat(str_cat("ERR ", look_cmd), " no_object look="), look_id))
 elif not eyes_found:
-  say(str_cat(str_cat(str_cat(str_cat("ERR LOCATE no_reachable_tool items=", n_items), " look="), look_id), " (all out of reach)"))
+  say(str_cat(str_cat(str_cat(str_cat(str_cat(str_cat("ERR ", look_cmd), " no_reachable_tool items="), n_items), " look="), look_id), " (all out of reach)"))
 else:
-  say(str_cat(str_cat(str_cat("OK LOCATE items=", n_items), " look="), look_id))
+  say(str_cat(str_cat(str_cat(str_cat(str_cat("OK ", look_cmd), " items="), n_items), " look="), look_id))
 end

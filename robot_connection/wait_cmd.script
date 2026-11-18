@@ -1,11 +1,12 @@
 # wait_cmd.script  -  first node in Robot Program (Program Loops Forever = ON)
-# v3: EXACT command match. Allowed: PING, LOCATE, QUIT, HOME, HOVER#k#L<look># (k = 1..10, look = the number
-# of the latest LOCATE of this program run), PLACE#n# (n = 1..N_SLOTS; stage 1: N_SLOTS = 0, so none).
+# v4: EXACT command match. Allowed: PING, LOCATE, WATCH, QUIT, HOME, HOVER#k#L<look># (k = 1..10, look = the
+# number of the latest LOCATE/WATCH of this run), PLACE#n# (n = 1..N_SLOTS; N_SLOTS = 0, so none yet).
+# WATCH: only if the arm is already at the camera pose (else ERR WATCH not_at_camera_pose, no motion).
+# LOCATE never lifts the arm any more (the lift-up after a stop is part of HOME).
 # Anything else, including the old MOVE, any text that merely CONTAINS a command ("REMOVE"), lower case or
 # extra characters, is answered "ERR unknown_command" and nothing moves.
-# The arm only HOVERS: it stops above a tool / a place slot. It never descends to touch, never grips.
-# Path of every hover: straight up (movel) to the camera-pose height, across (movej) at that height, straight
-# down (movel) to the hover height. On LOCATE it exits so the Eyes Locate block below runs.
+# The arm only HOVERS: it stops above a tool. It never descends to touch, never grips. Every target and path is
+# checked for an IK solution first. On LOCATE / WATCH it exits so the Eyes Locate block below runs.
 
 waiting = True
 while waiting:
@@ -17,18 +18,13 @@ while waiting:
   elif cmd == "PING":
     say(str_cat("OK PING ", VERSION))
 
-  elif cmd == "LOCATE":
+  elif cmd == "LOCATE" or cmd == "WATCH":
     if hovered:
-      say("ERR LOCATE arm_not_home (send HOME first)")
+      say(str_cat(str_cat("ERR ", cmd), " arm_not_home (send HOME first)"))
+    elif cmd == "WATCH" and not at_camera_pose():
+      say("ERR WATCH not_at_camera_pose")       # monitor mode: never travel during automatic looks
     else:
-      cur = get_actual_tcp_pose()
-      if cur[2] < SAFE_UP:                       # e.g. stopped low after a Stop: go straight up first
-        up = p[cur[0], cur[1], SAFE_UP, cur[3], cur[4], cur[5]]
-        if check_pose(up) == "":
-          say("STEP Arm -> straight up before the camera pose")
-          movel(up, a=G_LA, v=G_LV)
-        end
-      end
+      look_cmd = cmd
       look_id = look_id + 1
       scene_fresh = False
       eyes_found = False
@@ -41,16 +37,34 @@ while waiting:
   elif cmd == "HOME":
     if not have_scan:
       say("ERR HOME no_camera_pose (run LOCATE first)")
+    elif at_camera_pose() and not hovered:
+      say("OK HOME")                              # already there: no motion
     else:
-      say("STEP Arm -> camera pose")
       cur = get_actual_tcp_pose()
-      up = p[cur[0], cur[1], scan_p[2], cur[3], cur[4], cur[5]]
-      if cur[2] < scan_p[2] and guide_check(up) == "":
-        movel(up, a=G_LA, v=G_LV)              # straight up first
+      reason = ""
+      if hovered:
+        if not line_ok(cur, scan_p):
+          reason = "unreachable"
+        end
+      elif cur[2] < SAFE_UP:
+        up = p[cur[0], cur[1], SAFE_UP, cur[3], cur[4], cur[5]]
+        if not line_ok(cur, up):
+          reason = "unreachable"
+        end
       end
-      movej(scan_q, a=G_JA, v=G_JV)
-      hovered = False
-      say("OK HOME")
+      if reason != "":
+        say(str_cat("ERR HOME ", reason))
+      else:
+        say("STEP Arm -> camera pose")
+        if hovered:
+          movel(scan_p, a=G_LA, v=G_LV)           # the same straight line back up
+        elif cur[2] < SAFE_UP:
+          movel(up, a=G_LA, v=G_LV)
+        end
+        movej(scan_q, a=G_JA, v=G_JV)             # joint target: no inverse kinematics needed
+        hovered = False
+        say("OK HOME")
+      end
     end
 
   elif str_find(cmd, "HOVER#") == 0:
@@ -75,28 +89,24 @@ while waiting:
       say("ERR HOVER arm_not_home (send HOME first)")
     elif sel >= n_items:
       say("ERR HOVER bad_item_number")
+    elif not at_camera_pose():
+      say("ERR HOVER not_at_camera_pose")
     else:
       hz = HOVER_Z
       if hz < items_z[sel] + TOOL_CLEAR:
         hz = items_z[sel] + TOOL_CLEAR
       end
-      hover = p[items_x[sel], items_y[sel], hz, items_rx[sel], items_ry[sel], items_rz[sel]]
-      transit = p[items_x[sel], items_y[sel], scan_p[2], items_rx[sel], items_ry[sel], items_rz[sel]]
-      reason = guide_check(transit)
-      if reason == "":
-        reason = guide_check(hover)
+      # stage 1: the camera pose's own orientation (no yaw turn), one straight line from the camera pose down
+      hover = p[items_x[sel], items_y[sel], hz, scan_p[3], scan_p[4], scan_p[5]]
+      reason = guide_check(hover)
+      if reason == "" and not line_ok(get_actual_tcp_pose(), hover):
+        reason = "unreachable"
       end
       if reason != "":
         say(str_cat("ERR HOVER ", reason))
       else:
         scene_fresh = False                     # the tool will be taken: this look is no longer valid
         say(str_cat("STEP Arm -> above item ", sel + 1))
-        cur = get_actual_tcp_pose()
-        up = p[cur[0], cur[1], scan_p[2], cur[3], cur[4], cur[5]]
-        if cur[2] < scan_p[2] - 0.005 and guide_check(up) == "":
-          movel(up, a=G_LA, v=G_LV)
-        end
-        movej(transit, a=G_JA, v=G_JV)
         movel(hover, a=G_LA, v=G_LV)
         hovered = True
         say(str_cat("OK HOVER item=", sel + 1))
@@ -118,22 +128,15 @@ while waiting:
       say("ERR PLACE not_above_a_tool (HOVER first)")
     else:
       cur = get_actual_tcp_pose()
-      up = p[cur[0], cur[1], scan_p[2], cur[3], cur[4], cur[5]]
-      transit = p[SLOT_X[sel], SLOT_Y[sel], scan_p[2], cur[3], cur[4], cur[5]]
       slot = p[SLOT_X[sel], SLOT_Y[sel], HOVER_Z, cur[3], cur[4], cur[5]]
-      reason = guide_check(up)
-      if reason == "":
-        reason = guide_check(transit)
-      end
-      if reason == "":
-        reason = guide_check(slot)
+      reason = guide_check(slot)
+      if reason == "" and not line_ok(cur, slot):
+        reason = "unreachable"
       end
       if reason != "":
         say(str_cat("ERR PLACE ", reason))
       else:
         say(str_cat("STEP Arm -> place slot ", sel + 1))
-        movel(up, a=G_LA, v=G_LV)
-        movej(transit, a=G_JA, v=G_JV)
         movel(slot, a=G_LA, v=G_LV)
         say(str_cat("OK PLACE slot=", sel + 1))
       end
