@@ -1,11 +1,15 @@
-"""Monitor mode (the default): no recommendations. Between Start and Stop the robot takes one picture every few
-seconds and the kit is counted automatically.
+"""The main screen (monitor mode, the default): watch + plan + grab.
+Between Start and Stop the robot takes one picture every few seconds and the kit is counted automatically.
+After every look the brain (tray_brain: Brain, planner, priority.py) gives the removal plan 1 -> 2 -> 3.
+ONE action: "Grab <plan step 1>" = countdown -> HOVER above the tool -> 2 s -> HOME -> watching resumes.
+A tool that leaves after its Grab is "Out" (expected); one that disappears without a Grab is MISSING.
 
 Safety (real robot):
   * Start: a COUNTDOWN-second "Hands out of the tray", then ONE LOCATE (the arm may go to its camera pose).
   * every look after that: WATCH - the robot itself refuses unless the arm is ALREADY at the camera pose
     ("ERR WATCH not_at_camera_pose"): watching stops, the screen says "Arm moved - press Start".
-  * only PING / LOCATE / WATCH / QUIT are ever sent (robot_guard allow_watch; never an arm command).
+  * automatic looks: PING / LOCATE / WATCH / QUIT only. HOVER / HOME are sent ONLY by grab() (after the
+    countdown) and by Start when the arm is away (countdown -> HOME). Each through robot_guard (exact match).
   * Stop, E-stop, protective stop, lost link: watching stops; Start again.
 
 Counting, per kit tool (no flicker):
@@ -21,19 +25,24 @@ MISSING at once (to "not sure"); "back" after PRESENT_N looks in a row.
 import datetime
 import json
 import math
+import re
 import threading
 import time
 
+import priority as P
 from brain.tools import ToolLibrary, world_shape
 
 from . import count as C
-from .sources import LookFailed, NotAtPose, NotReady
+from .engine import ARM, ARM_VERSIONS
+from .sources import ArmInterrupted, LookFailed, NotAtPose, NotReady
 
 EVERY = 3.0
 COUNTDOWN = 3.0
 ABSENT_N = 3
 PRESENT_N = 2
 BACK_SHOW = 3
+STEADY_MM = 5.0            # Grab: seen in the last 2 looks, moved less than this
+HOLD = 2.0                 # Grab: seconds above the tool (stage B: the gripper closes / opens here)
 # resting height bands (mm), by tool name. Real Eyes readings 17-18 Nov 2026: stick 6.1-9.0, scissors 7.7-9.3,
 # round box 17.9-29.3 (it reads lower in some places of the tray). Wide on purpose: the band only has to keep
 # a flat tool and the box apart. A detection outside its band is "not sure", never "missing".
@@ -41,7 +50,8 @@ Z_BAND = {"stick": (3.0, 13.0), "scissors": (3.0, 14.0), "round box": (15.0, 35.
 # the Eyes workspace (yellow rectangle on the picture), robot mm, from the calibration of 18 Nov
 WORKSPACE = [(-508.0, -221.0), (-540.0, 346.0), (-215.0, 336.0), (-186.0, -236.0)]
 WORDS = {"watching": "Watching", "taking": "Taking a picture", "stopped": "Stopped", "notready": "Robot not ready",
-         "safety": "Safety stop", "moved": "Arm moved - press Start", "countdown": "Starting"}
+         "safety": "Safety stop", "moved": "Arm away - press Start", "away": "Arm away - press Start",
+         "countdown": "Starting", "paused": "Paused"}
 
 
 def inside(poly, x, y):
@@ -62,7 +72,8 @@ class Monitor:
     manual = True
 
     def __init__(self, source, store, names_path=None, calib=None, every=EVERY, countdown=COUNTDOWN,
-                 z_band=None, workspace=None, absent_n=ABSENT_N, present_n=PRESENT_N, auto_start=False):
+                 z_band=None, workspace=None, absent_n=ABSENT_N, present_n=PRESENT_N, auto_start=False,
+                 make_brain=None, hold=HOLD):
         self.source, self.store, self.calib = source, store, calib
         self.every, self.countdown = every, countdown
         self.absent_n, self.present_n = absent_n, present_n
@@ -89,6 +100,13 @@ class Monitor:
         self.updated = None
         self.pic_look = None              # the look the picture on screen belongs to
         self.auto_start = auto_start      # replay / sim: start by itself
+        self.make_brain, self.brain, self.rep = make_brain, None, None
+        self.hold = hold
+        self.press = None                 # Grab countdown: {"kind": "grab" | "start", "due", "where", "track", "type"}
+        self.where = None                 # while the arm moves: "Arm -> above stick" / "Arm -> camera pose"
+        self.away = False                 # the arm is not (known to be) at the camera pose
+        self.message = ""
+        self.stop_seq = False
         self._reset_tools()
 
     # ------------------------------------------------------------------ kit state
@@ -98,7 +116,8 @@ class Monitor:
             for k in range(it["count"]):
                 self.tools[(it["type"], k)] = {"type": it["type"], "name": it["name"], "state": "unsure",
                                                "since": None, "absent": 0, "present": 0, "back_left": 0,
-                                               "counted": False, "x": None, "y": None, "yaw": 0.0}
+                                               "counted": False, "x": None, "y": None, "yaw": 0.0,
+                                               "steady": False, "grabbed": False}
 
     def guard(self, d):
         """'' = counts; otherwise why this detection is ignored (phantom guard)."""
@@ -136,11 +155,13 @@ class Monitor:
                     continue
                 if k < len(seen):
                     d = seen[k]
-                    tool.update(x=d.x, y=d.y, yaw=d.yaw)
+                    tool["steady"] = tool["present"] >= 1 and tool["x"] is not None and \
+                        math.hypot(d.x - tool["x"], d.y - tool["y"]) <= STEADY_MM
+                    tool.update(x=d.x, y=d.y, yaw=d.yaw, z=d.z)
                     tool["present"] += 1
                     tool["absent"] = 0
-                    if tool["state"] == "missing":           # seen and passing: it does not stay MISSING
-                        tool["state"], tool["was_missing"] = "unsure", True
+                    if tool["state"] in ("missing", "out"):  # seen and passing: it does not stay MISSING / Out
+                        tool["state"], tool["was_missing"], tool["grabbed"] = "unsure", True, False
                     if tool["state"] == "back" and tool["back_left"] > 0:
                         tool["back_left"] -= 1
                         if tool["back_left"] == 0:
@@ -153,13 +174,18 @@ class Monitor:
                             self._event("back", tool["name"], "%s is back on the tray" % tool["name"])
                 else:
                     tool["absent"] += 1
-                    tool["present"] = 0
+                    tool["present"], tool["steady"] = 0, False
                     if tool["absent"] == 1:
                         tool["first_absent"] = t_now
-                    if tool["absent"] >= self.absent_n and tool["state"] != "missing":
-                        tool["state"], tool["counted"] = "missing", False
+                    if tool["absent"] >= self.absent_n and tool["state"] not in ("missing", "out"):
+                        tool["counted"] = False
                         tool["since"] = tool.get("first_absent") or t_now
-                        self._event("missing", tool["name"], "%s MISSING since %s" % (tool["name"], tool["since"]))
+                        if tool["grabbed"]:                  # it left after its Grab: expected
+                            tool["state"] = "out"
+                            self._event("out", tool["name"], "%s out (taken after Grab)" % tool["name"])
+                        else:
+                            tool["state"] = "missing"
+                            self._event("missing", tool["name"], "%s MISSING since %s" % (tool["name"], tool["since"]))
                     elif tool["state"] in ("on", "back"):
                         tool["state"] = "unsure"          # stays counted until it is really missing
 
@@ -176,29 +202,31 @@ class Monitor:
         with self.lock:
             if self.phase != "stopped":
                 return False, "Already watching."
-            arm = getattr(self, "arm", None)
-            if arm is not None and arm.away:
-                return False, "Arm away from the camera pose: open the Robot demo, press Back to camera."
-            if arm is not None and arm.active:
-                return False, "The Robot demo is open: press Back to camera there first."
             st = self.source.state()
             if not st.get("ready"):
                 return False, "Robot not ready."
             self._reset_tools()
             self.events = []
             self.look_no = 0
+            self.brain, self.rep, self.message, self.stop_seq = (self.make_brain() if self.make_brain else None), \
+                None, "", False
             self.run_id = self.store.start_run("monitor", self.source.kind, self.kit)
             self.source.log.add("==== or_dashboard monitor started %s ====" % datetime.datetime.now().strftime(
                 "%Y-%m-%d %H:%M:%S"))
             self._event("start", "-", "Watching started")
             self.phase, self.due = "countdown", time.monotonic() + self.countdown
+            self.home_first = self.away and self.source.kind == "robot"     # Start from "Arm away": HOME first
             return True, ""
 
     def stop(self, reason="stopped"):
         with self.lock:
+            self.stop_seq = True                 # STOP: cancel a countdown and the rest of a Grab sequence
+            self.press = None
             if self.phase == "stopped" and reason == "stopped":
                 return False, "Not watching."
-            self.phase, self.reason, self.due = "stopped", reason, None
+            if reason == "moved":
+                self.away = True
+            self.phase, self.reason, self.due = "stopped", ("away" if self.away and reason != "safety" else reason), None
             self._event("stop", "-", "Watching stopped (%s)" % WORDS.get(reason, reason))
             if self.run_id is not None:
                 self.store.set_run(self.run_id, status="stopped",
@@ -225,14 +253,44 @@ class Monitor:
         with self.lock:
             if self.phase == "stopped" and self.auto_start and self.source.state().get("ready"):
                 self.start()
+            if self.press is not None and time.monotonic() >= self.press["due"]:
+                p, self.press = self.press, None
+                self.phase = "grab"
+            else:
+                p = None
+        if p is not None:
+            return self._grab_sequence(p)
+        home = False
+        with self.lock:
             if self.phase == "countdown" and time.monotonic() >= self.due:
-                self.phase = "watching"
+                home, self.home_first = getattr(self, "home_first", False), False
+                self.phase = "grab" if home else "watching"
                 first = True
-            elif self.phase == "watching" and time.monotonic() >= self.next_look:
+            elif self.phase == "watching" and self.press is None and time.monotonic() >= self.next_look:
                 first = False
             else:
                 return False
+        if home:                                          # Start from "Arm away": HOME first (after the countdown)
+            self.busy = True
+            try:
+                self._arm("HOME", "Arm -> camera pose")   # refused (e.g. no camera pose yet): LOCATE takes it there
+            finally:
+                self.busy = False
+            with self.lock:
+                if self.phase == "stopped":
+                    return False
+                self.phase = "watching"
         return self.look(first)
+
+    def cancel(self):
+        """Cancel on the countdown: the Grab does not happen, watching goes on."""
+        with self.lock:
+            if self.press is None:
+                return False, "Nothing to cancel."
+            self.press = None
+            if self.phase == "grab":
+                self.phase = "watching"
+            return True, ""
 
     def look(self, first):
         src = self.source
@@ -265,9 +323,180 @@ class Monitor:
             dets = shots[-1] if shots else []
             self._update(dets)
             self.updated = _now()
+            if self.brain is not None:                   # the brain's plan, recomputed after every look
+                self.rep = self.brain.observe([list(self.last_dets)])    # only what passed the phantom guard
+            if not first:
+                self.away = False                        # a WATCH answered: the arm IS at the camera pose
+            elif src.kind == "robot":
+                self.away = False
             if hasattr(src, "after_look"):
                 src.after_look("running", None, [])
         return True
+
+    # ------------------------------------------------------------------ the plan (the brain decides)
+    def _name(self, typ):
+        """The kit's own name for a type (the same word as in the count)."""
+        return next((it["name"] for it in self.kit if it["type"] == typ), self.lib.name(typ))
+
+    def _tool_of_track(self, t):
+        """The kit tool a brain track belongs to (same type, nearest last position)."""
+        cands = [tool for tool in self.tools.values() if tool["type"] == t.type and tool["x"] is not None]
+        return min(cands, key=lambda tool: math.hypot(tool["x"] - t.x, tool["y"] - t.y)) if cands else None
+
+    def _short_reason(self, why, rel):
+        """The planner's own explanation -> a few plain words ("free", "on top of the scissors", "check by eye")."""
+        w = self.brain.world
+
+        def nm(m):
+            i = int(m.group(1))
+            return self._name(w.tracks[rel.ids[i]].type) if i < len(rel.ids) else "tool"
+        if "interlocked" in why or "order unclear" in why:
+            return "check by eye", True
+        m = re.search(r"lies on \{(\d+)\}", why)
+        if m:
+            return "on top of the " + nm(m), False
+        m = re.search(r"under \{(\d+)\}", why)
+        if m:
+            return "under the " + nm(m), False
+        return "free", False
+
+    def plan(self):
+        """[{"n", "track", "type", "name", "reason", "unsure", "x", "y"}] - only tools on the tray (not MISSING / Out)."""
+        b, rep = self.brain, self.rep
+        if b is None or rep is None or rep.plan is None or rep.plan.status != "act":
+            return []
+        rel, rows, seen = rep.rel, [], set()
+        first_text, first_unsure = P.plain_reason(b, rep, self._name)
+        for st in rep.plan.steps:
+            tid = rel.ids[st.i]
+            t = b.world.tracks[tid]
+            tool = self._tool_of_track(t)
+            if tid in seen or tool is None or tool["state"] in ("missing", "out"):
+                continue
+            seen.add(tid)
+            if not rows:
+                reason, unsure = first_text, first_unsure
+                if not unsure and reason.startswith("lies on"):
+                    reason = "on top of the " + reason[len("lies on "):]
+                if not unsure and reason.startswith("free"):
+                    reason = "free"
+            else:
+                reason, unsure = self._short_reason(st.why, rel)
+            rows.append({"n": len(rows) + 1, "track": tid, "type": t.type, "name": self._name(t.type),
+                         "reason": "check by eye" if unsure else reason, "unsure": unsure, "x": t.x, "y": t.y})
+        return rows
+
+    def grab_state(self, row=None):
+        """(enabled, two-word reason) for "Grab <plan step 1>"."""
+        rows = [row] if row else self.plan()[:1]
+        if not rows:
+            return False, "no plan"
+        r = rows[0]
+        if self.phase != "watching" or self.busy or self.press is not None:
+            return False, "busy" if self.phase == "grab" or self.press else "not watching"
+        if getattr(self.source, "version", None) not in ARM_VERSIONS:
+            return False, "no arm script"
+        if r["unsure"]:
+            return False, "check by eye"
+        t = self.brain.world.tracks.get(r["track"])
+        tool = self._tool_of_track(t) if t is not None else None
+        if tool is None or tool["state"] not in ("on", "back"):
+            return False, "not sure"
+        if not any(d.type == r["type"] and math.hypot(d.x - tool["x"], d.y - tool["y"]) <= STEADY_MM
+                   for d in self.last_dets):
+            return False, "not seen"                      # not passing the phantom guard in the last look
+        if not tool["steady"]:
+            return False, "not steady"
+        x, y, z = tool["x"], tool["y"], tool.get("z", 10.0)
+        rr = math.hypot(x, y)
+        hz = max(ARM["hover_z"], z + ARM["tool_clear"], ARM["hover_min"])
+        if abs(x) > ARM["box"] or abs(y) > ARM["box"] or not ARM["min_r"] <= rr <= ARM["max_r"] or \
+                math.sqrt(x * x + y * y + (hz - ARM["shoulder_z"]) ** 2) > ARM["reach"]:
+            return False, "out of reach"
+        return True, ""
+
+    def grab(self):
+        """The ONE arm action: Grab <plan step 1>. Starts the countdown; the arm moves only when it ends."""
+        with self.lock:
+            rows = self.plan()[:1]
+            ok, why = self.grab_state(rows[0] if rows else None)
+            if not ok:
+                return False, why
+            r = rows[0]
+            self.stop_seq, self.message = False, ""
+            self.press = {"kind": "grab", "due": time.monotonic() + self.countdown, "track": r["track"],
+                          "type": r["type"], "where": "Arm -> above %s" % r["name"], "name": r["name"]}
+            return True, ""
+
+    def _arm(self, cmd, where):
+        """One arm command through the guard. False = refused (nothing moved) or interrupted (stopped)."""
+        self.where = where
+        try:
+            final = self.source.arm(cmd)
+        except ArmInterrupted as e:
+            self.where = None
+            self.away = True
+            self.message = "Robot stopped during the move."
+            self.stop("away")
+            return False
+        except NotReady as e:
+            self.where = None
+            self.message = "No motion: %s." % e
+            return False
+        self.where = None
+        if not final.startswith("OK"):
+            self.message = "Out of reach, nothing moved." if "reach" in final else "Refused, nothing moved."
+            return False
+        self.away = cmd != "HOME"
+        return True
+
+    def _grab_sequence(self, p):
+        """HOVER above the tool (100 mm) -> 2 s -> HOME -> watching resumes. Never automatic: only after grab()."""
+        src = self.source
+        with self.lock:
+            t = self.brain.world.tracks.get(p["track"]) if self.brain else None
+            items = getattr(src, "last_items", [])
+            k = None
+            if t is not None:
+                for i, d in enumerate(items):
+                    if d.type == t.type and math.hypot(d.x - t.x, d.y - t.y) <= 15.0:
+                        k = i + 1
+                        break
+            if k is None or src.look_id is None:
+                self.message = "The tool moved. Nothing moved."
+                self.phase = "watching"
+                return False
+            cmd = "HOVER#%d#L%d#" % (k, src.look_id)
+        self.busy = True
+        try:
+            if not self._arm(cmd, p["where"]):
+                if self.phase != "stopped":
+                    self.phase = "watching"
+                return False
+            tool = self._tool_of_track(t)
+            if tool is not None:
+                tool["grabbed"] = True                   # if it now leaves the tray, it is "Out", not MISSING
+            self._event("grab", p["name"], "Grab %s: the arm is above it" % p["name"])
+            self.where = "Above the %s" % p["name"]
+            end = time.monotonic() + self.hold
+            # --- stage B (later): lower to 50 mm, close the gripper, lift - here. Stage A: just wait. ---
+            while time.monotonic() < end and not self.stop_seq:
+                time.sleep(0.05)
+            if self.stop_seq:                            # STOP: no further move; the arm stays above the tool
+                self.where = None
+                self.away = True
+                with self.lock:
+                    if self.phase != "stopped":
+                        self.stop("away")
+                return False
+            if not self._arm("HOME", "Arm -> camera pose"):
+                return False
+            with self.lock:
+                if self.phase == "grab":
+                    self.phase, self.next_look = "watching", 0.0     # watching resumes at once
+            return True
+        finally:
+            self.busy = False
 
     # ------------------------------------------------------------------ screens
     def _chip(self, st):
@@ -277,6 +506,10 @@ class Monitor:
                 return "safety"
             if not st.get("ready") and self.phase != "stopped":
                 return "notready"
+        if self.where and self.where.startswith("Arm"):
+            return "moving"
+        if self.phase == "grab" or self.press is not None:
+            return "paused"
         if self.busy:
             return "taking"
         if self.phase == "watching":
@@ -300,15 +533,31 @@ class Monitor:
                 left = max(0.0, self.due - time.monotonic())
                 press = {"kind": "start", "left": round(left, 1), "n": int(math.ceil(left)),
                          "where": "Arm -> camera pose"}
-            return {"mode": "monitor", "phase": self.phase, "chip": {"state": chip, "word": WORDS.get(chip, chip)},
+            elif self.press is not None:
+                left = max(0.0, self.press["due"] - time.monotonic())
+                press = {"kind": "grab", "left": round(left, 1), "n": int(math.ceil(left)), "where": self.press["where"]}
+            rows = self.plan()
+            grab_ok, grab_why = self.grab_state(rows[0] if rows else None)
+            out = [t["name"] for t in self.tools.values() if t["state"] == "out"]
+            missing = [{"name": t["name"], "since": t["since"]} for t in self.tools.values() if t["state"] == "missing"]
+            unsure = [t["name"] for t in self.tools.values() if t["state"] == "unsure" and t["counted"] is False
+                      and self.look_no > 0]
+            return {"mode": "monitor", "phase": self.phase, "chip": {"state": chip, "word": (self.where.replace("->", "→")
+                                                                          if self.where and chip in ("moving", "paused")
+                                                                          else WORDS.get(chip, chip))},
                     "image": self.camera.page_url() if self.camera else None,
                     "picture": {"taken": self.camera.taken if self.camera else None},
                     "count": {"on": on, "kit": total, "ok": on == total and all(
                         t["state"] in ("on", "back") for t in self.tools.values())},
                     "tools": tools, "map": self._map(), "press": press, "updated": self.updated,
                     "look": self.look_no, "picture_look": self.pic_look,
+                    "plan": [{"n": r["n"], "name": r["name"], "reason": r["reason"], "unsure": r["unsure"],
+                              "x": r["x"], "y": r["y"]} for r in rows],
+                    "grab": {"enabled": grab_ok, "why": grab_why, "name": rows[0]["name"] if rows else None},
+                    "out": out, "missing": missing, "unsure": unsure, "message": self.message,
+                    "H": self.calib.H if self.calib is not None and self.calib.valid else None,
                     "can_start": self.phase == "stopped" and bool(st.get("ready")),
-                    "can_stop": self.phase != "stopped"}
+                    "can_stop": self.phase != "stopped" or self.press is not None}
 
     def _map(self):
         out = []

@@ -232,7 +232,7 @@ class OnTheRobot(unittest.TestCase):
         self.robot.at_pose = False                           # someone moved the arm
         run(m, 1)
         self.assertEqual(m.phase, "stopped")
-        self.assertEqual(m.snapshot()["chip"], {"state": "moved", "word": "Arm moved - press Start"})
+        self.assertEqual(m.snapshot()["chip"], {"state": "away", "word": "Arm away - press Start"})
         n = len(self.robot.got)
         run(m, 3)
         self.assertEqual(len(self.robot.got), n, "stopped: nothing more is sent")

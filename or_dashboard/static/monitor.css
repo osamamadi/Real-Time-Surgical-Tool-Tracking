@@ -49,3 +49,39 @@
 .mon .notice { flex: none; margin: 0; color: var(--orange); font-weight: 600; font-size: clamp(17px, min(3.8cqi, 2.4vh), 26px); }
 .mon .notice:empty { display: none; }
 @media (max-height: 760px) { .mrow { min-height: 54px; } }
+
+/* merged main screen: plan + Grab */
+.mcount { padding-block: clamp(8px, 1.2vh, 14px); }
+.mcount-n > span:first-child { font-size: clamp(56px, min(15cqi, 11vh), 120px); }
+.mcount-k { font-size: clamp(24px, min(5.6cqi, 3.6vh), 40px); }
+.mline { flex: none; margin: 0; font-size: clamp(20px, min(4.6cqi, 2.9vh), 32px); font-weight: 600; color: var(--muted); }
+.mline:empty { display: none; }
+.mline .out { color: var(--ink); }
+.mline .miss { color: var(--red); font-weight: 700; }
+.mline .unsure { color: var(--orange); }
+.plan { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.prow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 18px; row-gap: 10px;
+  padding: 10px 14px; border-radius: var(--r-ctl); }
+.prow .pn { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; font-weight: 700;
+  box-shadow: inset 0 0 0 3px var(--ink); font-size: clamp(24px, min(5.6cqi, 3.6vh), 38px); }
+.prow .pname { font-size: clamp(32px, min(8cqi, 5.2vh), 58px); font-weight: 700; line-height: 1.02; overflow-wrap: anywhere; }
+.prow .pwhy { display: block; font-size: clamp(18px, min(4.4cqi, 2.8vh), 30px); font-weight: 600; color: var(--muted); margin-top: 2px; }
+.prow .pwhy.is-unsure { color: var(--orange); }
+.prow.is-first { box-shadow: inset 0 0 0 3px var(--blue); background: color-mix(in srgb, var(--blue) 8%, var(--surface)); }
+.prow.is-first .pn { background: var(--blue); color: var(--ground); box-shadow: none; font-size: clamp(36px, min(8.6cqi, 5.6vh), 60px); }
+.prow.is-first .pname { color: var(--blue); font-size: clamp(56px, min(14cqi, 9.5vh), 110px); }
+.btn-grab { grid-column: 1 / -1; min-height: clamp(90px, 10.5vh, 112px); border: 0; border-radius: var(--r-ctl); cursor: pointer;
+  background: var(--blue); color: var(--ground); font-size: clamp(30px, min(7.4cqi, 4.8vh), 52px); font-weight: 700; }
+.btn-grab:disabled { background: var(--surface); color: var(--dim); box-shadow: inset 0 0 0 2px var(--line); cursor: default; }
+.btn-grab small { display: inline-block; margin-left: .5em; padding: .1em .55em; border-radius: 999px; font-size: .5em;
+  color: var(--orange); box-shadow: inset 0 0 0 2px var(--orange); vertical-align: middle; }
+.mon .mbtns { grid-template-columns: 1fr; }
+.mon .mbtns .mbtn[hidden] { display: none; }
+.mstop:not(:disabled) { background: var(--red); color: var(--on-state); box-shadow: none; }
+.estop { flex: none; margin: 0; text-align: center; color: var(--muted); font-size: clamp(14px, min(3.2cqi, 2vh), 20px); font-weight: 600; }
+.mon .status[data-s="moving"], .mon .status[data-s="paused"] { color: var(--blue); }
+.mon .status[data-s="moving"] .status-mark { border-style: dashed; animation: spin 1.6s linear infinite; }
+.mon .status[data-s="away"] { color: var(--orange); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--orange) 55%, transparent); }
+.mon .status[data-s="away"] .status-mark { border-radius: 2px; transform: rotate(45deg); background: var(--orange); }
+.app.is-moving .plan, .app.is-moving .mcount { opacity: .45; }
+.pic-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

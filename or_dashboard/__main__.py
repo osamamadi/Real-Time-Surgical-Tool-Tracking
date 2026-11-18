@@ -114,10 +114,7 @@ def build(argv=None):
         from .monitor import Monitor
         engine = Monitor(source, store, names_path=names, calib=calib, every=max(1.0, a.every),
                          countdown=max(0.0, a.countdown), z_band={} if kind == "sim" else None,
-                         auto_start=kind != "robot")
-        if kind == "robot":
-            from .armdemo import ArmDemo
-            engine.arm = ArmDemo(source, engine, calib=calib, countdown=max(0.0, a.countdown))
+                         auto_start=kind != "robot", make_brain=brain_factory(source))
     else:
         engine = Engine(source, store, brain_factory(source), look_every=every, shots=a.shots, names_path=names,
                         calib=calib, countdown=max(0.0, a.countdown))

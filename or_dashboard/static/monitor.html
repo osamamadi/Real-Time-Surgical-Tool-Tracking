@@ -20,7 +20,8 @@
 <div class="app mon is-booting" id="app">
   <!-- The picture of the last look. Simulator / replay (no camera): the tray drawn from the data. -->
   <section class="cam" id="cam" data-s="never" aria-label="Camera picture">
-    <div class="pic" id="pic"><img class="pic-img" id="camImg" alt="Picture of the tray from the last look" hidden></div>
+    <div class="pic" id="pic"><img class="pic-img" id="camImg" alt="Picture of the tray from the last look" hidden>
+      <svg class="pic-marks" id="marks" viewBox="0 0 853 480" aria-hidden="true"></svg></div>
     <svg class="tray-map big-map" id="bigMap" role="img" aria-label="Tray" hidden></svg>
     <div class="status" id="status" data-s="stopped" role="status" aria-live="polite">
       <span class="status-mark" aria-hidden="true"></span><span id="statusWord">Stopped</span>
@@ -30,25 +31,26 @@
   </section>
 
   <section class="side">
+    <!-- count: on tray / kit, then Out (taken after Grab) and MISSING (gone without a Grab) -->
     <div class="mcount" id="mcount" data-ok="none" aria-live="polite">
       <span class="mcount-k">On tray</span>
       <span class="mcount-n"><span id="nOn">&ndash;</span><span class="mcount-of"> / <span id="nKit">&ndash;</span></span></span>
     </div>
-    <ul class="mkit" id="mkit" aria-label="Kit"></ul>
-    <div class="mlower">
-      <div class="map" id="mapBox" hidden><svg class="tray-map" id="trayMap" role="img" aria-label="Tray map"></svg></div>
-      <div class="mbtns">
-        <button class="mbtn mstart" id="btnStart" type="button">&#9654; Start</button>
-        <button class="mbtn mstop" id="btnStop" type="button">&#9632; Stop</button>
-      </div>
-    </div>
+    <p class="mline" id="mline"></p>
+    <!-- the brain's plan 1 -> 2 -> 3; Grab on step 1 only -->
+    <ol class="plan" id="plan" aria-label="Removal plan"></ol>
     <p class="notice" id="notice" role="alert"></p>
+    <div class="mbtns">
+      <button class="mbtn mstart" id="btnStart" type="button">&#9654; Start</button>
+      <button class="mbtn mstop" id="btnStop" type="button">&#9632; STOP</button>
+    </div>
+    <p class="estop">Real stop: the red E-stop on the robot tablet</p>
   </section>
 
   <section class="countdown" id="countdown" hidden role="alertdialog" aria-labelledby="cdText">
     <div class="cd-text" id="cdText">Hands out of the tray</div>
     <div class="cd-n" id="cdN">3</div>
-    <div class="cd-what" id="cdWhat">then the arm moves to the camera pose</div>
+    <div class="cd-what" id="cdWhat">then: Arm &rarr; camera pose</div>
     <button class="btn-cancel" id="btnCancel" type="button">Cancel</button>
   </section>
 </div>
