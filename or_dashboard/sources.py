@@ -25,15 +25,21 @@ from sim.simulator import TraySim, Truth
 
 # Final lines of LOCATE that mean "this shot is valid" (an empty tray is a valid answer).
 # Anything else (a camera error, a timeout) cancels the look: it must never be read as "the tray is empty".
-VALID_LOCATE = ("OK", "ERR LOCATE no_object", "ERR LOCATE no_reachable_tool")
+VALID_LOCATE = ("OK", "ERR LOCATE no_object", "ERR LOCATE no_reachable_tool", "ERR WATCH no_object",
+                "ERR WATCH no_reachable_tool")
 EV_REMOVED = re.compile(r"^EV look=\d+ removed=(#\d+|none)$")
 REPLY_TIMEOUT = 90.0
+ARM_VERSIONS = ("v3-armguide", "v4-monitor")
 PICK_KINDS = ("pick", "extract", "push", "human")
 
 
 class ArmInterrupted(Exception):
     """The robot left its normal running state (Stop, E-stop, protective stop, link lost) during an arm move.
     Where the arm is now is unknown: the dashboard locks every arm step until the next Look."""
+
+
+class NotAtPose(Exception):
+    """WATCH refused: the arm is not at the camera pose (someone moved it). Nothing moved."""
 
 
 class NotReady(Exception):
@@ -364,8 +370,10 @@ class RobotSource:
                     continue
             self.log.add("<- %s" % hello)
             self.log.add("robot connected from %s" % addr[0])
-            if "v3-armguide" in hello:
-                self.version = "v3-armguide"
+            for v in ("v4-monitor", "v3-armguide"):
+                if v in hello:
+                    self.version = v
+                    break
 
     def _poll_loop(self):
         while not self.stop.is_set():
@@ -396,7 +404,7 @@ class RobotSource:
         word = cmd.split("#")[0]
         return line.startswith(("OK " + word, "ERR " + word, "ERR unknown_command")) or line in ("OK " + word,)
 
-    def command(self, cmd, timeout=REPLY_TIMEOUT, allow_arm=False, watch=False):
+    def command(self, cmd, timeout=REPLY_TIMEOUT, allow_arm=False, watch=False, allow_watch=False):
         """Send one command, read until ITS final OK/ERR line. Returns (final_line, item_lines).
         watch=True (arm moves): the robot state is read every 0.5 s while waiting; anything but normal running
         raises ArmInterrupted at once."""
@@ -405,7 +413,7 @@ class RobotSource:
                 raise NotReady("robot not connected")
             items = []
             try:
-                guarded_send(self.conn, cmd, self.log.add, allow_arm=allow_arm)   # exact allow-list only
+                guarded_send(self.conn, cmd, self.log.add, allow_arm=allow_arm, allow_watch=allow_watch)
                 self.log.add("-> " + cmd)
                 deadline = time.monotonic() + timeout
                 while True:
@@ -442,8 +450,8 @@ class RobotSource:
 
     def arm(self, cmd, timeout=90.0):
         """One arm-guide command (HOME / HOVER#k#L<n># / PLACE#s#), only with the v3 script, state watched."""
-        if self.version != "v3-armguide":
-            raise NotReady("the robot script is not v3-armguide (deploy stage 1 first)")
+        if self.version not in ARM_VERSIONS:
+            raise NotReady("the robot script does not support Arm guide (deploy first)")
         st = query_dashboard(self.robot_ip, self.dash_port)
         self.status = st
         word, detail = robot_word(st, self.conn is not None)
@@ -457,9 +465,9 @@ class RobotSource:
         word, detail = robot_word(self.status, self.conn is not None)
         return {"word": word, "detail": detail, "ready": word == "Working", "linked": self.conn is not None}
 
-    def shots(self, k, look_no, first=0):
-        """k LOCATE commands. Checked just before: the robot must be running normally (fresh status read),
-        because every LOCATE moves the arm to its camera pose."""
+    def shots(self, k, look_no, first=0, watch=False):
+        """k LOCATE commands (watch=True: WATCH, the robot refuses to move). Checked just before: the robot must be
+        running normally (fresh status read), because a LOCATE may move the arm to its camera pose."""
         st = query_dashboard(self.robot_ip, self.dash_port)
         self.status = st
         word, detail = robot_word(st, self.conn is not None)
@@ -467,7 +475,12 @@ class RobotSource:
             raise NotReady("robot is %s (%s)" % (word.lower(), detail))
         out = []
         for s in range(first, first + k):
-            final, items = self.command("LOCATE")
+            if watch and self.version != "v4-monitor":
+                raise NotReady("the robot script does not know WATCH (deploy v4 first)")
+            final, items = self.command("WATCH" if watch else "LOCATE", allow_watch=watch)
+            if final.startswith("ERR WATCH not_at_camera_pose"):
+                self.log.raw(look_no, s, "END " + final)
+                raise NotAtPose("the arm is not at the camera pose")
             dets = []
             for line in items:
                 self.log.raw(look_no, s, line)

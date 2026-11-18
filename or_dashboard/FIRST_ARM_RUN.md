@@ -36,10 +36,33 @@ Values: hover 100 mm above the table, never below 50 mm (and never closer than 5
 ## 4. Stops during a move (no tools under the arm)
 - [ ] Countdown running: press **Cancel** -> nothing moves.
 - [ ] During HOVER press **Stop** on the tablet -> screen "Robot stopped", the step shows "Arm stopped: press Look";
-      only Look is possible after Play. Look first lifts the arm straight up if it is below 200 mm.
+      only Look is possible after Play. (v4: that Look first sends HOME, which lifts the arm straight up if it is below 200 mm, IK-checked.)
 - [ ] During HOVER press **Pause** / cause a protective stop (only if safe) -> "Safety stop" chip, step interrupted.
       Prefer **Stop + Play** over Resume (Resume would finish the old move); then Look.
 - [ ] E-stop during HOVER -> same, after releasing and resetting: Play, Look.
 
 Write down anything unexpected with the time; /engineer "Robot log" and `or_dashboard/data/looks_robot_*.txt` keep it all.
 Stage 2 (PLACE slots) only after stage 1 is complete.
+
+
+# v4 (monitor + fixed HOVER): first run, after the v4 deploy
+
+Robot scripts `tray_brain/robot_v4/`: WATCH (no travel), every move checked with get_inverse_kin_has_solution first
+(unreachable = `ERR <cmd> unreachable`, no motion, no program stop), HOVER = one straight line down from the camera
+pose with the camera pose's own orientation (no yaw turn), no lift-up inside LOCATE.
+
+## M. Monitor (default mode)
+- [ ] `python -m or_dashboard --source robot`, Play. Robot log: `HELLO test.urp ready v4-monitor`.
+- [ ] 3 tools on the table. Press **Start**: countdown, one LOCATE, then a WATCH every 3 s; the arm must not travel.
+- [ ] Take the stick away: after ~3 looks it shows **MISSING since ...**; put it back: **Back** after 2 looks.
+- [ ] Move the arm on the tablet (Pause, jog a little, Play): the next WATCH answers not_at_camera_pose,
+      the screen says "Arm moved - press Start", nothing moves. **Stop** ends watching.
+
+## d. Phase d: the arm goes near the stick and back (guided mode, Arm guide)
+- [ ] `python -m or_dashboard --source robot --mode guided`, Play, speed 30 %, hand on the E-stop.
+- [ ] **Empty table first:** Look; nothing to hover over (HOVER is refused with no item).
+- [ ] Only the stick on the table: Look, **Arm guide**, **Arm -> above stick**: countdown, the arm goes in ONE straight
+      line from the camera pose down to 100 mm above the stick and stops. Measure the height by eye.
+      If the robot answers `ERR HOVER unreachable`: nothing moved; tell me the log line.
+- [ ] **Back**: the same straight line up to the camera pose. Then once more with **Picked** (you lift the stick,
+      the arm returns, one Look checks it).

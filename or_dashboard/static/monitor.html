@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Tray Monitor</title>
+<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/monitor.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-camera" viewBox="0 0 48 48"><path d="M7 15h8l3.5-5h11L33 15h8v23H7z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><circle cx="24" cy="26" r="7" fill="none" stroke="currentColor" stroke-width="3.5"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 48 48"><path d="M10 25l9 9 19-20" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-missing" viewBox="0 0 48 48"><path d="M15.3 3h17.4L45 15.3v17.4L32.7 45H15.3L3 32.7V15.3z" fill="currentColor"/><path d="M24 12.5v14" stroke="var(--red)" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="34.5" r="3.1" fill="var(--red)"/></symbol>
+  <symbol id="i-back" viewBox="0 0 48 48"><path d="M20 12L8 24l12 12M9 24h20a10 10 0 0 1 0 20h-6" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-unsure" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="7 6"/></symbol>
+</svg>
+
+<div class="app mon is-booting" id="app">
+  <!-- The picture of the last look. Simulator / replay (no camera): the tray drawn from the data. -->
+  <section class="cam" id="cam" data-s="never" aria-label="Camera picture">
+    <div class="pic" id="pic"><img class="pic-img" id="camImg" alt="Picture of the tray from the last look" hidden></div>
+    <svg class="tray-map big-map" id="bigMap" role="img" aria-label="Tray" hidden></svg>
+    <div class="status" id="status" data-s="stopped" role="status" aria-live="polite">
+      <span class="status-mark" aria-hidden="true"></span><span id="statusWord">Stopped</span>
+    </div>
+    <div class="status-note" id="statusNote" hidden></div>
+    <div class="empty" id="empty"><svg aria-hidden="true"><use href="#i-camera"/></svg>No picture yet<small>Press Start</small></div>
+  </section>
+
+  <section class="side">
+    <div class="mcount" id="mcount" data-ok="none" aria-live="polite">
+      <span class="mcount-k">On tray</span>
+      <span class="mcount-n"><span id="nOn">&ndash;</span><span class="mcount-of"> / <span id="nKit">&ndash;</span></span></span>
+    </div>
+    <ul class="mkit" id="mkit" aria-label="Kit"></ul>
+    <div class="mlower">
+      <div class="map" id="mapBox" hidden><svg class="tray-map" id="trayMap" role="img" aria-label="Tray map"></svg></div>
+      <div class="mbtns">
+        <button class="mbtn mstart" id="btnStart" type="button">&#9654; Start</button>
+        <button class="mbtn mstop" id="btnStop" type="button">&#9632; Stop</button>
+      </div>
+    </div>
+    <p class="notice" id="notice" role="alert"></p>
+  </section>
+
+  <section class="countdown" id="countdown" hidden role="alertdialog" aria-labelledby="cdText">
+    <div class="cd-text" id="cdText">Hands out of the tray</div>
+    <div class="cd-n" id="cdN">3</div>
+    <div class="cd-what" id="cdWhat">then the arm moves to the camera pose</div>
+    <button class="btn-cancel" id="btnCancel" type="button">Cancel</button>
+  </section>
+</div>
+<script src="/static/map.js"></script>
+<script src="/static/monitor.js"></script>
+</body>
+</html>

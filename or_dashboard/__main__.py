@@ -84,6 +84,9 @@ def build(argv=None):
     ap.add_argument("--camera-every", type=float, default=1.0,
                     help="seconds between camera pictures (default 1; never while Eyes Locate runs)")
     ap.add_argument("--countdown", type=float, default=3.0, help="robot: seconds of 'Hands out of the tray' (default 3)")
+    ap.add_argument("--mode", choices=("monitor", "guided"), default="monitor",
+                    help="monitor (default): Start / Stop, it watches and counts. guided: Look / Removed / Next / Arm guide")
+    ap.add_argument("--every", type=float, default=3.0, help="monitor: seconds between pictures while watching (default 3)")
     a = ap.parse_args(argv)
 
     kind = a.source[0]
@@ -107,8 +110,14 @@ def build(argv=None):
     store = Store(os.path.join(a.data, "or_dashboard.sqlite3"))
     names = None if kind == "sim" else os.path.join(TRAY_BRAIN, "tools.json")   # the one name mapping
     calib = Calibration(os.path.join(a.data, "camera_calib.json")) if kind == "robot" else None
-    engine = Engine(source, store, brain_factory(source), look_every=every, shots=a.shots, names_path=names,
-                    calib=calib, countdown=max(0.0, a.countdown))
+    if a.mode == "monitor":
+        from .monitor import Monitor
+        engine = Monitor(source, store, names_path=names, calib=calib, every=max(1.0, a.every),
+                         countdown=max(0.0, a.countdown), z_band={} if kind == "sim" else None,
+                         auto_start=kind != "robot")
+    else:
+        engine = Engine(source, store, brain_factory(source), look_every=every, shots=a.shots, names_path=names,
+                        calib=calib, countdown=max(0.0, a.countdown))
     cam_url = a.camera_url or (camera.DEFAULT_URL if kind == "robot" else None)
     if cam_url and cam_url.lower() != "none":
         engine.camera = camera.CameraFeed(cam_url, every=max(0.1, a.camera_every), log=log)
@@ -141,7 +150,7 @@ def main(argv=None):
     engine.run_forever()
     if engine.camera:
         engine.camera.start()
-    print("OR dashboard running  (source: %s)" % engine.source.kind)
+    print("OR dashboard running  (source: %s, mode: %s)" % (engine.source.kind, a.mode))
     if engine.camera:
         print("  camera picture from: %s (read once right after each look, never during LOCATE)" % engine.camera.url)
     print("  on this PC:        http://localhost:%d" % a.port)
@@ -151,9 +160,14 @@ def main(argv=None):
     print("  engineer page:     http://localhost:%d/engineer" % a.port)
     if engine.source.kind == "robot":
         print("  waiting for the robot on port %d - press Play on test.urp" % a.robot_port)
-        print("  it NEVER looks by itself: the arm moves to its camera pose only after Look / Removed on the")
-        print("  screen and a %.0f s 'Hands out of the tray' countdown (Cancel stops it)." % a.countdown)
-        print("  Hand only: only PING / LOCATE / QUIT. Arm guide (your choice, v3 script): also HOVER / HOME. Stop: tablet.")
+        if a.mode == "monitor":
+            print("  monitor: it looks only between START and STOP: first look after a %.0f s countdown (the arm may go" % a.countdown)
+            print("  to its camera pose), then WATCH every %.0f s - the robot refuses if the arm is not already there." % a.every)
+            print("  Only PING / LOCATE / WATCH / QUIT are sent. To stop the arm: Stop or E-stop on the tablet.")
+        else:
+            print("  guided: it NEVER looks by itself: the arm moves only after Look / Removed on the screen and a")
+            print("  %.0f s 'Hands out of the tray' countdown (Cancel stops it)." % a.countdown)
+            print("  Hand only: only PING / LOCATE / QUIT. Arm guide (your choice): also HOVER / HOME. Stop: tablet.")
     print("Press Ctrl+C to stop.")
     try:
         httpd.serve_forever(poll_interval=0.5)

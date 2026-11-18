@@ -41,6 +41,19 @@ It prints the addresses to open. On this PC: **http://localhost:8080**. Stop it 
 Other options: `--port 8080` (web page), `--look-every 2` (seconds between looks: sim 2, replay 1.5; robot: none),
 `--shots 3` (camera shots per look), `--seed 2` (another simulated tray). `python -m or_dashboard -h` lists all.
 
+## Two modes
+
+    python -m or_dashboard --source robot                    monitor (default): START / STOP, it watches and counts
+    python -m or_dashboard --source robot --mode guided      guided (v1-guided): Look / Removed / Next / Arm guide
+
+- **monitor**: no recommendations. Start = a 3 s "Hands out" countdown, one LOCATE (the arm may go to its camera
+  pose), then one WATCH every 3 s (`--every`). WATCH is refused by the robot if the arm is not already at the camera
+  pose ("Arm moved - press Start"). Per kit tool: on tray (seen 2 looks in a row) / not sure / MISSING (absent 3 looks
+  in a row, "since" the first absent look) / back. Phantom guard: kit type only, height must fit the tool, inside the
+  camera workspace. Only PING / LOCATE / WATCH / QUIT are sent. Events go to SQLite and /engineer.
+  Replay: `python -m or_dashboard --source replay <log> --mode monitor`.
+- **guided**: everything below (the state at git tag `v1-guided`), with the v4 robot fixes.
+
 ## The pages
 
 | Address | Who it is for |

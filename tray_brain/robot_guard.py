@@ -7,6 +7,9 @@ caller passes allow_arm=True:
     HOME                      back to the camera pose
     HOVER#k#L<n>#             stop ABOVE tool k (1..10) of look n (the robot refuses a look that is not its latest)
     PLACE#s#                  stop ABOVE place slot s (1..8)   (stage 1: no slots are deployed, the robot refuses)
+Monitor mode (OR dashboard, --mode monitor) may also send - only with allow_watch=True, never with allow_arm:
+    WATCH                     a LOCATE the robot refuses unless the arm is ALREADY at the camera pose (no travel)
+
 Exact whole-string match (regular expressions anchored at both ends). MOVE, POINT, lower case, extra characters,
 anything else: refused here, before a byte leaves the PC.
 
@@ -25,17 +28,21 @@ class SafetyViolation(Exception):
     pass
 
 
-def is_allowed(cmd, allow_arm=False):
+def is_allowed(cmd, allow_arm=False, allow_watch=False):
     if not isinstance(cmd, str):
         return False
     if cmd in ALLOWED_COMMANDS:
         return True
+    if allow_watch and allow_arm:
+        return False                     # a mode is either watching or guiding, never both
+    if allow_watch:
+        return cmd == "WATCH"
     return bool(allow_arm) and any(p.match(cmd) for p in ARM_PATTERNS)
 
 
-def guarded_send(conn, cmd, log=None, allow_arm=False):
+def guarded_send(conn, cmd, log=None, allow_arm=False, allow_watch=False):
     """Send one command to the robot, or refuse (print an error, raise SafetyViolation) and send nothing."""
-    if not is_allowed(cmd, allow_arm):
+    if not is_allowed(cmd, allow_arm, allow_watch):
         msg = "SAFETY GUARD: refused to send %r - only PING, LOCATE, QUIT%s are allowed" % (
             cmd, " and HOME / HOVER#k#L<n># / PLACE#s#" if allow_arm else "")
         print("[ERROR] " + msg)

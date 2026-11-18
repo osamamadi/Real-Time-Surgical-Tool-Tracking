@@ -1,0 +1,51 @@
+/* Monitor mode: watches and counts. The picture is big; the count and the kit list are readable from 2 m.
+   Tokens and the picture / chip / countdown styles come from live.css. */
+.app.mon { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); }
+.mon .side { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; container-type: inline-size; }
+.mon .status[data-s="watching"] .status-mark { background: var(--green); border-color: var(--green); }
+.mon .status[data-s="countdown"], .mon .status[data-s="taking"] { color: var(--blue); }
+.mon .status[data-s="taking"] .status-mark, .mon .status[data-s="countdown"] .status-mark { border-style: dashed; animation: spin 1.6s linear infinite; }
+.mon .status[data-s="moved"] { color: var(--orange); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--orange) 55%, transparent); }
+.mon .status[data-s="moved"] .status-mark { border-radius: 2px; transform: rotate(45deg); background: var(--orange); }
+.mon .status[data-s="stopped"], .mon .status[data-s="notready"] { color: var(--muted); }
+.mon .cam[data-s="taking"] .pic-img { filter: brightness(.7); }
+
+.mcount { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: clamp(10px, 1.6vh, 20px) clamp(18px, 4cqi, 32px); border-radius: var(--r-panel);
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); --st: var(--muted); }
+.mcount[data-ok="yes"] { --st: var(--green); }
+.mcount[data-ok="no"] { --st: var(--red); }
+.mcount { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--st) 60%, transparent);
+  background: color-mix(in srgb, var(--st) 8%, var(--surface)); }
+.mcount-k { font-size: clamp(26px, min(6.5cqi, 4.2vh), 46px); color: var(--muted); font-weight: 600; }
+.mcount-n { font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1; }
+.mcount-n > span:first-child { font-size: clamp(80px, min(22cqi, 16vh), 170px); color: var(--st); }
+.mcount-of { font-size: clamp(40px, min(10cqi, 7vh), 80px); color: var(--muted); }
+
+.mkit { flex: 1; min-height: 0; overflow-y: auto; border-block-start: 2px solid var(--line); }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: clamp(64px, 9vh, 100px); padding: 6px 4px; border-block-end: 1px solid var(--line); }
+.mname { font-size: clamp(30px, min(7.6cqi, 5vh), 54px); font-weight: 600; overflow-wrap: anywhere; line-height: 1.05; }
+.msince { display: block; font-size: clamp(17px, min(4cqi, 2.5vh), 26px); color: var(--muted); font-weight: 600; margin-top: 2px; }
+.mrow[data-s="missing"] .mname { color: var(--red); }
+.mtag { display: inline-flex; align-items: center; gap: .35em; padding: .25em .7em .25em .5em; border-radius: 999px;
+  font-size: clamp(22px, min(5cqi, 3.2vh), 34px); font-weight: 700; white-space: nowrap; }
+.mtag svg { width: 1em; height: 1em; }
+.mtag[data-s="on"] { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.mtag[data-s="back"] { color: var(--green); box-shadow: inset 0 0 0 2px var(--green); }
+.mtag[data-s="missing"] { color: var(--on-state); background: var(--red); }
+.mtag[data-s="missing"] svg { color: var(--on-state); }
+.mtag[data-s="unsure"] { color: var(--orange); box-shadow: inset 0 0 0 2px var(--orange); background: transparent; }
+
+.mlower { flex: none; display: grid; grid-template-columns: clamp(180px, 42cqi, 280px) minmax(0, 1fr); gap: var(--gap); align-items: stretch; }
+.mlower .map[hidden] { display: none; }
+.mlower .map[hidden] + .mbtns { grid-column: 1 / -1; }
+.mbtns { display: grid; gap: clamp(8px, 1vh, 12px); }
+.mbtn { min-height: clamp(76px, 9.5vh, 104px); border: 0; border-radius: var(--r-ctl); cursor: pointer; font-weight: 700;
+  font-size: clamp(30px, min(7cqi, 4.6vh), 50px); background: var(--surface); color: var(--dim); box-shadow: inset 0 0 0 2px var(--line); }
+.mstart:not(:disabled) { background: var(--green); color: var(--ground); box-shadow: none; }
+.mstop:not(:disabled) { color: var(--red); box-shadow: inset 0 0 0 3px var(--red); }
+.mbtn:disabled { opacity: .55; cursor: default; }
+.mon .notice { flex: none; margin: 0; color: var(--orange); font-weight: 600; font-size: clamp(17px, min(3.8cqi, 2.4vh), 26px); }
+.mon .notice:empty { display: none; }
+@media (max-height: 760px) { .mrow { min-height: 54px; } }

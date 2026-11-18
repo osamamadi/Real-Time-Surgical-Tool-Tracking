@@ -45,9 +45,9 @@ class StartsInRobotMode(unittest.TestCase):
         finally:
             sys.stdout, M.serve = old, real_serve
         text = out.getvalue()
-        self.assertIn("OR dashboard running  (source: robot)", text)
+        self.assertIn("OR dashboard running  (source: robot, mode: monitor)", text)
         self.assertIn("camera picture from:", text)
-        self.assertIn("NEVER looks by itself", text)
+        self.assertIn("WATCH every 3 s - the robot refuses", text)
 
 
 class PortsAreExclusive(unittest.TestCase):

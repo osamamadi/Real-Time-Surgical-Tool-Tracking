@@ -188,7 +188,7 @@
                                              unsure: { c: "var(--orange)" }, lost: { c: "var(--red)" } };
     map.tools.forEach(function (t) { outline(svg, t, P, k, ST[t.state] || calm); });
     map.tools.forEach(function (t) {
-      if (t.state === "removed") return;
+      if (t.state === "removed" || !t.order) return;          // monitor mode: no numbers, outlines only
       var p = P(t.x, t.y), st = ST[t.state] || calm, nx = t.state === "next";
       el("circle", { cx: p[0], cy: p[1], r: r, fill: nx ? "var(--blue)" : "var(--surface)", stroke: st.c, "stroke-width": 2,
                      "vector-effect": "non-scaling-stroke" }, svg);

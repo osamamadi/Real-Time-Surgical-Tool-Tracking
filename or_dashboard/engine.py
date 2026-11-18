@@ -53,7 +53,7 @@ MAX_PRESS_LOOKS = START_MAX + 1
 # the robot checks again and refuses on its own.
 ARM = {"hover_z": 100.0, "hover_min": 50.0, "tool_clear": 50.0, "min_r": 200.0, "max_r": 400.0,
        "box": 450.0, "z_max": 500.0, "reach": 440.0, "shoulder_z": 152.0, "match_mm": 15.0}
-ARM_VERSION = "v3-armguide"
+ARM_VERSIONS = ("v3-armguide", "v4-monitor")
 
 ROBOT = {"live": "Live", "stopped": "Stopped", "offline": "No robot", "safety": "Safety stop"}
 SHORT_Q = {"lost": "Still on the tray?", "unseen": "Still on the tray?", "double": "Did it leave too?",
@@ -258,6 +258,9 @@ class Engine:
         try:
             if p["kind"] == "hover":
                 return self._arm_move(p["cmd"], p["where"], p["track"])
+            if p["kind"] == "look" and (self.arm or {}).get("step") == "interrupted" and                     getattr(self.source, "version", None) == "v4-monitor":
+                if not self._arm_move("HOME", "Arm -> camera pose", None):   # v4: HOME lifts straight up first
+                    return False
             if p["kind"] in ("picked", "home"):
                 with self.lock:
                     if p["kind"] == "picked":           # the person took the tool from under the arm
@@ -293,7 +296,7 @@ class Engine:
             if mode == "arm":
                 if not self.manual:
                     return False, "Arm guide works with the real robot only."
-                if getattr(self.source, "version", None) != ARM_VERSION:
+                if getattr(self.source, "version", None) not in ARM_VERSIONS:
                     return False, "The robot script does not support Arm guide yet (deploy stage 1)."
             self.mode = mode
             self._event("mode", "Mode: %s" % ("Arm guide" if mode == "arm" else "Hand only"))
@@ -302,7 +305,7 @@ class Engine:
     def _hover_check(self):
         """Everything the PC can check before HOVER: (ok, reason in plain words, command)."""
         src, brain, rep = self.source, self.brain, self.rep
-        if getattr(src, "version", None) != ARM_VERSION:
+        if getattr(src, "version", None) not in ARM_VERSIONS:
             return False, "The robot script does not support Arm guide yet.", None
         if brain is None or rep is None or rep.action.kind not in words.PICK_KINDS or rep.action.track_id is None:
             return False, "No next tool. Press Look.", None
@@ -310,6 +313,8 @@ class Engine:
         name = self.name_of(t.type) if t is not None else "tool"
         if t is None or t.status != "present" or t.tentative or t.index is None:
             return False, "The %s was not seen in the last picture. Press Look." % name, None
+        if t.hits < t.shots:                      # phantom guard: only a tool seen in EVERY shot of the look
+            return False, "The %s was not seen in every shot (%d/%d). Press Look." % (name, t.hits, t.shots), None
         if getattr(src, "look_id", None) is None or not self.pose_ok:
             return False, "Press Look first (the arm must be at the camera pose).", None
         items = getattr(src, "last_items", [])
@@ -908,7 +913,7 @@ class Engine:
             arm = {"step": self.arm["step"], "name": self.arm.get("name"), "why": self.arm.get("why", "")}
         out = {"manual": self.manual, "press": press, "arm_moving": self.busy and self.source.kind == "robot",
                "mode": self.mode, "arm": arm, "where": self.arm_where,
-               "arm_ready": getattr(self.source, "version", None) == ARM_VERSION,
+               "arm_ready": getattr(self.source, "version", None) in ARM_VERSIONS,
                "notice": self.message if self.manual else "",
                "picture": pic, "map": None, "why": None, "choices": [], "default": None, "overlay": None,
                "can_press": bool(st.get("ready")) and not self.busy and not self.pressing and press is None}

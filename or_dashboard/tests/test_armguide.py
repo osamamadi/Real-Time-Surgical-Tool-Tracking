@@ -32,6 +32,7 @@ class FakeRobotV3(threading.Thread):
         self.got, self.moves = [], []
         self.look_id, self.n_items, self.fresh, self.hovered = 0, 0, False, False
         self.on_move = None                  # called at the start of a move (tests use it to cause a stop)
+        self.at_pose = False                 # the arm is at the camera pose (WATCH checks it, like the v4 script)
 
     def run(self):
         for _ in range(200):
@@ -53,18 +54,23 @@ class FakeRobotV3(threading.Thread):
             self.got.append(cmd)
             if cmd == "PING":
                 say("OK PING " + self.version)
-            elif cmd == "LOCATE":
+            elif cmd in ("LOCATE", "WATCH") and (cmd == "LOCATE" or self.version == "v4-monitor"):
                 if self.hovered:
-                    say("ERR LOCATE arm_not_home (send HOME first)")
+                    say("ERR %s arm_not_home (send HOME first)" % cmd)
+                    continue
+                if cmd == "WATCH" and not self.at_pose:
+                    say("ERR WATCH not_at_camera_pose")
                     continue
                 self.look_id += 1
+                if cmd == "LOCATE":
+                    self.at_pose = True              # Eyes Locate takes the arm to the camera pose
                 say("STEP Eyes Locate")
                 dets = self.sim.observe()
                 for d in dets:
                     say(item_line(d))
                 self.n_items, self.fresh = len(dets), True
-                say("OK LOCATE items=%d look=%d" % (len(dets), self.look_id) if dets
-                    else "ERR LOCATE no_object look=%d" % self.look_id)
+                say("OK %s items=%d look=%d" % (cmd, len(dets), self.look_id) if dets
+                    else "ERR %s no_object look=%d" % (cmd, self.look_id))
             elif cmd == "HOME":
                 self.moves.append("HOME")
                 say("STEP Arm -> camera pose")
@@ -191,6 +197,17 @@ class ArmGuide(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("is not the", err)
         far.x -= 40.0
+        self.assertEqual(self.robot.moves, [])
+
+    def test_hover_only_above_a_tool_seen_in_every_shot(self):
+        self.connect()
+        self.assertTrue(self.press("look")[0])
+        self.assertTrue(self.e.set_mode("arm")[0])
+        t = self.e.brain.world.tracks[self.e.rep.action.track_id]
+        t.hits, t.shots = 2, 3                            # seen in 2 of 3 shots: could be a phantom
+        ok, err = self.e.press("hover")
+        self.assertFalse(ok)
+        self.assertIn("not seen in every shot", err)
         self.assertEqual(self.robot.moves, [])
 
     def test_a_stale_look_is_refused_by_the_robot(self):

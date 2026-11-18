@@ -18,7 +18,7 @@ STATIC = os.path.join(HERE, "static")
 PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html"}
 FILES = {"or.css": "text/css", "live.css": "text/css", "live.js": "application/javascript", "kit.js": "application/javascript",
          "engineer.js": "application/javascript", "draw.js": "application/javascript",
-         "map.js": "application/javascript"}
+         "map.js": "application/javascript", "monitor.js": "application/javascript", "monitor.css": "text/css"}
 MAX_BODY = 64 * 1024
 
 
@@ -50,7 +50,8 @@ def make_handler(engine):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path in PAGES:
-                return self._file(PAGES[path], "text/html")
+                page = getattr(engine, "page", None) if path in ("/", "/index.html") else None
+                return self._file(page or PAGES[path], "text/html")
             if path.startswith("/static/") and path[8:] in FILES and os.path.exists(os.path.join(STATIC, path[8:])):
                 return self._file(path[8:], FILES[path[8:]])
             if path == "/api/state":
@@ -91,6 +92,8 @@ def make_handler(engine):
                 "/api/press": lambda: engine.press(str(body.get("kind", "")), _int(body.get("id"))),
                 "/api/cancel": lambda: engine.cancel(),
                 "/api/mode": lambda: engine.set_mode(str(body.get("mode", ""))),
+                "/api/start": lambda: engine.start(),          # monitor mode
+                "/api/stop": lambda: engine.stop(),
                 "/api/calib/point": lambda: engine.calib_point(_int(body.get("id")), float(body.get("u", -1)),
                                                                float(body.get("v", -1)), body.get("image")),
                 "/api/calib/save": lambda: engine.calib_save(),
@@ -98,8 +101,11 @@ def make_handler(engine):
                 "/api/shape": lambda: engine.set_shape(body.get("type"), body.get("shape") or {}),
             }
             fn = actions.get(path)
-            if fn is None:
-                return self._send(404, "not found", "text/plain")
+            needs = {"/api/start": "start", "/api/stop": "stop", "/api/press": "press", "/api/cancel": "cancel",
+                     "/api/mode": "set_mode", "/api/answer": "answer", "/api/confirm": "confirm",
+                     "/api/look": "look_now", "/api/recount": "recount", "/api/abandon": "abandon"}
+            if fn is None or not callable(getattr(engine, needs.get(path, "snapshot"), None)):
+                return self._send(404, "not found", "text/plain")     # not an action of this mode
             try:
                 ok, err = fn()
             except (TypeError, ValueError):

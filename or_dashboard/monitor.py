@@ -1,0 +1,340 @@
+"""Monitor mode (the default): no recommendations. Between Start and Stop the robot takes one picture every few
+seconds and the kit is counted automatically.
+
+Safety (real robot):
+  * Start: a COUNTDOWN-second "Hands out of the tray", then ONE LOCATE (the arm may go to its camera pose).
+  * every look after that: WATCH - the robot itself refuses unless the arm is ALREADY at the camera pose
+    ("ERR WATCH not_at_camera_pose"): watching stops, the screen says "Arm moved - press Start".
+  * only PING / LOCATE / WATCH / QUIT are ever sent (robot_guard allow_watch; never an arm command).
+  * Stop, E-stop, protective stop, lost link: watching stops; Start again.
+
+Counting, per kit tool (no flicker):
+  on tray   seen (passing the phantom guard) in PRESENT_N looks in a row
+  MISSING   absent in ABSENT_N looks in a row ("missing since" = the first absent look)
+  not sure  in between
+  back      a MISSING tool seen again PRESENT_N looks in a row (shown for BACK_SHOW looks, then on tray)
+Phantom guard: a detection counts only if its type is in the kit, its height fits the tool, and it lies inside the
+camera's workspace. Anything else is listed on /engineer as ignored, never counted.
+"""
+import datetime
+import json
+import math
+import threading
+import time
+
+from brain.tools import ToolLibrary, world_shape
+
+from . import count as C
+from .sources import LookFailed, NotAtPose, NotReady
+
+EVERY = 3.0
+COUNTDOWN = 3.0
+ABSENT_N = 3
+PRESENT_N = 2
+BACK_SHOW = 3
+# resting height bands (mm) measured on the real camera, 17-18 Nov 2026, by tool name
+Z_BAND = {"stick": (4.0, 11.0), "scissors": (4.0, 12.0), "round box": (24.0, 32.0)}
+# the Eyes workspace (yellow rectangle on the picture), robot mm, from the calibration of 18 Nov
+WORKSPACE = [(-508.0, -221.0), (-540.0, 346.0), (-215.0, 336.0), (-186.0, -236.0)]
+WORDS = {"watching": "Watching", "taking": "Taking a picture", "stopped": "Stopped", "notready": "Robot not ready",
+         "safety": "Safety stop", "moved": "Arm moved - press Start", "countdown": "Starting"}
+
+
+def inside(poly, x, y):
+    n, c = len(poly), False
+    for i in range(n):
+        (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+
+def _now():
+    return datetime.datetime.now().strftime("%H:%M:%S")
+
+
+class Monitor:
+    page = "monitor.html"
+    manual = True
+
+    def __init__(self, source, store, names_path=None, calib=None, every=EVERY, countdown=COUNTDOWN,
+                 z_band=None, workspace=None, absent_n=ABSENT_N, present_n=PRESENT_N, auto_start=False):
+        self.source, self.store, self.calib = source, store, calib
+        self.every, self.countdown = every, countdown
+        self.absent_n, self.present_n = absent_n, present_n
+        self.lib = ToolLibrary(names_path) if names_path else ToolLibrary(None)
+        if hasattr(source, "specs") and source.specs():
+            self.lib.specs.update(source.specs())
+        names = {t: s.name for t, s in self.lib.specs.items() if s.name != "type%d" % t}
+        self.kit = [dict(it, name=names.get(it["type"], it["name"])) for it in store.active_kit(C.DEFAULT_KIT)]
+        self.z_band = Z_BAND if z_band is None else z_band
+        self.workspace = WORKSPACE if workspace is None else workspace
+        self.lock = threading.RLock()
+        self.stop_ev = threading.Event()
+        self.thread = None
+        self.camera = None
+        self.phase = "stopped"            # stopped | countdown | watching
+        self.reason = "stopped"           # why it is stopped: stopped | notready | safety | moved
+        self.busy = False
+        self.due = None                   # countdown end (monotonic)
+        self.next_look = 0.0
+        self.look_no = 0
+        self.run_id = None
+        self.last_dets, self.ignored = [], []
+        self.events = []
+        self.updated = None
+        self.auto_start = auto_start      # replay / sim: start by itself
+        self._reset_tools()
+
+    # ------------------------------------------------------------------ kit state
+    def _reset_tools(self):
+        self.tools = {}
+        for it in self.kit:
+            for k in range(it["count"]):
+                self.tools[(it["type"], k)] = {"type": it["type"], "name": it["name"], "state": "unsure",
+                                               "since": None, "absent": 0, "present": 0, "back_left": 0,
+                                               "counted": False, "x": None, "y": None, "yaw": 0.0}
+
+    def guard(self, d):
+        """'' = counts; otherwise why this detection is ignored (phantom guard)."""
+        kit_types = {it["type"] for it in self.kit}
+        if d.type not in kit_types:
+            return "type %d is not in the kit" % d.type
+        name = next(it["name"] for it in self.kit if it["type"] == d.type)
+        band = self.z_band.get(name)
+        if band and not band[0] <= d.z <= band[1]:
+            return "height %.1f mm does not fit the %s (%.0f-%.0f)" % (d.z, name, band[0], band[1])
+        if self.workspace and not inside(self.workspace, d.x, d.y):
+            return "outside the camera workspace"
+        return ""
+
+    def _update(self, dets):
+        accepted, ignored = [], []
+        for d in dets:
+            why = self.guard(d)
+            (ignored if why else accepted).append((d, why))
+        self.last_dets, self.ignored = [d for d, _ in accepted], [(d, why) for d, why in ignored]
+        t_now = _now()
+        for it in self.kit:
+            seen = [d for d, _ in accepted if d.type == it["type"]]
+            for k in range(it["count"]):
+                tool = self.tools[(it["type"], k)]
+                if k < len(seen):
+                    d = seen[k]
+                    tool.update(x=d.x, y=d.y, yaw=d.yaw)
+                    tool["present"] += 1
+                    tool["absent"] = 0
+                    if tool["state"] == "back" and tool["back_left"] > 0:
+                        tool["back_left"] -= 1
+                        if tool["back_left"] == 0:
+                            tool["state"] = "on"
+                    elif tool["present"] >= self.present_n and tool["state"] in ("unsure", "missing"):
+                        was_missing = tool["state"] == "missing"
+                        tool["state"], tool["counted"], tool["since"] = ("back" if was_missing else "on"), True, None
+                        if was_missing:
+                            tool["back_left"] = BACK_SHOW
+                            self._event("back", tool["name"], "%s is back on the tray" % tool["name"])
+                else:
+                    tool["absent"] += 1
+                    tool["present"] = 0
+                    if tool["absent"] == 1:
+                        tool["first_absent"] = t_now
+                    if tool["absent"] >= self.absent_n and tool["state"] != "missing":
+                        tool["state"], tool["counted"] = "missing", False
+                        tool["since"] = tool.get("first_absent") or t_now
+                        self._event("missing", tool["name"], "%s MISSING since %s" % (tool["name"], tool["since"]))
+                    elif tool["state"] in ("on", "back"):
+                        tool["state"] = "unsure"          # stays counted until it is really missing
+
+    def _event(self, kind, tool, text):
+        at = datetime.datetime.now()
+        self.events.append({"time": at.strftime("%H:%M:%S"), "kind": kind, "tool": tool, "text": text,
+                            "look": self.look_no})
+        self.source.log.add("EV look=%d monitor=%s:%s" % (self.look_no, tool, kind))
+        if self.run_id is not None:
+            self.store.event(self.run_id, kind, text, look=self.look_no, data={"tool": tool})
+
+    # ------------------------------------------------------------------ start / stop
+    def start(self):
+        with self.lock:
+            if self.phase != "stopped":
+                return False, "Already watching."
+            st = self.source.state()
+            if not st.get("ready"):
+                return False, "Robot not ready."
+            self._reset_tools()
+            self.events = []
+            self.look_no = 0
+            self.run_id = self.store.start_run("monitor", self.source.kind, self.kit)
+            self.source.log.add("==== or_dashboard monitor started %s ====" % datetime.datetime.now().strftime(
+                "%Y-%m-%d %H:%M:%S"))
+            self._event("start", "-", "Watching started")
+            self.phase, self.due = "countdown", time.monotonic() + self.countdown
+            return True, ""
+
+    def stop(self, reason="stopped"):
+        with self.lock:
+            if self.phase == "stopped" and reason == "stopped":
+                return False, "Not watching."
+            self.phase, self.reason, self.due = "stopped", reason, None
+            self._event("stop", "-", "Watching stopped (%s)" % WORDS.get(reason, reason))
+            if self.run_id is not None:
+                self.store.set_run(self.run_id, status="stopped",
+                                   ended_at=datetime.datetime.now().isoformat(timespec="seconds"))
+            return True, ""
+
+    # ------------------------------------------------------------------ looks
+    def run_forever(self):
+        self.thread = threading.Thread(target=self._loop, daemon=True, name="monitor")
+        self.thread.start()
+
+    def shutdown(self):
+        self.stop_ev.set()
+        if self.thread:
+            self.thread.join(5)
+
+    def _loop(self):
+        while not self.stop_ev.is_set():
+            self.step()
+            time.sleep(0.05)
+
+    def step(self):
+        """One tick: start the first look after the countdown, or the next automatic look when it is due."""
+        with self.lock:
+            if self.phase == "stopped" and self.auto_start and self.source.state().get("ready"):
+                self.start()
+            if self.phase == "countdown" and time.monotonic() >= self.due:
+                self.phase = "watching"
+                first = True
+            elif self.phase == "watching" and time.monotonic() >= self.next_look:
+                first = False
+            else:
+                return False
+        return self.look(first)
+
+    def look(self, first):
+        src = self.source
+        with self.lock:
+            self.busy = True
+            self.look_no += 1
+            n = self.look_no
+        try:
+            if src.kind == "robot":
+                shots = src.shots(1, n, watch=not first)    # first: LOCATE (may move); then WATCH (never moves)
+            else:
+                shots = src.shots(1, n)
+        except NotAtPose:
+            self.stop("moved")
+            return False
+        except NotReady as e:
+            word = (getattr(src, "state", lambda: {})() or {}).get("word", "")
+            self.stop("safety" if word == "Safety stop" else ("stopped" if "recording" in str(e) else "notready"))
+            return False
+        except LookFailed:
+            self.stop("notready")
+            return False
+        finally:
+            with self.lock:
+                self.busy = False
+                self.next_look = time.monotonic() + self.every
+        if self.camera is not None and src.kind == "robot":
+            self.camera.grab()
+        with self.lock:
+            dets = shots[-1] if shots else []
+            self._update(dets)
+            self.updated = _now()
+            if hasattr(src, "after_look"):
+                src.after_look("running", None, [])
+        return True
+
+    # ------------------------------------------------------------------ screens
+    def _chip(self, st):
+        if self.source.kind == "robot":
+            word = st.get("word", "")
+            if word == "Safety stop":
+                return "safety"
+            if not st.get("ready") and self.phase != "stopped":
+                return "notready"
+        if self.busy:
+            return "taking"
+        if self.phase == "watching":
+            return "watching"
+        if self.phase == "countdown":
+            return "countdown"
+        if self.source.kind == "robot" and not st.get("ready"):
+            return "notready"
+        return self.reason
+
+    def snapshot(self):
+        with self.lock:
+            st = self.source.state()
+            chip = self._chip(st)
+            tools = [{"name": t["name"], "type": t["type"], "state": t["state"], "since": t["since"]}
+                     for t in self.tools.values()]
+            on = sum(1 for t in self.tools.values() if t["counted"])
+            total = len(self.tools)
+            press = None
+            if self.phase == "countdown":
+                left = max(0.0, self.due - time.monotonic())
+                press = {"kind": "start", "left": round(left, 1), "n": int(math.ceil(left)),
+                         "where": "Arm -> camera pose"}
+            return {"mode": "monitor", "phase": self.phase, "chip": {"state": chip, "word": WORDS.get(chip, chip)},
+                    "image": self.camera.page_url() if self.camera else None,
+                    "picture": {"taken": self.camera.taken if self.camera else None},
+                    "count": {"on": on, "kit": total, "ok": on == total and all(
+                        t["state"] in ("on", "back") for t in self.tools.values())},
+                    "tools": tools, "map": self._map(), "press": press, "updated": self.updated,
+                    "can_start": self.phase == "stopped" and bool(st.get("ready")),
+                    "can_stop": self.phase != "stopped"}
+
+    def _map(self):
+        out = []
+        for t in self.tools.values():
+            if t["x"] is None:
+                continue
+            spec = self.lib.get(t["type"])
+            caps = [[round(c[0], 1), round(c[1], 1), round(c[2], 1), round(c[3], 1), round(c[4], 1)]
+                    for c in world_shape(spec, t["x"], t["y"], t["yaw"]).caps] if spec.calibrated else []
+            state = {"missing": "lost", "unsure": "unsure"}.get(t["state"], "waiting")
+            out.append({"name": t["name"], "x": t["x"], "y": t["y"], "caps": caps, "state": state, "order": None})
+        return {"tools": out, "H": self.calib.H if self.calib is not None and self.calib.valid else None} if out else None
+
+    def engineer(self):
+        runs = self.store.runs(10)
+        with self.lock:
+            st = self.source.state()
+            return {"mode": "monitor", "source": self.source.kind, "phase": self.phase, "robot": st, "look": self.look_no,
+                    "run_id": self.run_id, "message": WORDS.get(self._chip(st), ""), "busy": self.busy,
+                    "updated": self.updated, "age": None, "stale": False, "tray": {"cx": -350, "cy": 0, "w": 300,
+                                                                                   "h": 220, "rotate": 0},
+                    "tools": [], "marks": [], "map": self._map(), "kit": self.kit,
+                    "shots": [[{"type": d.type, "x": round(d.x, 1), "y": round(d.y, 1), "z": round(d.z, 2),
+                                "yaw": round(d.yaw, 1), "reach": d.reach} for d in self.last_dets]],
+                    "tracks": [{"id": t["type"], "type": t["type"], "name": t["name"], "status": t["state"],
+                                "x": round(t["x"], 1) if t["x"] is not None else None,
+                                "y": round(t["y"], 1) if t["y"] is not None else None, "z": None, "yaw": None,
+                                "seen": "present %d / absent %d" % (t["present"], t["absent"]), "misses": t["absent"],
+                                "tentative": False, "maybe_taken": False, "reach": "ok", "taught": True}
+                               for t in self.tools.values()],
+                    "report": "\n".join(["Phantom guard: ignored this look:"] + [
+                        "  type %d at x=%.0f y=%.0f z=%.1f: %s" % (d.type, d.x, d.y, d.z, why)
+                        for d, why in self.ignored] if self.ignored else ["Phantom guard: nothing ignored this look."]),
+                    "events": [{"time": e["time"], "kind": e["kind"], "text": e["text"], "look": e["look"]}
+                               for e in self.events][::-1],
+                    "log": self.source.log.tail(200), "log_file": self.source.log.path, "runs": runs,
+                    "picture": None, "image": self.camera.page_url() if self.camera else None,
+                    "calib": None, "calib_tracks": [], "shapes": None,
+                    "config": {"every": self.every, "absent_n": self.absent_n, "present_n": self.present_n,
+                               "z_band": self.z_band, "workspace": self.workspace}}
+
+    def set_kit(self, items):
+        kit, err = C.clean_kit(items)
+        if err:
+            return False, err
+        with self.lock:
+            if self.phase != "stopped":
+                return False, "Stop watching first."
+            self.store.save_kit(kit)
+            self.kit = kit
+            self._reset_tools()
+            return True, ""
