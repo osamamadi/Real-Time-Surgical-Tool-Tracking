@@ -98,6 +98,7 @@ end
 def reachable(q):
   if guide_check(q) != "":
     return False
+  end
   return get_inverse_kin_has_solution(q, get_actual_joint_positions())
 end
 
@@ -117,6 +118,7 @@ end
 def at_camera_pose():
   if not have_scan:
     return False
+  end
   q = get_actual_joint_positions()
   j = 0
   while j < 6:
