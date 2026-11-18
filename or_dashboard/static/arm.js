@@ -98,17 +98,31 @@
   $("camImg").addEventListener("load", function () { this.hidden = false; });
   $("camImg").addEventListener("error", function () { this.hidden = true; });
 
-  var wasActive = false;
+  // The page tells the dashboard it is open (this stops watching) - again on every poll until it is, so a page
+  // loaded before the dashboard started, or a lost request, can never leave the demo "closed" while you use it.
+  var wasActive = false, leaving = false, entering = false;
+  function enter() {
+    if (entering || leaving) return;
+    entering = true;
+    fetch("/api/arm/enter", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+                              cache: "no-store" })
+      .then(function () { entering = false; }).catch(function () { entering = false; });
+  }
   function poll() {
     fetch("/api/arm", { cache: "no-store" }).then(function (r) { return r.json(); })
       .then(function (d) {
         S = d;
+        if (!S.active && !S.unavailable && !leaving) {
+          enter();
+          $("notice").textContent = "Opening the Robot demo (watching stops)...";
+        }
         render();
         if (S.active) wasActive = true;
-        else if (wasActive && !S.away && !S.press) location.href = "/";   // Back to camera done: monitor screen
+        else if (leaving && wasActive && !S.away && !S.press) location.href = "/";   // Back to camera done
       })
       .catch(function () { $("notice").textContent = "No connection to the dashboard"; });
   }
-  post("/api/arm/enter");                     // opening the page stops watching
+  $("btnBack").addEventListener("click", function () { leaving = true; });
+  enter();
   setInterval(poll, 700);
 })();
