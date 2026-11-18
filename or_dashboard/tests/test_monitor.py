@@ -105,7 +105,7 @@ class Debounce(unittest.TestCase):
         run(m, 3)
         m.source.tray = [STICK, SCISSORS, BOX]
         run(m, 1)
-        self.assertEqual(states(m)["stick"], "missing", "one look back is not enough")
+        self.assertEqual(states(m)["stick"], "unsure", "one look back: no longer MISSING, not yet back")
         run(m, 1)
         self.assertEqual(states(m)["stick"], "back")
         self.assertEqual(m.snapshot()["count"]["on"], 3)
@@ -127,7 +127,59 @@ class PhantomGuard(unittest.TestCase):
         run(m, 2)
         self.assertEqual(m.snapshot()["count"]["on"], 3)
         self.assertEqual(len(m.ignored), 1)
-        self.assertIn("Phantom guard: ignored", m.engineer()["report"])
+        self.assertIn("Phantom guard: not sure about", m.engineer()["report"])
+
+
+class RoundBoxBug18Nov(unittest.TestCase):
+    """The round box was in every ITEM list but read 18-24 mm high: it must never be MISSING for that."""
+
+    def test_todays_real_log_never_shows_the_box_missing_while_it_is_listed(self):
+        path = os.path.join(os.path.dirname(__file__), "data", "monitor_20261118_round_box.txt")
+        store = Store(":memory:")
+        store.save_kit(KIT)
+        m = Monitor(ReplaySource(path), store, countdown=0.0, every=0.0, auto_start=True)
+        missing_looks = []
+        for _ in range(200):
+            if not m.step() and m.phase == "stopped" and m.look_no > 5:
+                break
+            box = next(t for t in m.tools.values() if t["name"] == "round box")
+            if box["state"] == "missing":
+                listed = any(d.type == 3 for d in m.last_dets) or any(d.type == 3 for d, _ in m.ignored)
+                self.assertFalse(listed, "look %d: box listed by the camera but shown MISSING" % m.look_no)
+                missing_looks.append(m.look_no)
+        self.assertGreater(m.look_no, 100)
+        self.assertFalse([n for n in missing_looks if n > 7], missing_looks)
+
+    def test_a_filtered_tool_is_not_sure_never_missing(self):
+        m = monitor()
+        m.start()
+        run(m, 2)
+        m.source.tray = [STICK, SCISSORS, Detection(3, -392.0, -6.0, 40.0, 93.0)]   # box reads 40 mm: guard says no
+        for _ in range(6):
+            run(m, 1)
+            self.assertEqual(states(m)["round box"], "unsure")
+        self.assertFalse([e for e in m.events if e["kind"] == "missing"])
+
+    def test_one_passing_look_takes_a_tool_out_of_missing(self):
+        m = monitor()
+        m.start()
+        run(m, 2)
+        m.source.tray = [STICK, SCISSORS]
+        run(m, 3)
+        self.assertEqual(states(m)["round box"], "missing")
+        m.source.tray = [STICK, SCISSORS, BOX]
+        run(m, 1)
+        self.assertEqual(states(m)["round box"], "unsure")
+        run(m, 1)
+        self.assertEqual(states(m)["round box"], "back")
+
+    def test_the_count_and_the_picture_name_their_look(self):
+        m = monitor()
+        m.start()
+        run(m, 3)
+        s = m.snapshot()
+        self.assertEqual(s["look"], 3)
+        self.assertIn("Look 3", m.engineer()["report"])
 
 
 class Guard(unittest.TestCase):

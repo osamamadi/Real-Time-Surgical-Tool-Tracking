@@ -15,10 +15,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import HERE
 
 STATIC = os.path.join(HERE, "static")
-PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html"}
+PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html",
+         "/arm": "arm.html"}
 FILES = {"or.css": "text/css", "live.css": "text/css", "live.js": "application/javascript", "kit.js": "application/javascript",
          "engineer.js": "application/javascript", "draw.js": "application/javascript",
-         "map.js": "application/javascript", "monitor.js": "application/javascript", "monitor.css": "text/css"}
+         "map.js": "application/javascript", "monitor.js": "application/javascript", "monitor.css": "text/css",
+         "arm.js": "application/javascript"}
 MAX_BODY = 64 * 1024
 
 
@@ -56,6 +58,9 @@ def make_handler(engine):
                 return self._file(path[8:], FILES[path[8:]])
             if path == "/api/state":
                 return self._json(engine.snapshot())
+            if path == "/api/arm":
+                arm = getattr(engine, "arm", None)
+                return self._json(arm.snapshot() if arm is not None else {"active": False, "unavailable": True})
             if path == "/api/engineer":
                 return self._json(engine.engineer())
             if path == "/camera.jpg":                # the newest camera frame; the screens never reach the camera
@@ -100,6 +105,15 @@ def make_handler(engine):
                 "/api/calib/clear": lambda: engine.calib_clear(),
                 "/api/shape": lambda: engine.set_shape(body.get("type"), body.get("shape") or {}),
             }
+            arm = getattr(engine, "arm", None)
+            arm_actions = {"/api/arm/enter": "enter", "/api/arm/look": "look", "/api/arm/pick": "pick",
+                           "/api/arm/back": "back", "/api/arm/stop": "stop"}
+            if path in arm_actions or path == "/api/arm/choose":
+                if arm is None:
+                    return self._send(404, "not found", "text/plain")
+                ok, err = (arm.choose(_int(body.get("type"))) if path == "/api/arm/choose"
+                           else getattr(arm, arm_actions[path])())
+                return self._json({"ok": ok, "error": err})
             fn = actions.get(path)
             needs = {"/api/start": "start", "/api/stop": "stop", "/api/press": "press", "/api/cancel": "cancel",
                      "/api/mode": "set_mode", "/api/answer": "answer", "/api/confirm": "confirm",

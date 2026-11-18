@@ -14,7 +14,9 @@ Counting, per kit tool (no flicker):
   not sure  in between
   back      a MISSING tool seen again PRESENT_N looks in a row (shown for BACK_SHOW looks, then on tray)
 Phantom guard: a detection counts only if its type is in the kit, its height fits the tool, and it lies inside the
-camera's workspace. Anything else is listed on /engineer as ignored, never counted.
+camera's workspace. A kit tool that IS in the camera's list but fails the guard is "not sure" - never MISSING
+(MISSING needs the tool to be absent from the list itself). One look where it passes again takes it out of
+MISSING at once (to "not sure"); "back" after PRESENT_N looks in a row.
 """
 import datetime
 import json
@@ -32,8 +34,10 @@ COUNTDOWN = 3.0
 ABSENT_N = 3
 PRESENT_N = 2
 BACK_SHOW = 3
-# resting height bands (mm) measured on the real camera, 17-18 Nov 2026, by tool name
-Z_BAND = {"stick": (4.0, 11.0), "scissors": (4.0, 12.0), "round box": (24.0, 32.0)}
+# resting height bands (mm), by tool name. Real Eyes readings 17-18 Nov 2026: stick 6.1-9.0, scissors 7.7-9.3,
+# round box 17.9-29.3 (it reads lower in some places of the tray). Wide on purpose: the band only has to keep
+# a flat tool and the box apart. A detection outside its band is "not sure", never "missing".
+Z_BAND = {"stick": (3.0, 13.0), "scissors": (3.0, 14.0), "round box": (15.0, 35.0)}
 # the Eyes workspace (yellow rectangle on the picture), robot mm, from the calibration of 18 Nov
 WORKSPACE = [(-508.0, -221.0), (-540.0, 346.0), (-215.0, 336.0), (-186.0, -236.0)]
 WORDS = {"watching": "Watching", "taking": "Taking a picture", "stopped": "Stopped", "notready": "Robot not ready",
@@ -83,6 +87,7 @@ class Monitor:
         self.last_dets, self.ignored = [], []
         self.events = []
         self.updated = None
+        self.pic_look = None              # the look the picture on screen belongs to
         self.auto_start = auto_start      # replay / sim: start by itself
         self._reset_tools()
 
@@ -117,19 +122,31 @@ class Monitor:
         t_now = _now()
         for it in self.kit:
             seen = [d for d, _ in accepted if d.type == it["type"]]
+            filtered = [d for d, _ in ignored if d.type == it["type"]]
             for k in range(it["count"]):
                 tool = self.tools[(it["type"], k)]
+                if k >= len(seen) and k - len(seen) < len(filtered):
+                    # in the camera's list, but the guard is not sure about it: never counted as absent
+                    d = filtered[k - len(seen)]
+                    tool.update(x=d.x, y=d.y, yaw=d.yaw)
+                    tool["absent"], tool["present"] = 0, 0
+                    if tool["state"] in ("on", "back", "missing"):
+                        tool["was_missing"] = tool["state"] == "missing" or tool.get("was_missing", False)
+                        tool["state"] = "unsure"
+                    continue
                 if k < len(seen):
                     d = seen[k]
                     tool.update(x=d.x, y=d.y, yaw=d.yaw)
                     tool["present"] += 1
                     tool["absent"] = 0
+                    if tool["state"] == "missing":           # seen and passing: it does not stay MISSING
+                        tool["state"], tool["was_missing"] = "unsure", True
                     if tool["state"] == "back" and tool["back_left"] > 0:
                         tool["back_left"] -= 1
                         if tool["back_left"] == 0:
                             tool["state"] = "on"
-                    elif tool["present"] >= self.present_n and tool["state"] in ("unsure", "missing"):
-                        was_missing = tool["state"] == "missing"
+                    elif tool["present"] >= self.present_n and tool["state"] == "unsure":
+                        was_missing = tool.pop("was_missing", False)
                         tool["state"], tool["counted"], tool["since"] = ("back" if was_missing else "on"), True, None
                         if was_missing:
                             tool["back_left"] = BACK_SHOW
@@ -159,6 +176,11 @@ class Monitor:
         with self.lock:
             if self.phase != "stopped":
                 return False, "Already watching."
+            arm = getattr(self, "arm", None)
+            if arm is not None and arm.away:
+                return False, "Arm away from the camera pose: open the Robot demo, press Back to camera."
+            if arm is not None and arm.active:
+                return False, "The Robot demo is open: press Back to camera there first."
             st = self.source.state()
             if not st.get("ready"):
                 return False, "Robot not ready."
@@ -237,8 +259,8 @@ class Monitor:
             with self.lock:
                 self.busy = False
                 self.next_look = time.monotonic() + self.every
-        if self.camera is not None and src.kind == "robot":
-            self.camera.grab()
+        if self.camera is not None and src.kind == "robot" and self.camera.grab():
+            self.pic_look = n
         with self.lock:
             dets = shots[-1] if shots else []
             self._update(dets)
@@ -284,6 +306,7 @@ class Monitor:
                     "count": {"on": on, "kit": total, "ok": on == total and all(
                         t["state"] in ("on", "back") for t in self.tools.values())},
                     "tools": tools, "map": self._map(), "press": press, "updated": self.updated,
+                    "look": self.look_no, "picture_look": self.pic_look,
                     "can_start": self.phase == "stopped" and bool(st.get("ready")),
                     "can_stop": self.phase != "stopped"}
 
@@ -304,6 +327,7 @@ class Monitor:
         with self.lock:
             st = self.source.state()
             return {"mode": "monitor", "source": self.source.kind, "phase": self.phase, "robot": st, "look": self.look_no,
+                    "picture_look": self.pic_look,
                     "run_id": self.run_id, "message": WORDS.get(self._chip(st), ""), "busy": self.busy,
                     "updated": self.updated, "age": None, "stale": False, "tray": {"cx": -350, "cy": 0, "w": 300,
                                                                                    "h": 220, "rotate": 0},
@@ -316,7 +340,8 @@ class Monitor:
                                 "seen": "present %d / absent %d" % (t["present"], t["absent"]), "misses": t["absent"],
                                 "tentative": False, "maybe_taken": False, "reach": "ok", "taught": True}
                                for t in self.tools.values()],
-                    "report": "\n".join(["Phantom guard: ignored this look:"] + [
+                    "report": "Look %d, picture of look %s.\n" % (self.look_no, self.pic_look) + "\n".join(
+                        ["Phantom guard: not sure about (not counted, never MISSING):"] + [
                         "  type %d at x=%.0f y=%.0f z=%.1f: %s" % (d.type, d.x, d.y, d.z, why)
                         for d, why in self.ignored] if self.ignored else ["Phantom guard: nothing ignored this look."]),
                     "events": [{"time": e["time"], "kind": e["kind"], "text": e["text"], "look": e["look"]}

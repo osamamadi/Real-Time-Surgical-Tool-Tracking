@@ -1,0 +1,710 @@
+==== or_dashboard started 2026-11-18 13:53:43 ====
+<- HELLO test.urp ready v4-monitor
+robot connected from 192.168.1.2
+==== or_dashboard monitor started 2026-11-18 13:53:56 ====
+EV look=0 monitor=-:start
+-> LOCATE
+<- STEP Eyes Locate
+<- OK LOCATE items=1 look=1
+RAW look=1 shot=0 ITEM type=1 reach=ok pose=p[-0.351583, 0.219328, 0.006829, -2.441532, 1.971624, -0.02684]
+RAW look=1 shot=0 END OK LOCATE items=1 look=1
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=2
+RAW look=2 shot=0 ITEM type=1 reach=ok pose=p[-0.351861, 0.219379, 0.006837, -2.436427, 1.977859, -0.026821]
+RAW look=2 shot=0 END OK WATCH items=1 look=2
+-> WATCH
+<- STEP Eyes Locate
+<- ERR WATCH no_object look=3
+RAW look=3 shot=0 END ERR WATCH no_object look=3
+EV look=3 monitor=scissors:missing
+EV look=3 monitor=round box:missing
+-> WATCH
+<- STEP Eyes Locate
+<- ERR WATCH no_object look=4
+RAW look=4 shot=0 END ERR WATCH no_object look=4
+-> WATCH
+<- STEP Eyes Locate
+<- ERR WATCH no_object look=5
+RAW look=5 shot=0 END ERR WATCH no_object look=5
+EV look=5 monitor=stick:missing
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=6
+RAW look=6 shot=0 ITEM type=1 reach=ok pose=p[-0.349661, 0.219737, 0.006775, -2.438599, 1.975241, -0.026842]
+RAW look=6 shot=0 END OK WATCH items=1 look=6
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=7
+RAW look=7 shot=0 ITEM type=2 reach=ok pose=p[-0.377845, 0.110732, 0.008315, -1.394058, -2.834771, 0.000966]
+RAW look=7 shot=0 ITEM type=3 reach=ok pose=p[-0.352063, 0.025063, 0.023472, -2.168101, -2.296705, -0.007193]
+RAW look=7 shot=0 END OK WATCH items=2 look=7
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=8
+RAW look=8 shot=0 ITEM type=2 reach=ok pose=p[-0.377402, 0.110577, 0.008762, -1.448221, -2.807485, 0.000423]
+RAW look=8 shot=0 ITEM type=3 reach=ok pose=p[-0.352219, 0.025121, 0.022881, -2.168106, -2.296683, -0.007203]
+RAW look=8 shot=0 END OK WATCH items=2 look=8
+EV look=8 monitor=scissors:back
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=9
+RAW look=9 shot=0 ITEM type=2 reach=ok pose=p[-0.377189, 0.110705, 0.008607, -1.398184, -2.832729, 0.00091]
+RAW look=9 shot=0 ITEM type=3 reach=ok pose=p[-0.352034, 0.025092, 0.023726, -2.168065, -2.296722, -0.007204]
+RAW look=9 shot=0 END OK WATCH items=2 look=9
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=10
+RAW look=10 shot=0 ITEM type=2 reach=ok pose=p[-0.377221, 0.1111, 0.008444, -1.398713, -2.832464, 0.000881]
+RAW look=10 shot=0 ITEM type=1 reach=ok pose=p[-0.368006, 0.166634, 0.007921, -2.461345, 1.947111, -0.026888]
+RAW look=10 shot=0 ITEM type=3 reach=ok pose=p[-0.352163, 0.025051, 0.023838, -2.168124, -2.296656, -0.007225]
+RAW look=10 shot=0 END OK WATCH items=3 look=10
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=11
+RAW look=11 shot=0 ITEM type=2 reach=ok pose=p[-0.377949, 0.110474, 0.008587, -1.40897, -2.827346, 0.000776]
+RAW look=11 shot=0 ITEM type=3 reach=ok pose=p[-0.351926, 0.025239, 0.023822, -2.168067, -2.29667, -0.007216]
+RAW look=11 shot=0 END OK WATCH items=2 look=11
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=12
+RAW look=12 shot=0 ITEM type=2 reach=ok pose=p[-0.377303, 0.110839, 0.008402, -1.404086, -2.829796, 0.000808]
+RAW look=12 shot=0 ITEM type=3 reach=ok pose=p[-0.352068, 0.025155, 0.026593, -2.168087, -2.296674, -0.007241]
+RAW look=12 shot=0 END OK WATCH items=2 look=12
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=13
+RAW look=13 shot=0 ITEM type=2 reach=ok pose=p[-0.377478, 0.11092, 0.008756, -1.411572, -2.826099, 0.000764]
+RAW look=13 shot=0 ITEM type=3 reach=ok pose=p[-0.352006, 0.025218, 0.023572, -2.168096, -2.296707, -0.007225]
+RAW look=13 shot=0 END OK WATCH items=2 look=13
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=14
+RAW look=14 shot=0 ITEM type=2 reach=ok pose=p[-0.377672, 0.11074, 0.008164, -1.400882, -2.831382, 0.00085]
+RAW look=14 shot=0 ITEM type=3 reach=ok pose=p[-0.35199, 0.025056, 0.02358, -2.16808, -2.296682, -0.00723]
+RAW look=14 shot=0 END OK WATCH items=2 look=14
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=15
+RAW look=15 shot=0 ITEM type=2 reach=ok pose=p[-0.377413, 0.110352, 0.008692, -1.426055, -2.818848, 0.000644]
+RAW look=15 shot=0 ITEM type=3 reach=ok pose=p[-0.351915, 0.025133, 0.024056, -2.168118, -2.296722, -0.007216]
+RAW look=15 shot=0 END OK WATCH items=2 look=15
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=16
+RAW look=16 shot=0 ITEM type=2 reach=ok pose=p[-0.378158, 0.109942, 0.009003, -1.39714, -2.83329, 0.000936]
+RAW look=16 shot=0 ITEM type=3 reach=ok pose=p[-0.352196, 0.025016, 0.023438, -2.168135, -2.296714, -0.007208]
+RAW look=16 shot=0 END OK WATCH items=2 look=16
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=17
+RAW look=17 shot=0 ITEM type=2 reach=ok pose=p[-0.377899, 0.110299, 0.008193, -1.40732, -2.828191, 0.000782]
+RAW look=17 shot=0 ITEM type=1 reach=ok pose=p[-0.367845, 0.166645, 0.007704, -2.461637, 1.946735, -0.026875]
+RAW look=17 shot=0 ITEM type=3 reach=ok pose=p[-0.352093, 0.025195, 0.024028, -2.168049, -2.296713, -0.007235]
+RAW look=17 shot=0 END OK WATCH items=3 look=17
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=18
+RAW look=18 shot=0 ITEM type=2 reach=ok pose=p[-0.377732, 0.11036, 0.008307, -1.385899, -2.838769, 0.001039]
+RAW look=18 shot=0 ITEM type=1 reach=ok pose=p[-0.369276, 0.166301, 0.007883, -2.461877, 1.946475, -0.02692]
+RAW look=18 shot=0 ITEM type=3 reach=ok pose=p[-0.352241, 0.024949, 0.024836, -2.168065, -2.29674, -0.007199]
+RAW look=18 shot=0 END OK WATCH items=3 look=18
+EV look=18 monitor=stick:back
+EV look=18 monitor=round box:back
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=19
+RAW look=19 shot=0 ITEM type=2 reach=ok pose=p[-0.377369, 0.11067, 0.008431, -1.413065, -2.825361, 0.000778]
+RAW look=19 shot=0 ITEM type=1 reach=ok pose=p[-0.367369, 0.166734, 0.008085, -2.465207, 1.942302, -0.026942]
+RAW look=19 shot=0 ITEM type=3 reach=ok pose=p[-0.352044, 0.025073, 0.023686, -2.168086, -2.296733, -0.007201]
+RAW look=19 shot=0 END OK WATCH items=3 look=19
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=20
+RAW look=20 shot=0 ITEM type=1 reach=ok pose=p[-0.367746, 0.166593, 0.008229, -2.462186, 1.94609, -0.026909]
+RAW look=20 shot=0 ITEM type=3 reach=ok pose=p[-0.35224, 0.025008, 0.024149, -2.168074, -2.296721, -0.007196]
+RAW look=20 shot=0 ITEM type=2 reach=ok pose=p[-0.348261, 0.086137, 0.0085, -2.585603, -1.811642, -0.012397]
+RAW look=20 shot=0 END OK WATCH items=3 look=20
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=21
+RAW look=21 shot=0 ITEM type=1 reach=ok pose=p[-0.370129, 0.166187, 0.007644, -2.458129, 1.95113, -0.026818]
+RAW look=21 shot=0 ITEM type=3 reach=ok pose=p[-0.352091, 0.025213, 0.02284, -2.168046, -2.296675, -0.007215]
+RAW look=21 shot=0 END OK WATCH items=2 look=21
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=22
+RAW look=22 shot=0 ITEM type=3 reach=ok pose=p[-0.352056, 0.025252, 0.024833, -2.168096, -2.296725, -0.00727]
+RAW look=22 shot=0 ITEM type=2 reach=ok pose=p[-0.348368, 0.086338, 0.008111, -2.581066, -1.818149, -0.012414]
+RAW look=22 shot=0 END OK WATCH items=2 look=22
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=23
+RAW look=23 shot=0 ITEM type=1 reach=ok pose=p[-0.40418, 0.096951, 0.008485, -3.148292, -0.110746, -0.023688]
+RAW look=23 shot=0 ITEM type=3 reach=ok pose=p[-0.35202, 0.025154, 0.024203, -2.168061, -2.296691, -0.007207]
+RAW look=23 shot=0 END OK WATCH items=2 look=23
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=24
+RAW look=24 shot=0 ITEM type=1 reach=ok pose=p[-0.404192, 0.097244, 0.008955, -3.148281, -0.110274, -0.023671]
+RAW look=24 shot=0 ITEM type=3 reach=ok pose=p[-0.352334, 0.025084, 0.023749, -2.168052, -2.296663, -0.007222]
+RAW look=24 shot=0 ITEM type=2 reach=ok pose=p[-0.348523, 0.086074, 0.008265, -2.590279, -1.80481, -0.012468]
+RAW look=24 shot=0 END OK WATCH items=3 look=24
+-> WATCH
+<- STEP Eyes Locate
+<- ERR WATCH no_object look=25
+RAW look=25 shot=0 END ERR WATCH no_object look=25
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=26
+RAW look=26 shot=0 ITEM type=3 reach=ok pose=p[-0.370436, 0.016333, 0.023659, -2.168082, -2.296713, -0.007201]
+RAW look=26 shot=0 END OK WATCH items=1 look=26
+EV look=26 monitor=round box:missing
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=27
+RAW look=27 shot=0 ITEM type=3 reach=ok pose=p[-0.370498, 0.016445, 0.02326, -2.168049, -2.296678, -0.007245]
+RAW look=27 shot=0 END OK WATCH items=1 look=27
+EV look=27 monitor=scissors:missing
+EV look=27 monitor=stick:missing
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=28
+RAW look=28 shot=0 ITEM type=3 reach=ok pose=p[-0.370445, 0.016522, 0.026036, -2.168069, -2.296714, -0.007231]
+RAW look=28 shot=0 END OK WATCH items=1 look=28
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=29
+RAW look=29 shot=0 ITEM type=3 reach=ok pose=p[-0.370247, 0.016477, 0.024955, -2.168069, -2.296726, -0.007227]
+RAW look=29 shot=0 END OK WATCH items=1 look=29
+EV look=29 monitor=round box:back
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=30
+RAW look=30 shot=0 ITEM type=3 reach=ok pose=p[-0.346178, -0.004286, 0.023604, -2.168069, -2.296734, -0.00722]
+RAW look=30 shot=0 END OK WATCH items=1 look=30
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=31
+RAW look=31 shot=0 ITEM type=3 reach=ok pose=p[-0.346202, -0.004476, 0.018436, -2.168088, -2.296685, -0.007188]
+RAW look=31 shot=0 END OK WATCH items=1 look=31
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=32
+RAW look=32 shot=0 ITEM type=3 reach=ok pose=p[-0.346138, -0.004193, 0.024549, -2.168119, -2.29668, -0.0072]
+RAW look=32 shot=0 END OK WATCH items=1 look=32
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=33
+RAW look=33 shot=0 ITEM type=2 reach=ok pose=p[-0.392131, 0.10622, 0.008087, -1.783772, -2.607064, -0.002988]
+RAW look=33 shot=0 END OK WATCH items=1 look=33
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=34
+RAW look=34 shot=0 ITEM type=2 reach=ok pose=p[-0.391822, 0.106189, 0.008109, -1.787796, -2.604339, -0.003033]
+RAW look=34 shot=0 END OK WATCH items=1 look=34
+EV look=34 monitor=scissors:back
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=35
+RAW look=35 shot=0 ITEM type=2 reach=ok pose=p[-0.391859, 0.106026, 0.008057, -1.806239, -2.591556, -0.003231]
+RAW look=35 shot=0 ITEM type=3 reach=ok pose=p[-0.351357, 0.016142, 0.022037, -2.168098, -2.296709, -0.007224]
+RAW look=35 shot=0 END OK WATCH items=2 look=35
+EV look=35 monitor=round box:missing
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=36
+RAW look=36 shot=0 ITEM type=2 reach=ok pose=p[-0.391964, 0.106207, 0.007843, -1.79108, -2.601993, -0.003078]
+RAW look=36 shot=0 ITEM type=3 reach=ok pose=p[-0.351339, 0.01604, 0.017878, -2.168101, -2.296618, -0.007216]
+RAW look=36 shot=0 END OK WATCH items=2 look=36
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=37
+RAW look=37 shot=0 ITEM type=2 reach=ok pose=p[-0.391641, 0.106261, 0.008124, -1.795834, -2.598722, -0.003128]
+RAW look=37 shot=0 ITEM type=3 reach=ok pose=p[-0.351276, 0.016136, 0.023092, -2.168065, -2.296667, -0.007218]
+RAW look=37 shot=0 END OK WATCH items=2 look=37
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=38
+RAW look=38 shot=0 ITEM type=2 reach=ok pose=p[-0.391741, 0.106146, 0.008218, -1.783676, -2.607151, -0.002971]
+RAW look=38 shot=0 ITEM type=3 reach=ok pose=p[-0.351329, 0.015737, 0.021017, -2.168085, -2.296716, -0.0072]
+RAW look=38 shot=0 END OK WATCH items=2 look=38
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=39
+RAW look=39 shot=0 ITEM type=2 reach=ok pose=p[-0.391812, 0.106052, 0.008004, -1.825998, -2.577645, -0.003417]
+RAW look=39 shot=0 END OK WATCH items=1 look=39
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=40
+RAW look=40 shot=0 ITEM type=2 reach=ok pose=p[-0.391902, 0.106048, 0.008449, -1.784024, -2.606884, -0.002983]
+RAW look=40 shot=0 ITEM type=1 reach=ok pose=p[-0.381122, 0.052263, 0.007426, 2.15702, -2.291519, 0.025956]
+RAW look=40 shot=0 ITEM type=3 reach=ok pose=p[-0.346297, -0.020555, 0.022981, -2.168065, -2.296703, -0.007203]
+RAW look=40 shot=0 END OK WATCH items=3 look=40
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=41
+RAW look=41 shot=0 ITEM type=2 reach=ok pose=p[-0.391932, 0.106247, 0.00804, -1.797797, -2.597363, -0.003147]
+RAW look=41 shot=0 ITEM type=1 reach=ok pose=p[-0.380777, 0.052268, 0.00676, 2.159021, -2.289624, 0.025923]
+RAW look=41 shot=0 ITEM type=3 reach=ok pose=p[-0.346208, -0.020537, 0.022023, -2.168101, -2.296633, -0.007217]
+RAW look=41 shot=0 END OK WATCH items=3 look=41
+EV look=41 monitor=stick:back
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=42
+RAW look=42 shot=0 ITEM type=2 reach=ok pose=p[-0.39126, 0.106265, 0.008415, -1.786073, -2.605429, -0.003036]
+RAW look=42 shot=0 ITEM type=1 reach=ok pose=p[-0.381419, 0.052292, 0.007573, 2.16246, -2.286347, 0.025906]
+RAW look=42 shot=0 ITEM type=3 reach=ok pose=p[-0.346216, -0.020585, 0.022575, -2.168052, -2.296654, -0.007224]
+RAW look=42 shot=0 END OK WATCH items=3 look=42
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=43
+RAW look=43 shot=0 ITEM type=2 reach=ok pose=p[-0.392054, 0.10624, 0.008065, -1.769534, -2.616777, -0.002818]
+RAW look=43 shot=0 ITEM type=1 reach=ok pose=p[-0.38138, 0.052268, 0.00662, 2.156209, -2.292285, 0.025985]
+RAW look=43 shot=0 ITEM type=3 reach=ok pose=p[-0.346115, -0.020582, 0.021813, -2.16811, -2.296688, -0.007195]
+RAW look=43 shot=0 END OK WATCH items=3 look=43
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=44
+RAW look=44 shot=0 ITEM type=2 reach=ok pose=p[-0.391943, 0.106261, 0.007802, -1.787438, -2.604541, -0.002998]
+RAW look=44 shot=0 ITEM type=1 reach=ok pose=p[-0.381361, 0.052251, 0.006791, 2.157147, -2.291381, 0.02596]
+RAW look=44 shot=0 ITEM type=3 reach=ok pose=p[-0.346271, -0.020688, 0.023348, -2.168095, -2.296677, -0.007183]
+RAW look=44 shot=0 END OK WATCH items=3 look=44
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=45
+RAW look=45 shot=0 ITEM type=2 reach=ok pose=p[-0.39168, 0.106294, 0.008114, -1.80039, -2.595621, -0.003149]
+RAW look=45 shot=0 ITEM type=1 reach=ok pose=p[-0.381646, 0.052296, 0.006669, 2.156007, -2.292482, 0.025987]
+RAW look=45 shot=0 ITEM type=3 reach=ok pose=p[-0.346144, -0.020604, 0.021491, -2.168027, -2.29677, -0.007201]
+RAW look=45 shot=0 END OK WATCH items=3 look=45
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=46
+RAW look=46 shot=0 ITEM type=2 reach=ok pose=p[-0.391505, 0.106173, 0.008036, -1.787898, -2.604211, -0.003036]
+RAW look=46 shot=0 ITEM type=1 reach=ok pose=p[-0.381648, 0.052291, 0.006527, 2.156388, -2.292127, 0.025932]
+RAW look=46 shot=0 ITEM type=3 reach=ok pose=p[-0.345924, -0.020466, 0.024542, -2.168096, -2.296656, -0.007213]
+RAW look=46 shot=0 END OK WATCH items=3 look=46
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=47
+RAW look=47 shot=0 ITEM type=2 reach=ok pose=p[-0.391732, 0.106292, 0.008347, -1.768941, -2.617197, -0.002808]
+RAW look=47 shot=0 ITEM type=1 reach=ok pose=p[-0.381352, 0.052276, 0.007228, 2.161531, -2.287214, 0.026029]
+RAW look=47 shot=0 ITEM type=3 reach=ok pose=p[-0.346258, -0.02058, 0.023884, -2.168115, -2.296705, -0.007195]
+RAW look=47 shot=0 END OK WATCH items=3 look=47
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=48
+RAW look=48 shot=0 ITEM type=2 reach=ok pose=p[-0.391852, 0.106317, 0.008097, -1.784809, -2.606383, -0.002977]
+RAW look=48 shot=0 ITEM type=1 reach=ok pose=p[-0.381276, 0.052316, 0.007379, 2.160787, -2.287926, 0.026019]
+RAW look=48 shot=0 ITEM type=3 reach=ok pose=p[-0.346152, -0.020539, 0.022681, -2.168126, -2.296688, -0.007197]
+RAW look=48 shot=0 END OK WATCH items=3 look=48
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=49
+RAW look=49 shot=0 ITEM type=2 reach=ok pose=p[-0.391842, 0.106035, 0.008156, -1.782811, -2.607772, -0.002962]
+RAW look=49 shot=0 ITEM type=1 reach=ok pose=p[-0.381927, 0.052272, 0.007519, 2.157405, -2.291158, 0.026031]
+RAW look=49 shot=0 ITEM type=3 reach=ok pose=p[-0.346265, -0.020804, 0.021908, -2.168074, -2.296759, -0.007206]
+RAW look=49 shot=0 END OK WATCH items=3 look=49
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=50
+RAW look=50 shot=0 ITEM type=2 reach=ok pose=p[-0.391441, 0.106235, 0.007933, -1.809771, -2.589105, -0.003225]
+RAW look=50 shot=0 ITEM type=3 reach=ok pose=p[-0.346244, -0.020568, 0.022346, -2.168154, -2.296682, -0.007186]
+RAW look=50 shot=0 END OK WATCH items=2 look=50
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=51
+RAW look=51 shot=0 ITEM type=2 reach=ok pose=p[-0.391317, 0.106228, 0.008113, -1.771986, -2.615085, -0.002901]
+RAW look=51 shot=0 ITEM type=1 reach=ok pose=p[-0.381599, 0.052288, 0.006444, 2.157166, -2.291416, 0.025938]
+RAW look=51 shot=0 ITEM type=3 reach=ok pose=p[-0.346174, -0.020529, 0.021069, -2.168041, -2.296711, -0.007244]
+RAW look=51 shot=0 END OK WATCH items=3 look=51
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=52
+RAW look=52 shot=0 ITEM type=2 reach=ok pose=p[-0.392007, 0.106181, 0.007923, -1.784505, -2.606569, -0.002987]
+RAW look=52 shot=0 ITEM type=1 reach=ok pose=p[-0.381135, 0.052283, 0.007457, 2.158128, -2.290466, 0.025978]
+RAW look=52 shot=0 ITEM type=3 reach=ok pose=p[-0.346014, -0.020521, 0.022386, -2.168073, -2.296711, -0.007204]
+RAW look=52 shot=0 END OK WATCH items=3 look=52
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=53
+RAW look=53 shot=0 ITEM type=2 reach=ok pose=p[-0.391519, 0.106202, 0.007843, -1.785861, -2.605613, -0.00304]
+RAW look=53 shot=0 ITEM type=1 reach=ok pose=p[-0.381847, 0.052335, 0.007084, 2.156116, -2.292408, 0.02593]
+RAW look=53 shot=0 ITEM type=3 reach=ok pose=p[-0.34615, -0.020555, 0.023141, -2.168114, -2.296638, -0.007238]
+RAW look=53 shot=0 END OK WATCH items=3 look=53
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=54
+RAW look=54 shot=0 ITEM type=2 reach=ok pose=p[-0.3883, 0.110129, 0.00807, -1.810953, -2.588233, -0.003293]
+RAW look=54 shot=0 ITEM type=1 reach=ok pose=p[-0.381567, 0.052282, 0.007062, 2.148931, -2.299211, 0.025931]
+RAW look=54 shot=0 ITEM type=3 reach=ok pose=p[-0.346376, -0.020496, 0.02442, -2.16813, -2.296648, -0.007231]
+RAW look=54 shot=0 END OK WATCH items=3 look=54
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=55
+RAW look=55 shot=0 ITEM type=2 reach=ok pose=p[-0.391651, 0.106255, 0.008039, -1.800957, -2.595186, -0.003147]
+RAW look=55 shot=0 ITEM type=1 reach=ok pose=p[-0.38158, 0.052309, 0.007508, 2.155997, -2.292477, 0.025937]
+RAW look=55 shot=0 ITEM type=3 reach=ok pose=p[-0.346249, -0.020561, 0.022531, -2.168084, -2.296671, -0.007187]
+RAW look=55 shot=0 END OK WATCH items=3 look=55
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=56
+RAW look=56 shot=0 ITEM type=2 reach=ok pose=p[-0.392099, 0.106199, 0.00787, -1.78699, -2.604879, -0.002999]
+RAW look=56 shot=0 ITEM type=1 reach=ok pose=p[-0.381304, 0.052252, 0.006659, 2.157115, -2.291422, 0.025997]
+RAW look=56 shot=0 ITEM type=3 reach=ok pose=p[-0.34617, -0.020604, 0.022236, -2.168064, -2.296739, -0.007194]
+RAW look=56 shot=0 END OK WATCH items=3 look=56
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=57
+RAW look=57 shot=0 ITEM type=2 reach=ok pose=p[-0.391827, 0.106119, 0.008298, -1.78335, -2.607399, -0.002953]
+RAW look=57 shot=0 ITEM type=1 reach=ok pose=p[-0.383382, 0.052371, 0.006315, 2.152913, -2.295411, 0.026013]
+RAW look=57 shot=0 ITEM type=3 reach=ok pose=p[-0.346365, -0.02078, 0.021736, -2.168111, -2.296723, -0.007191]
+RAW look=57 shot=0 END OK WATCH items=3 look=57
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=58
+RAW look=58 shot=0 ITEM type=2 reach=ok pose=p[-0.391581, 0.106148, 0.008067, -1.784974, -2.606248, -0.002997]
+RAW look=58 shot=0 ITEM type=1 reach=ok pose=p[-0.383574, 0.052398, 0.006698, 2.154285, -2.294123, 0.025964]
+RAW look=58 shot=0 ITEM type=3 reach=ok pose=p[-0.346208, -0.020569, 0.022456, -2.168086, -2.296699, -0.00721]
+RAW look=58 shot=0 END OK WATCH items=3 look=58
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=59
+RAW look=59 shot=0 ITEM type=2 reach=ok pose=p[-0.39221, 0.106225, 0.007938, -1.786533, -2.605245, -0.002999]
+RAW look=59 shot=0 ITEM type=1 reach=ok pose=p[-0.381804, 0.05231, 0.006952, 2.160396, -2.288312, 0.026074]
+RAW look=59 shot=0 ITEM type=3 reach=ok pose=p[-0.346377, -0.020766, 0.02211, -2.168137, -2.296727, -0.007209]
+RAW look=59 shot=0 END OK WATCH items=3 look=59
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=60
+RAW look=60 shot=0 ITEM type=2 reach=ok pose=p[-0.391947, 0.106219, 0.008159, -1.787776, -2.60433, -0.003068]
+RAW look=60 shot=0 ITEM type=1 reach=ok pose=p[-0.381215, 0.052323, 0.006567, 2.15207, -2.296261, 0.025954]
+RAW look=60 shot=0 ITEM type=3 reach=ok pose=p[-0.346285, -0.020577, 0.022334, -2.168118, -2.29667, -0.007253]
+RAW look=60 shot=0 END OK WATCH items=3 look=60
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=61
+RAW look=61 shot=0 ITEM type=2 reach=ok pose=p[-0.39204, 0.106207, 0.008563, -1.789658, -2.603084, -0.00301]
+RAW look=61 shot=0 ITEM type=1 reach=ok pose=p[-0.381945, 0.052331, 0.007549, 2.162151, -2.286615, 0.026071]
+RAW look=61 shot=0 END OK WATCH items=2 look=61
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=1 look=62
+RAW look=62 shot=0 ITEM type=2 reach=ok pose=p[-0.392114, 0.106096, 0.008206, -1.770219, -2.616313, -0.002827]
+RAW look=62 shot=0 END OK WATCH items=1 look=62
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=63
+RAW look=63 shot=0 ITEM type=2 reach=ok pose=p[-0.392121, 0.106231, 0.008018, -1.772566, -2.614693, -0.002867]
+RAW look=63 shot=0 ITEM type=1 reach=ok pose=p[-0.380539, 0.052318, 0.006983, 2.155769, -2.292711, 0.025944]
+RAW look=63 shot=0 ITEM type=3 reach=ok pose=p[-0.355084, -0.001927, 0.026631, -2.16804, -2.296721, -0.007205]
+RAW look=63 shot=0 END OK WATCH items=3 look=63
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=64
+RAW look=64 shot=0 ITEM type=2 reach=ok pose=p[-0.391871, 0.106313, 0.007708, -1.804411, -2.59279, -0.003212]
+RAW look=64 shot=0 ITEM type=1 reach=ok pose=p[-0.380506, 0.052258, 0.006768, 2.156628, -2.291903, 0.025945]
+RAW look=64 shot=0 ITEM type=3 reach=ok pose=p[-0.354894, -0.001945, 0.022361, -2.168083, -2.296678, -0.007217]
+RAW look=64 shot=0 END OK WATCH items=3 look=64
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=65
+RAW look=65 shot=0 ITEM type=2 reach=ok pose=p[-0.391984, 0.106269, 0.007652, -1.784065, -2.606882, -0.002971]
+RAW look=65 shot=0 ITEM type=1 reach=ok pose=p[-0.380404, 0.052288, 0.006504, 2.163463, -2.285367, 0.026016]
+RAW look=65 shot=0 ITEM type=3 reach=ok pose=p[-0.355032, -0.001887, 0.024111, -2.168062, -2.296736, -0.007195]
+RAW look=65 shot=0 END OK WATCH items=3 look=65
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=66
+RAW look=66 shot=0 ITEM type=2 reach=ok pose=p[-0.392275, 0.106219, 0.008211, -1.801788, -2.594614, -0.003179]
+RAW look=66 shot=0 ITEM type=1 reach=ok pose=p[-0.380814, 0.052218, 0.006583, 2.159467, -2.289195, 0.025954]
+RAW look=66 shot=0 ITEM type=3 reach=ok pose=p[-0.354891, -0.00179, 0.023596, -2.168078, -2.296681, -0.00721]
+RAW look=66 shot=0 END OK WATCH items=3 look=66
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=67
+RAW look=67 shot=0 ITEM type=2 reach=ok pose=p[-0.392025, 0.106111, 0.00838, -1.785415, -2.605972, -0.002981]
+RAW look=67 shot=0 ITEM type=1 reach=ok pose=p[-0.380889, 0.052237, 0.006327, 2.156055, -2.292432, 0.026008]
+RAW look=67 shot=0 ITEM type=3 reach=ok pose=p[-0.355057, -0.001944, 0.023748, -2.168107, -2.296712, -0.007195]
+RAW look=67 shot=0 END OK WATCH items=3 look=67
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=68
+RAW look=68 shot=0 ITEM type=2 reach=ok pose=p[-0.392421, 0.106142, 0.008079, -1.785991, -2.605514, -0.003021]
+RAW look=68 shot=0 ITEM type=1 reach=ok pose=p[-0.380781, 0.052289, 0.007285, 2.161294, -2.287455, 0.025942]
+RAW look=68 shot=0 ITEM type=3 reach=ok pose=p[-0.355019, -0.001877, 0.023091, -2.168061, -2.296681, -0.007215]
+RAW look=68 shot=0 END OK WATCH items=3 look=68
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=69
+RAW look=69 shot=0 ITEM type=2 reach=ok pose=p[-0.392007, 0.106278, 0.00827, -1.792978, -2.600718, -0.003086]
+RAW look=69 shot=0 ITEM type=1 reach=ok pose=p[-0.380258, 0.052189, 0.007252, 2.162247, -2.286541, 0.025965]
+RAW look=69 shot=0 ITEM type=3 reach=ok pose=p[-0.354855, -0.002074, 0.022741, -2.168078, -2.296681, -0.007211]
+RAW look=69 shot=0 END OK WATCH items=3 look=69
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=70
+RAW look=70 shot=0 ITEM type=2 reach=ok pose=p[-0.392235, 0.106253, 0.00801, -1.787358, -2.604603, -0.003073]
+RAW look=70 shot=0 ITEM type=1 reach=ok pose=p[-0.380379, 0.05226, 0.007098, 2.160128, -2.288607, 0.025964]
+RAW look=70 shot=0 ITEM type=3 reach=ok pose=p[-0.354963, -0.00172, 0.022782, -2.168079, -2.296689, -0.007258]
+RAW look=70 shot=0 END OK WATCH items=3 look=70
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=71
+RAW look=71 shot=0 ITEM type=2 reach=ok pose=p[-0.391905, 0.106367, 0.007989, -1.788542, -2.603755, -0.003055]
+RAW look=71 shot=0 ITEM type=1 reach=ok pose=p[-0.380226, 0.052235, 0.006515, 2.16356, -2.285294, 0.025941]
+RAW look=71 shot=0 ITEM type=3 reach=ok pose=p[-0.354908, -0.001817, 0.022716, -2.168088, -2.296648, -0.007222]
+RAW look=71 shot=0 END OK WATCH items=3 look=71
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=72
+RAW look=72 shot=0 ITEM type=2 reach=ok pose=p[-0.391911, 0.106239, 0.00794, -1.783086, -2.607467, -0.003011]
+RAW look=72 shot=0 ITEM type=1 reach=ok pose=p[-0.381123, 0.052301, 0.007272, 2.160712, -2.28802, 0.025886]
+RAW look=72 shot=0 ITEM type=3 reach=ok pose=p[-0.355017, -0.001746, 0.023593, -2.168029, -2.296665, -0.007227]
+RAW look=72 shot=0 END OK WATCH items=3 look=72
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=73
+RAW look=73 shot=0 ITEM type=2 reach=ok pose=p[-0.391796, 0.106231, 0.008157, -1.796613, -2.598247, -0.003103]
+RAW look=73 shot=0 ITEM type=1 reach=ok pose=p[-0.380334, 0.052221, 0.007555, 2.15589, -2.29259, 0.025996]
+RAW look=73 shot=0 ITEM type=3 reach=ok pose=p[-0.355009, -0.001822, 0.023419, -2.16811, -2.2967, -0.007198]
+RAW look=73 shot=0 END OK WATCH items=3 look=73
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=74
+RAW look=74 shot=0 ITEM type=2 reach=ok pose=p[-0.39225, 0.106289, 0.007887, -1.773364, -2.61414, -0.002881]
+RAW look=74 shot=0 ITEM type=1 reach=ok pose=p[-0.383029, 0.052402, 0.007402, 2.151538, -2.296725, 0.025912]
+RAW look=74 shot=0 ITEM type=3 reach=ok pose=p[-0.354902, -0.001866, 0.023295, -2.168055, -2.296692, -0.007209]
+RAW look=74 shot=0 END OK WATCH items=3 look=74
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=75
+RAW look=75 shot=0 ITEM type=2 reach=ok pose=p[-0.39204, 0.106251, 0.008778, -1.811847, -2.587601, -0.003285]
+RAW look=75 shot=0 ITEM type=1 reach=ok pose=p[-0.381105, 0.052253, 0.006454, 2.163646, -2.285206, 0.025984]
+RAW look=75 shot=0 ITEM type=3 reach=ok pose=p[-0.355008, -0.001905, 0.024715, -2.168072, -2.2967, -0.007213]
+RAW look=75 shot=0 END OK WATCH items=3 look=75
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=76
+RAW look=76 shot=0 ITEM type=2 reach=ok pose=p[-0.39205, 0.106171, 0.00803, -1.767766, -2.617916, -0.002864]
+RAW look=76 shot=0 ITEM type=1 reach=ok pose=p[-0.380335, 0.052232, 0.006599, 2.156738, -2.291822, 0.025899]
+RAW look=76 shot=0 ITEM type=3 reach=ok pose=p[-0.354924, -0.001895, 0.023208, -2.16806, -2.296662, -0.007246]
+RAW look=76 shot=0 END OK WATCH items=3 look=76
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=77
+RAW look=77 shot=0 ITEM type=2 reach=ok pose=p[-0.392432, 0.106121, 0.007929, -1.774537, -2.613391, -0.002899]
+RAW look=77 shot=0 ITEM type=1 reach=ok pose=p[-0.382497, 0.052372, 0.006983, 2.156998, -2.29156, 0.025992]
+RAW look=77 shot=0 ITEM type=3 reach=ok pose=p[-0.354913, -0.001882, 0.021969, -2.168121, -2.296683, -0.007225]
+RAW look=77 shot=0 END OK WATCH items=3 look=77
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=78
+RAW look=78 shot=0 ITEM type=2 reach=ok pose=p[-0.392222, 0.106205, 0.008305, -1.801667, -2.594741, -0.003183]
+RAW look=78 shot=0 ITEM type=1 reach=ok pose=p[-0.382401, 0.05232, 0.007123, 2.150991, -2.297259, 0.025974]
+RAW look=78 shot=0 ITEM type=3 reach=ok pose=p[-0.354948, -0.001974, 0.023565, -2.168087, -2.296718, -0.007224]
+RAW look=78 shot=0 END OK WATCH items=3 look=78
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=79
+RAW look=79 shot=0 ITEM type=2 reach=ok pose=p[-0.392453, 0.10619, 0.007809, -1.784884, -2.606346, -0.002944]
+RAW look=79 shot=0 ITEM type=1 reach=ok pose=p[-0.380694, 0.052248, 0.007249, 2.159771, -2.288869, 0.026042]
+RAW look=79 shot=0 ITEM type=3 reach=ok pose=p[-0.354969, -0.002004, 0.02384, -2.168118, -2.296717, -0.007166]
+RAW look=79 shot=0 END OK WATCH items=3 look=79
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=80
+RAW look=80 shot=0 ITEM type=2 reach=ok pose=p[-0.392344, 0.106257, 0.007914, -1.770005, -2.616419, -0.002819]
+RAW look=80 shot=0 ITEM type=1 reach=ok pose=p[-0.380963, 0.052297, 0.007392, 2.155543, -2.292904, 0.025933]
+RAW look=80 shot=0 ITEM type=3 reach=ok pose=p[-0.355075, -0.001993, 0.023008, -2.168061, -2.296691, -0.007182]
+RAW look=80 shot=0 END OK WATCH items=3 look=80
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=81
+RAW look=81 shot=0 ITEM type=2 reach=ok pose=p[-0.391662, 0.106252, 0.007867, -1.780547, -2.609291, -0.002937]
+RAW look=81 shot=0 ITEM type=1 reach=ok pose=p[-0.381158, 0.05232, 0.007324, 2.147626, -2.300416, 0.025958]
+RAW look=81 shot=0 ITEM type=3 reach=ok pose=p[-0.355074, -0.002085, 0.02277, -2.16812, -2.296683, -0.007199]
+RAW look=81 shot=0 END OK WATCH items=3 look=81
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=82
+RAW look=82 shot=0 ITEM type=2 reach=ok pose=p[-0.392322, 0.106234, 0.007715, -1.787376, -2.604624, -0.003035]
+RAW look=82 shot=0 ITEM type=1 reach=ok pose=p[-0.380481, 0.052239, 0.007089, 2.156691, -2.291855, 0.026002]
+RAW look=82 shot=0 ITEM type=3 reach=ok pose=p[-0.355106, -0.001983, 0.023132, -2.168096, -2.296717, -0.007228]
+RAW look=82 shot=0 END OK WATCH items=3 look=82
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=83
+RAW look=83 shot=0 ITEM type=2 reach=ok pose=p[-0.392231, 0.106354, 0.008287, -1.788857, -2.60358, -0.003033]
+RAW look=83 shot=0 ITEM type=1 reach=ok pose=p[-0.380261, 0.052239, 0.007128, 2.156532, -2.291985, 0.025972]
+RAW look=83 shot=0 ITEM type=3 reach=ok pose=p[-0.355018, -0.001897, 0.0232, -2.168072, -2.296712, -0.007205]
+RAW look=83 shot=0 END OK WATCH items=3 look=83
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=84
+RAW look=84 shot=0 ITEM type=2 reach=ok pose=p[-0.392274, 0.106173, 0.007945, -1.77848, -2.610661, -0.002964]
+RAW look=84 shot=0 ITEM type=1 reach=ok pose=p[-0.380603, 0.052245, 0.007614, 2.161537, -2.287245, 0.025947]
+RAW look=84 shot=0 ITEM type=3 reach=ok pose=p[-0.354969, -0.001842, 0.023851, -2.168081, -2.296667, -0.007239]
+RAW look=84 shot=0 END OK WATCH items=3 look=84
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=85
+RAW look=85 shot=0 ITEM type=2 reach=ok pose=p[-0.391943, 0.106223, 0.008191, -1.786674, -2.605101, -0.003024]
+RAW look=85 shot=0 ITEM type=1 reach=ok pose=p[-0.380343, 0.052233, 0.00633, 2.155686, -2.292807, 0.025993]
+RAW look=85 shot=0 ITEM type=3 reach=ok pose=p[-0.355003, -0.001954, 0.023325, -2.168103, -2.296705, -0.007224]
+RAW look=85 shot=0 END OK WATCH items=3 look=85
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=86
+RAW look=86 shot=0 ITEM type=2 reach=ok pose=p[-0.392424, 0.106155, 0.008367, -1.786379, -2.605329, -0.003008]
+RAW look=86 shot=0 ITEM type=1 reach=ok pose=p[-0.382452, 0.052363, 0.006369, 2.147783, -2.300285, 0.025997]
+RAW look=86 shot=0 ITEM type=3 reach=ok pose=p[-0.354974, -0.001957, 0.022711, -2.168107, -2.296731, -0.007216]
+RAW look=86 shot=0 END OK WATCH items=3 look=86
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=87
+RAW look=87 shot=0 ITEM type=2 reach=ok pose=p[-0.392239, 0.106398, 0.008019, -1.781335, -2.608802, -0.002919]
+RAW look=87 shot=0 ITEM type=1 reach=ok pose=p[-0.380275, 0.052184, 0.007429, 2.154979, -2.293446, 0.026053]
+RAW look=87 shot=0 ITEM type=3 reach=ok pose=p[-0.354936, -0.001895, 0.023306, -2.168146, -2.296717, -0.007184]
+RAW look=87 shot=0 END OK WATCH items=3 look=87
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=88
+RAW look=88 shot=0 ITEM type=2 reach=ok pose=p[-0.391994, 0.106222, 0.008091, -1.782622, -2.607869, -0.00296]
+RAW look=88 shot=0 ITEM type=1 reach=ok pose=p[-0.381331, 0.052332, 0.00676, 2.157401, -2.291155, 0.02599]
+RAW look=88 shot=0 ITEM type=3 reach=ok pose=p[-0.354916, -0.001948, 0.023642, -2.168127, -2.296673, -0.0072]
+RAW look=88 shot=0 END OK WATCH items=3 look=88
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=89
+RAW look=89 shot=0 ITEM type=2 reach=ok pose=p[-0.392193, 0.106285, 0.007964, -1.787853, -2.604249, -0.003033]
+RAW look=89 shot=0 ITEM type=1 reach=ok pose=p[-0.381096, 0.052257, 0.006741, 2.16239, -2.286405, 0.025965]
+RAW look=89 shot=0 ITEM type=3 reach=ok pose=p[-0.35499, -0.001981, 0.023071, -2.16806, -2.296698, -0.007211]
+RAW look=89 shot=0 END OK WATCH items=3 look=89
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=90
+RAW look=90 shot=0 ITEM type=2 reach=ok pose=p[-0.391884, 0.106351, 0.00813, -1.76758, -2.618094, -0.002801]
+RAW look=90 shot=0 ITEM type=1 reach=ok pose=p[-0.380963, 0.052263, 0.007397, 2.155909, -2.292571, 0.025976]
+RAW look=90 shot=0 ITEM type=3 reach=ok pose=p[-0.354973, -0.001857, 0.023565, -2.168087, -2.296703, -0.007197]
+RAW look=90 shot=0 END OK WATCH items=3 look=90
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=2 look=91
+RAW look=91 shot=0 ITEM type=2 reach=ok pose=p[-0.392106, 0.106126, 0.007933, -1.785703, -2.605789, -0.003003]
+RAW look=91 shot=0 ITEM type=3 reach=ok pose=p[-0.354989, -0.001937, 0.023721, -2.168118, -2.296715, -0.007217]
+RAW look=91 shot=0 END OK WATCH items=2 look=91
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=92
+RAW look=92 shot=0 ITEM type=2 reach=ok pose=p[-0.391764, 0.106303, 0.007976, -1.803998, -2.593147, -0.003165]
+RAW look=92 shot=0 ITEM type=1 reach=ok pose=p[-0.381548, 0.052306, 0.007225, 2.156632, -2.291878, 0.02604]
+RAW look=92 shot=0 ITEM type=3 reach=ok pose=p[-0.355043, -0.002014, 0.021496, -2.168124, -2.296722, -0.007188]
+RAW look=92 shot=0 END OK WATCH items=3 look=92
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=93
+RAW look=93 shot=0 ITEM type=2 reach=ok pose=p[-0.392018, 0.106343, 0.008148, -1.770161, -2.616307, -0.00285]
+RAW look=93 shot=0 ITEM type=1 reach=ok pose=p[-0.380456, 0.052248, 0.006553, 2.156283, -2.292225, 0.025922]
+RAW look=93 shot=0 ITEM type=3 reach=ok pose=p[-0.354995, -0.001859, 0.023241, -2.168056, -2.296685, -0.00721]
+RAW look=93 shot=0 END OK WATCH items=3 look=93
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=94
+RAW look=94 shot=0 ITEM type=2 reach=ok pose=p[-0.391623, 0.106295, 0.008094, -1.767175, -2.618398, -0.002786]
+RAW look=94 shot=0 ITEM type=1 reach=ok pose=p[-0.380017, 0.052224, 0.006525, 2.163772, -2.28507, 0.026048]
+RAW look=94 shot=0 ITEM type=3 reach=ok pose=p[-0.355051, -0.001834, 0.023585, -2.168107, -2.296721, -0.007193]
+RAW look=94 shot=0 END OK WATCH items=3 look=94
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=95
+RAW look=95 shot=0 ITEM type=2 reach=ok pose=p[-0.392283, 0.106309, 0.008161, -1.786494, -2.605161, -0.003031]
+RAW look=95 shot=0 ITEM type=1 reach=ok pose=p[-0.381288, 0.052293, 0.00656, 2.151271, -2.296985, 0.025893]
+RAW look=95 shot=0 ITEM type=3 reach=ok pose=p[-0.354961, -0.001844, 0.022973, -2.168044, -2.296688, -0.007218]
+RAW look=95 shot=0 END OK WATCH items=3 look=95
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=96
+RAW look=96 shot=0 ITEM type=2 reach=ok pose=p[-0.392533, 0.106366, 0.00811, -1.823488, -2.579393, -0.003427]
+RAW look=96 shot=0 ITEM type=1 reach=ok pose=p[-0.380384, 0.052203, 0.006765, 2.163934, -2.284945, 0.025974]
+RAW look=96 shot=0 ITEM type=3 reach=ok pose=p[-0.355049, -0.001628, 0.023584, -2.168067, -2.296696, -0.00723]
+RAW look=96 shot=0 END OK WATCH items=3 look=96
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=97
+RAW look=97 shot=0 ITEM type=2 reach=ok pose=p[-0.392218, 0.106228, 0.007756, -1.787545, -2.604525, -0.00299]
+RAW look=97 shot=0 ITEM type=1 reach=ok pose=p[-0.380429, 0.052215, 0.007044, 2.156743, -2.29177, 0.026033]
+RAW look=97 shot=0 ITEM type=3 reach=ok pose=p[-0.354982, -0.00197, 0.023164, -2.168112, -2.296726, -0.007185]
+RAW look=97 shot=0 END OK WATCH items=3 look=97
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=98
+RAW look=98 shot=0 ITEM type=2 reach=ok pose=p[-0.392161, 0.106167, 0.008256, -1.786316, -2.605325, -0.003]
+RAW look=98 shot=0 ITEM type=1 reach=ok pose=p[-0.38059, 0.052228, 0.007325, 2.155927, -2.292555, 0.02597]
+RAW look=98 shot=0 ITEM type=3 reach=ok pose=p[-0.355041, -0.002107, 0.022674, -2.16809, -2.296695, -0.007199]
+RAW look=98 shot=0 END OK WATCH items=3 look=98
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=99
+RAW look=99 shot=0 ITEM type=2 reach=ok pose=p[-0.392077, 0.10623, 0.008162, -1.786419, -2.605235, -0.002991]
+RAW look=99 shot=0 ITEM type=1 reach=ok pose=p[-0.380539, 0.052257, 0.007482, 2.160344, -2.288337, 0.025964]
+RAW look=99 shot=0 ITEM type=3 reach=ok pose=p[-0.354985, -0.002008, 0.021368, -2.16808, -2.296684, -0.007185]
+RAW look=99 shot=0 END OK WATCH items=3 look=99
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=100
+RAW look=100 shot=0 ITEM type=2 reach=ok pose=p[-0.391949, 0.106304, 0.008006, -1.772797, -2.614556, -0.002864]
+RAW look=100 shot=0 ITEM type=1 reach=ok pose=p[-0.382595, 0.052396, 0.006138, 2.152161, -2.296133, 0.025955]
+RAW look=100 shot=0 ITEM type=3 reach=ok pose=p[-0.354978, -0.001614, 0.023603, -2.168081, -2.296704, -0.007204]
+RAW look=100 shot=0 END OK WATCH items=3 look=100
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=101
+RAW look=101 shot=0 ITEM type=2 reach=ok pose=p[-0.392143, 0.106261, 0.007779, -1.771445, -2.61547, -0.002818]
+RAW look=101 shot=0 ITEM type=1 reach=ok pose=p[-0.380589, 0.05221, 0.0066, 2.163031, -2.285759, 0.025999]
+RAW look=101 shot=0 ITEM type=3 reach=ok pose=p[-0.354959, -0.001839, 0.023422, -2.168091, -2.296696, -0.007173]
+RAW look=101 shot=0 END OK WATCH items=3 look=101
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=102
+RAW look=102 shot=0 ITEM type=2 reach=ok pose=p[-0.392059, 0.106346, 0.008355, -1.788892, -2.603561, -0.00303]
+RAW look=102 shot=0 ITEM type=1 reach=ok pose=p[-0.380799, 0.05224, 0.007207, 2.156066, -2.292427, 0.025977]
+RAW look=102 shot=0 ITEM type=3 reach=ok pose=p[-0.354957, -0.001843, 0.022605, -2.168076, -2.296714, -0.007203]
+RAW look=102 shot=0 END OK WATCH items=3 look=102
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=103
+RAW look=103 shot=0 ITEM type=2 reach=ok pose=p[-0.391793, 0.106203, 0.008282, -1.797347, -2.597737, -0.003117]
+RAW look=103 shot=0 ITEM type=1 reach=ok pose=p[-0.38055, 0.052238, 0.006615, 2.159368, -2.289285, 0.026007]
+RAW look=103 shot=0 ITEM type=3 reach=ok pose=p[-0.354963, -0.001872, 0.023411, -2.168099, -2.296708, -0.007204]
+RAW look=103 shot=0 END OK WATCH items=3 look=103
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=104
+RAW look=104 shot=0 ITEM type=2 reach=ok pose=p[-0.391863, 0.106287, 0.007869, -1.811051, -2.588172, -0.003259]
+RAW look=104 shot=0 ITEM type=1 reach=ok pose=p[-0.380291, 0.05221, 0.00728, 2.156827, -2.291699, 0.025978]
+RAW look=104 shot=0 ITEM type=3 reach=ok pose=p[-0.355045, -0.001811, 0.02552, -2.168079, -2.29671, -0.007198]
+RAW look=104 shot=0 END OK WATCH items=3 look=104
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=105
+RAW look=105 shot=0 ITEM type=2 reach=ok pose=p[-0.392218, 0.106329, 0.008131, -1.770416, -2.616169, -0.002834]
+RAW look=105 shot=0 ITEM type=1 reach=ok pose=p[-0.380268, 0.052165, 0.006421, 2.156448, -2.292061, 0.025971]
+RAW look=105 shot=0 ITEM type=3 reach=ok pose=p[-0.354828, -0.001764, 0.023062, -2.168062, -2.29672, -0.007199]
+RAW look=105 shot=0 END OK WATCH items=3 look=105
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=106
+RAW look=106 shot=0 ITEM type=2 reach=ok pose=p[-0.39222, 0.106341, 0.007815, -1.788797, -2.603602, -0.003036]
+RAW look=106 shot=0 ITEM type=1 reach=ok pose=p[-0.380293, 0.052237, 0.007011, 2.162665, -2.286136, 0.02597]
+RAW look=106 shot=0 ITEM type=3 reach=ok pose=p[-0.355007, -0.001837, 0.023186, -2.168084, -2.296679, -0.007204]
+RAW look=106 shot=0 END OK WATCH items=3 look=106
+-> WATCH
+<- STEP Eyes Locate
+<- OK WATCH items=3 look=107
+RAW look=107 shot=0 ITEM type=2 reach=ok pose=p[-0.392109, 0.106188, 0.008096, -1.773346, -2.614192, -0.002866]
+RAW look=107 shot=0 ITEM type=1 reach=ok pose=p[-0.382818, 0.052428, 0.006457, 2.152712, -2.29561, 0.02597]
+RAW look=107 shot=0 ITEM type=3 reach=ok pose=p[-0.354885, -0.001848, 0.022802, -2.168055, -2.296739, -0.007202]
+RAW look=107 shot=0 END OK WATCH items=3 look=107
+-> QUIT
+<- OK QUIT
