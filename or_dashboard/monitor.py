@@ -3,6 +3,8 @@ Between Start and Stop the robot takes one picture every few seconds and the kit
 After every look the brain (tray_brain: Brain, planner, priority.py) gives the removal plan 1 -> 2 -> 3.
 ONE action: "Grab <plan step 1>" = countdown -> HOVER above the tool -> 2 s -> HOME -> watching resumes.
 A tool that leaves after its Grab is "Out" (expected); one that disappears without a Grab is MISSING.
+AUTO (toggle, only while watching): plan step 1 steady -> countdown + beep -> the same Grab sequence -> "Take the
+<tool>" -> the next cycle only after that tool is seen gone (OUT_N looks). Any doubt turns AUTO off.
 
 Safety (real robot):
   * Start: a COUNTDOWN-second "Hands out of the tray", then ONE LOCATE (the arm may go to its camera pose).
@@ -43,6 +45,9 @@ PRESENT_N = 2
 BACK_SHOW = 3
 STEADY_MM = 5.0            # Grab: seen in the last 2 looks, moved less than this
 HOLD = 2.0                 # Grab: seconds above the tool (stage B: the gripper closes / opens here)
+OUT_N = 2                  # a grabbed tool unseen in this many looks in a row = "Out" (the AUTO handshake)
+TAKE_WAIT = 60.0           # AUTO: the grabbed tool still on the tray after this many seconds -> AUTO off
+UNSTEADY_WAIT = 15.0       # AUTO: plan step 1 not steady / not seen for this long -> AUTO off
 # resting height bands (mm), by tool name. Real Eyes readings 17-18 Nov 2026: stick 6.1-9.0, scissors 7.7-9.3,
 # round box 17.9-29.3 (it reads lower in some places of the tray). Wide on purpose: the band only has to keep
 # a flat tool and the box apart. A detection outside its band is "not sure", never "missing".
@@ -73,7 +78,7 @@ class Monitor:
 
     def __init__(self, source, store, names_path=None, calib=None, every=EVERY, countdown=COUNTDOWN,
                  z_band=None, workspace=None, absent_n=ABSENT_N, present_n=PRESENT_N, auto_start=False,
-                 make_brain=None, hold=HOLD):
+                 make_brain=None, hold=HOLD, take_wait=TAKE_WAIT, unsteady_wait=UNSTEADY_WAIT):
         self.source, self.store, self.calib = source, store, calib
         self.every, self.countdown = every, countdown
         self.absent_n, self.present_n = absent_n, present_n
@@ -107,6 +112,10 @@ class Monitor:
         self.away = False                 # the arm is not (known to be) at the camera pose
         self.message = ""
         self.stop_seq = False
+        self.take_wait, self.unsteady_wait = take_wait, unsteady_wait
+        self.auto, self.auto_off, self.auto_n = False, "", 0
+        self.waiting = None               # {"key", "name", "since"}: the grabbed tool the person must take now
+        self.unsteady_since = None
         self._reset_tools()
 
     # ------------------------------------------------------------------ kit state
@@ -177,11 +186,12 @@ class Monitor:
                     tool["present"], tool["steady"] = 0, False
                     if tool["absent"] == 1:
                         tool["first_absent"] = t_now
-                    if tool["absent"] >= self.absent_n and tool["state"] not in ("missing", "out"):
+                    need = min(OUT_N, self.absent_n) if tool["grabbed"] else self.absent_n
+                    if tool["absent"] >= need and tool["state"] not in ("missing", "out"):
                         tool["counted"] = False
                         tool["since"] = tool.get("first_absent") or t_now
                         if tool["grabbed"]:                  # it left after its Grab: expected
-                            tool["state"] = "out"
+                            tool["state"], tool["out_at"] = "out", t_now
                             self._event("out", tool["name"], "%s out (taken after Grab)" % tool["name"])
                         else:
                             tool["state"] = "missing"
@@ -196,6 +206,8 @@ class Monitor:
         self.source.log.add("EV look=%d monitor=%s:%s" % (self.look_no, tool, kind))
         if self.run_id is not None:
             self.store.event(self.run_id, kind, text, look=self.look_no, data={"tool": tool})
+        if kind == "missing" and self.auto:
+            self._auto_stop("MISSING: %s" % tool)
 
     # ------------------------------------------------------------------ start / stop
     def start(self):
@@ -210,6 +222,7 @@ class Monitor:
             self.look_no = 0
             self.brain, self.rep, self.message, self.stop_seq = (self.make_brain() if self.make_brain else None), \
                 None, "", False
+            self.auto, self.auto_off, self.auto_n, self.waiting, self.unsteady_since = False, "", 0, None, None
             self.run_id = self.store.start_run("monitor", self.source.kind, self.kit)
             self.source.log.add("==== or_dashboard monitor started %s ====" % datetime.datetime.now().strftime(
                 "%Y-%m-%d %H:%M:%S"))
@@ -222,6 +235,8 @@ class Monitor:
         with self.lock:
             self.stop_seq = True                 # STOP: cancel a countdown and the rest of a Grab sequence
             self.press = None
+            if self.auto:
+                self._auto_stop("STOP" if reason == "stopped" else WORDS.get(reason, reason))
             if self.phase == "stopped" and reason == "stopped":
                 return False, "Not watching."
             if reason == "moved":
@@ -253,6 +268,8 @@ class Monitor:
         with self.lock:
             if self.phase == "stopped" and self.auto_start and self.source.state().get("ready"):
                 self.start()
+            if self.auto and self.waiting is not None and self.phase == "watching":
+                self._auto_tick(look=False)
             if self.press is not None and time.monotonic() >= self.press["due"]:
                 p, self.press = self.press, None
                 self.phase = "grab"
@@ -273,7 +290,7 @@ class Monitor:
         if home:                                          # Start from "Arm away": HOME first (after the countdown)
             self.busy = True
             try:
-                self._arm("HOME", "Arm -> camera pose")   # refused (e.g. no camera pose yet): LOCATE takes it there
+                self._arm("HOME", "Arm -> camera pose", "start: arm away")   # refused: LOCATE takes it there
             finally:
                 self.busy = False
             with self.lock:
@@ -288,6 +305,8 @@ class Monitor:
             if self.press is None:
                 return False, "Nothing to cancel."
             self.press = None
+            if self.auto:
+                self._auto_stop("Cancel")
             if self.phase == "grab":
                 self.phase = "watching"
             return True, ""
@@ -331,7 +350,78 @@ class Monitor:
                 self.away = False
             if hasattr(src, "after_look"):
                 src.after_look("running", None, [])
+            if self.auto and self.phase == "watching":
+                self._auto_tick(look=True)
         return True
+
+    # ------------------------------------------------------------------ AUTO
+    def auto_on(self):
+        with self.lock:
+            if self.phase != "watching":
+                return False, "Press Start first: AUTO works only while watching."
+            if getattr(self.source, "version", None) not in ARM_VERSIONS:
+                return False, "The robot program cannot move the arm (no arm script)."
+            if self.tools and all(t["state"] == "out" for t in self.tools.values()):
+                return False, "All tools are out. Press New tray."
+            self.auto, self.auto_off, self.unsteady_since, self.message = True, "", None, ""
+            if self.waiting is not None:             # AUTO on again while a tool waits: a fresh 60 s to take it
+                self.waiting.update(since=time.monotonic(), late=False)
+            self._event("auto", "-", "AUTO on")
+            return True, ""
+
+    def auto_off_(self):
+        with self.lock:
+            if not self.auto:
+                return False, "AUTO is off."
+            self._auto_stop("turned off")
+            return True, ""
+
+    def _auto_stop(self, why):
+        if not self.auto:
+            return
+        self.auto, self.auto_off, self.unsteady_since = False, why, None
+        if self.press is not None and self.press.get("kind") == "auto":
+            self.press = None
+        self._event("auto", "-", "AUTO off: %s" % why)
+
+    def _all_out(self):
+        return bool(self.tools) and all(t["state"] == "out" for t in self.tools.values())
+
+    def _auto_tick(self, look):
+        """AUTO, under the lock. The handshake: no new cycle while the last grabbed tool is not seen gone."""
+        if self.waiting is not None:
+            tool = self.tools.get(self.waiting["key"])
+            if tool is None or tool["state"] == "out":
+                self.waiting = None
+            elif time.monotonic() - self.waiting["since"] > self.take_wait:
+                self.waiting["late"] = True
+                self._auto_stop("%s still on the tray" % self.waiting["name"])
+                return
+            else:
+                return
+        if self._all_out():
+            self._auto_stop("all out")
+            return
+        if not look or self.press is not None or self.busy:
+            return
+        rows = self.plan()[:1]
+        if not rows:
+            return
+        ok, why = self.grab_state(rows[0])
+        if ok:
+            self.unsteady_since = None
+            self.auto_n += 1
+            self._press(rows[0], "auto", "auto step %d (%s)" % (self.auto_n, rows[0]["name"]))
+            return
+        if why in ("not steady", "not seen", "not sure"):
+            if self.unsteady_since is None:
+                self.unsteady_since = time.monotonic()
+            elif time.monotonic() - self.unsteady_since > self.unsteady_wait:
+                self._auto_stop("%s %s" % (rows[0]["name"], why))
+            return
+        if why in ("busy", "not watching", "no plan"):
+            return
+        self._auto_stop(why)                     # check by eye / out of reach / no arm script
 
     # ------------------------------------------------------------------ the plan (the brain decides)
     def _name(self, typ):
@@ -422,15 +512,21 @@ class Monitor:
             ok, why = self.grab_state(rows[0] if rows else None)
             if not ok:
                 return False, why
-            r = rows[0]
-            self.stop_seq, self.message = False, ""
-            self.press = {"kind": "grab", "due": time.monotonic() + self.countdown, "track": r["track"],
-                          "type": r["type"], "where": "Arm -> above %s" % r["name"], "name": r["name"]}
+            if self.auto:
+                return False, "AUTO is on"
+            self._press(rows[0], "grab", "manual grab (%s)" % rows[0]["name"])
             return True, ""
 
-    def _arm(self, cmd, where):
-        """One arm command through the guard. False = refused (nothing moved) or interrupted (stopped)."""
+    def _press(self, r, kind, reason):
+        self.stop_seq, self.message = False, ""
+        self.press = {"kind": kind, "due": time.monotonic() + self.countdown, "track": r["track"], "type": r["type"],
+                      "where": "Arm -> above %s" % r["name"], "name": r["name"], "reason": reason}
+
+    def _arm(self, cmd, where, reason):
+        """One arm command through the guard. False = refused (nothing moved) or interrupted (stopped).
+        Every motion is logged with its reason (auto step n / manual grab / start: arm away)."""
         self.where = where
+        self.source.log.add("MOTION reason=%s cmd=%s" % (reason, cmd))
         try:
             final = self.source.arm(cmd)
         except ArmInterrupted as e:
@@ -465,13 +561,16 @@ class Monitor:
             if k is None or src.look_id is None:
                 self.message = "The tool moved. Nothing moved."
                 self.phase = "watching"
+                self._auto_stop("the tool moved")
                 return False
             cmd = "HOVER#%d#L%d#" % (k, src.look_id)
         self.busy = True
         try:
-            if not self._arm(cmd, p["where"]):
-                if self.phase != "stopped":
-                    self.phase = "watching"
+            if not self._arm(cmd, p["where"], p["reason"]):
+                with self.lock:
+                    if self.phase != "stopped":
+                        self.phase = "watching"
+                    self._auto_stop(self.message.rstrip(".") or "refused")
                 return False
             tool = self._tool_of_track(t)
             if tool is not None:
@@ -489,9 +588,14 @@ class Monitor:
                     if self.phase != "stopped":
                         self.stop("away")
                 return False
-            if not self._arm("HOME", "Arm -> camera pose"):
+            if not self._arm("HOME", "Arm -> camera pose", p["reason"]):
+                with self.lock:
+                    self._auto_stop(self.message.rstrip(".") or "refused")
                 return False
             with self.lock:
+                if tool is not None:                     # "Take the <tool>": the handshake waits for it to be gone
+                    self.waiting = {"key": next(k for k, v in self.tools.items() if v is tool),
+                                    "name": p["name"], "since": time.monotonic(), "late": False}
                 if self.phase == "grab":
                     self.phase, self.next_look = "watching", 0.0     # watching resumes at once
             return True
@@ -499,6 +603,13 @@ class Monitor:
             self.busy = False
 
     # ------------------------------------------------------------------ screens
+    def new_tray(self):
+        """End screen: New tray = a fresh Start (countdown, LOCATE, watching)."""
+        with self.lock:
+            if self.phase != "stopped":
+                self.stop()
+            return self.start()
+
     def _chip(self, st):
         if self.source.kind == "robot":
             word = st.get("word", "")
@@ -535,7 +646,18 @@ class Monitor:
                          "where": "Arm -> camera pose"}
             elif self.press is not None:
                 left = max(0.0, self.press["due"] - time.monotonic())
-                press = {"kind": "grab", "left": round(left, 1), "n": int(math.ceil(left)), "where": self.press["where"]}
+                press = {"kind": self.press["kind"], "left": round(left, 1), "n": int(math.ceil(left)),
+                         "where": self.press["where"]}
+            take = None
+            if self.waiting is not None:
+                wt = self.tools.get(self.waiting["key"])
+                take = {"name": self.waiting["name"], "late": bool(self.waiting.get("late")),
+                        "gone": min(wt["absent"], OUT_N) if wt else 0, "need": OUT_N}
+            allout = None
+            if self._all_out():
+                allout = {"n": len(self.tools), "list": [{"name": t["name"], "time": t.get("out_at") or t["since"]}
+                                                         for t in sorted(self.tools.values(),
+                                                                         key=lambda t: t.get("out_at") or "")]}
             rows = self.plan()
             grab_ok, grab_why = self.grab_state(rows[0] if rows else None)
             out = [t["name"] for t in self.tools.values() if t["state"] == "out"]
@@ -555,6 +677,9 @@ class Monitor:
                               "x": r["x"], "y": r["y"]} for r in rows],
                     "grab": {"enabled": grab_ok, "why": grab_why, "name": rows[0]["name"] if rows else None},
                     "out": out, "missing": missing, "unsure": unsure, "message": self.message,
+                    "auto": {"on": self.auto, "off": self.auto_off,
+                             "can": self.phase == "watching" and getattr(self.source, "version", None) in ARM_VERSIONS},
+                    "take": take, "allout": allout,
                     "H": self.calib.H if self.calib is not None and self.calib.valid else None,
                     "can_start": self.phase == "stopped" and bool(st.get("ready")),
                     "can_stop": self.phase != "stopped" or self.press is not None}

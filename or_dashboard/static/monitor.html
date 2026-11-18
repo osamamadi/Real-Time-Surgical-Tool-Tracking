@@ -14,6 +14,8 @@
   <symbol id="i-tick" viewBox="0 0 48 48"><path d="M10 25l9 9 19-20" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-missing" viewBox="0 0 48 48"><path d="M15.3 3h17.4L45 15.3v17.4L32.7 45H15.3L3 32.7V15.3z" fill="currentColor"/><path d="M24 12.5v14" stroke="var(--red)" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="34.5" r="3.1" fill="var(--red)"/></symbol>
   <symbol id="i-back" viewBox="0 0 48 48"><path d="M20 12L8 24l12 12M9 24h20a10 10 0 0 1 0 20h-6" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 48 48"><path d="M38 24a14 14 0 1 1-4.1-9.9M38 8v8h-8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-beep" viewBox="0 0 48 48"><path d="M8 18h8l10-8v28l-10-8H8z" fill="currentColor"/><path d="M32 17a9 9 0 0 1 0 14M37 11a17 17 0 0 1 0 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
   <symbol id="i-unsure" viewBox="0 0 48 48"><circle cx="24" cy="24" r="18" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="7 6"/></symbol>
 </svg>
 
@@ -31,6 +33,11 @@
   </section>
 
   <section class="side">
+    <!-- AUTO: lit when ON. Works only while watching; STOP / Cancel / any doubt turns it off -->
+    <button class="auto" id="btnAuto" type="button" role="switch" aria-checked="false">
+      <svg class="auto-mark" aria-hidden="true"><use href="#i-auto"/></svg><span class="auto-k">AUTO</span>
+      <span class="auto-sw"><i id="swOn">ON</i><b id="swOff">OFF</b></span></button>
+    <p class="alert" id="alert" hidden></p>
     <!-- count: on tray / kit, then Out (taken after Grab) and MISSING (gone without a Grab) -->
     <div class="mcount" id="mcount" data-ok="none" aria-live="polite">
       <span class="mcount-k">On tray</span>
@@ -39,6 +46,12 @@
     <p class="mline" id="mline"></p>
     <!-- the brain's plan 1 -> 2 -> 3; Grab on step 1 only -->
     <ol class="plan" id="plan" aria-label="Removal plan"></ol>
+    <!-- end of the tray: every kit tool Out -->
+    <section class="end" id="end" hidden aria-live="polite">
+      <div class="end-head"><span>All out</span><span class="end-n" id="endN">3 / 3</span></div>
+      <ol class="end-list" id="endList"></ol>
+      <button class="mbtn mstart end-new" id="btnNew" type="button">New tray</button>
+    </section>
     <p class="notice" id="notice" role="alert"></p>
     <div class="mbtns">
       <button class="mbtn mstart" id="btnStart" type="button">&#9654; Start</button>
@@ -48,10 +61,11 @@
   </section>
 
   <section class="countdown" id="countdown" hidden role="alertdialog" aria-labelledby="cdText">
-    <div class="cd-text" id="cdText">Hands out of the tray</div>
+    <div class="cd-text" id="cdText"><svg class="beep" id="cdBeep" aria-hidden="true" hidden><use href="#i-beep"/></svg>Hands out of the tray</div>
     <div class="cd-n" id="cdN">3</div>
     <div class="cd-what" id="cdWhat">then: Arm &rarr; camera pose</div>
     <button class="btn-cancel" id="btnCancel" type="button">Cancel</button>
+    <small class="cd-note" id="cdNote" hidden>Cancel stops AUTO</small>
   </section>
 </div>
 <script src="/static/map.js"></script>
