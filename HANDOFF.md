@@ -3,6 +3,12 @@
 Written 17 Nov 2026 to continue in a new chat. Owner: Osama (final-year engineering project, Phase B).
 Repo on the PC: `C:\Users\Osama Madi\Desktop\Real-Time-Surgical-Tool-Tracking`
 
+> **Updated 21 Nov 2026 for the hand-off to Qassem. Read `START_HERE.md` first; where it differs from this file, it wins.**
+> What changed since 17 Nov: robot scripts are now **v4** (tag `v4-deployed`); the dashboard's default is **monitor
+> mode** (Start / STOP, live count, brain plan, **Grab**, **AUTO**, All-out screen); the old Look/Removed guided mode
+> is `--mode guided` (tag `v1-guided`); the `/arm` page is gone (tag `v2-arm-page`). Tests: **tray_brain 42, or_dashboard 121**,
+> all pass. Sections 3-6 below are updated; the "Dashboard redesign: prompt written, not run" note is obsolete.
+
 ## 1. Goal
 Prevent Retained Surgical Items: a robot arm with a camera looks at an instrument tray, identifies and counts the
 instruments, and (later) moves them to another tray in the fewest steps. A dashboard shows the count to OR staff.
@@ -28,9 +34,12 @@ Current scope: 3 tools only: **scissors, a stick, a small round box**. More tool
   lines, then one final `OK ...` or `ERR ...` line.
 - Units: x, y, z in **metres**; rx, ry, rz = **rotation vector** (axis-angle, radians), not roll/pitch/yaw.
   Tool-down orientation has |r| about pi. Yaw around vertical is computed from the rotation vector (`tray_brain/brain/geometry.py: rotvec_to_yaw_deg`).
-- Commands in the deployed scripts: `LOCATE` (camera looks, returns all items), `MOVE` (move the first reachable
-  item ~10 cm, no grip, then return to the Camera View pose), `PING`, `QUIT`.
-  `POINT#k#` (hover over item k) exists only in `tray_brain/robot_v2/`, **not deployed**.
+- Commands in the deployed scripts (**v4**, exact match, each framed as `<WORD>`): `PING`, `LOCATE` (camera looks,
+  returns all items), `WATCH` (a LOCATE that is refused unless the arm is already at the camera pose),
+  `HOVER#k#L<n>#` (stop **above** tool k of look n, IK-checked, straight line), `HOME` (back to the camera pose),
+  `PLACE#s#` (refused: no slots defined, `N_SLOTS = 0`), `QUIT`. The old `MOVE` is gone (v3+).
+  `POINT#k#` exists only in `tray_brain/robot_v2/`, **not deployed**. v3 = `robot_v3/`, v4 = `robot_v4/` = `robot_connection/`.
+  The arm never descends to touch a tool and never grips.
 
 ### test.urp program tree (on the tablet)
 ```
@@ -58,9 +67,9 @@ The robot re-reads these files at every Play: deploy, then Play, nothing else ne
 | `pc_controller.py` | PC | Simple operator menu: 1 LOCATE (table of all tools), 2 MOVE ITEM, q. Reads IPs from `.env`. |
 | `deploy.py`, `config.py` | PC | One-command deploy over SSH: checks PC IP matches, program stopped, backs up robot copies to `backups/`, uploads, verifies checksums. `--reload` optional (needs Remote Control mode). |
 | `.env` / `.env.example` | PC | IPs and SSH credentials (`.env` is git-ignored). |
-**To check:** confirm the deployed scripts are the latest version (they contain `target_idx` and `scan_q`).
+**Deployed 18 Nov: v4** (`global VERSION = "v4-monitor"`); `python robot_connection/deploy.py --check` compares them with the robot.
 
-### `tray_brain/` (the planning and counting "brain", Python standard library only, 31 tests)
+### `tray_brain/` (the planning and counting "brain", Python standard library only, 42 tests)
 | Path | What it does |
 |---|---|
 | `brain/geometry.py` | Tool shapes as capsules + ring holes; overlap, coverage, "threaded through a ring". |
@@ -71,14 +80,16 @@ The robot re-reads these files at every Play: deploy, then Play, nothing else ne
 | `brain/core.py` | `Brain` API: `observe(shots)`, `commit(action)`, `want_more(shots)`, `tell_on_top(a,b)`, count (`removed`, `unaccounted`, `glimpsed`, `summary()`). |
 | `advisor.py` | Live text tool on the real robot (LOCATE only): Enter = look, `t` = teach a tool shape, `o A B` = "A lies on B", `m` = memory, `p` = point (needs robot_v2). Logs to `brain_log_YYYYMMDD.txt`, `--replay` a log offline. |
 | `sim/` | Tray simulator, `demo.py`, `benchmark.py`, `RESULTS.txt`. |
-| `robot_v2/` | Robot scripts with the extra `POINT#k#` command. Not deployed. |
-| `tests/` | 31 tests (README still says 24). |
+| `robot_v2/`, `robot_v3/`, `robot_v4/` | Robot scripts by version: v2 has `POINT#k#` (never deployed), v3 = HOVER/HOME/PLACE stage 1, v4 = + WATCH, IK checks, exact matching (deployed = `robot_connection/`). |
+| `robot_guard.py` | The only code that writes to the robot: exact-match allow list (PING, LOCATE, QUIT; WATCH in monitor mode; HOME / HOVER / PLACE only with the arm flag). |
+| `tests/` | 42 tests (`python -m unittest discover -s tray_brain/tests -t .` from the repo folder). |
 Simulation result (8 crowded tools): brain cost 11.2 vs 16.0 for "take first listed"; count wrong in 13% of trays with camera only, 3.5% with a gripper "holding" signal. With 3 tools on a roomy tray all methods are about equal.
 
-### `or_dashboard/` (OR screen, Python standard library + SQLite, 58 tests)
+### `or_dashboard/` (OR screen, Python standard library + SQLite, 121 tests)
 | Path | What it does |
 |---|---|
-| `__main__.py` | Start: `python -m or_dashboard --source sim` (or `replay <log>`, `robot`). Opens on http://localhost:8080, `/engineer`, `/kit`. |
+| `__main__.py` | Start: `python -m or_dashboard --source sim` (or `replay <log>`, `robot`). Opens on http://localhost:8080, `/engineer`, `/kit`. Default `--mode monitor`; `--mode guided` = the old Look/Removed screen. |
+| `monitor.py`, `static/monitor.*` | **Main screen (monitor mode)**: Start / STOP, a look every 3 s (WATCH), per-tool state on tray / not sure / MISSING / back, phantom guard (kit type, height band per tool, camera workspace), brain plan 1 -> 2 -> 3, **Grab** (countdown -> HOVER -> 2 s -> HOME), **AUTO** (steady plan -> countdown + beep -> Grab -> "Take the tool" -> next only after the tool is seen gone), "All out" screen. |
 | `engine.py`, `sources.py` | The loop: gets shots from sim / replay / robot, runs the brain, robot readiness from port 29999. |
 | `count.py`, `checks.py`, `words.py` | Start / during / end count against the kit list, "Please check" cases, screen wording. |
 | `store.py` | SQLite in `or_dashboard/data/` (kit lists, runs, events, final count, who confirmed). |
@@ -105,11 +116,13 @@ A design mockup of the dashboard exists as a claude.ai artifact: "OR Tool Count 
    confirmed; the Eyes camera picture shown live on the OR screen (proxied by the dashboard).
 
 ## 6. Current state and next steps
-- **Dashboard redesign: prompt written, not run yet.** Wanted: no welcome page, almost no text, no tray/room/case
-  label, no Pause/Resume, always auto-look (stops only when robot not ready), stale data clearly shown, black camera
-  panel (no simulated drawing), animated count, coloured states, end screen -> Confirm -> wait for next tray.
-  Design to be done with the user's **ui-designer** agent, defined in `C:\Users\Osama Madi\Desktop\Production`
-  (allowed only for this design; do not copy it or change that folder).
+- **Update 21 Nov 2026:** the redesign was done (18 Nov) and then replaced by the **monitor main screen** (Start / STOP,
+  Grab, AUTO, All-out). Robot scripts **v4** are deployed (`v4-deployed`). Last feature commit `05ef447` (AUTO).
+  Tests: tray_brain 42, or_dashboard 121, all OK. See `START_HERE.md` for run steps, safety rules, known limits, next steps.
+  Not proven by any lab log in the repo: Grab / AUTO on the real arm (ask Osama).
+- (Old note, 17 Nov, obsolete) Dashboard redesign: prompt written, not run yet. Wanted: no welcome page, almost no text, no
+  tray/room/case label, no Pause/Resume, always auto-look, stale data clearly shown, black camera panel, animated count,
+  coloured states, end screen -> Confirm -> wait for next tray. Done with the user's **ui-designer** agent.
 - **Lab session 17 Nov 2026 (done on the real robot)**: scripts on the robot = `robot_connection/` (checksums equal).
   Dashboard in robot mode: LOCATE items arrive, brain counts, screen shows them. Type numbers found (above).
   One full run: 3 tools, removed by hand one by one, 3/0/3 green at start -> 2/1 -> 1/2 -> end **3 / 3**, every
