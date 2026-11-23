@@ -5,7 +5,8 @@
     options: --out DIR (default vision/out/<folder name>)   --modes text,exemplar   --limit N   --dtype bf16
 
 Ground truth comes from the capture.py .json next to each picture (tools on the tray, the top tool of an overlap).
-Pairs: when a picture has a *_clean.jpg copy (Eyes' drawing removed: robot SNAP or eyes_clean.py), SAM runs ONCE, on
+Pairs: when a picture has a *_clean.jpg copy (a TRUE clean picture: robot SNAP or a clean camera URL - never the
+inpaint preview, which is *_inpaint.jpg and skipped), SAM runs ONCE, on
 the clean copy, and the same masks are written as the labels of BOTH pictures (same camera frame, same geometry), so
 training gets the clean and the original picture with identical labels ("label_from" in the label json).
 Pictures without one are segmented but left out of the percentages.

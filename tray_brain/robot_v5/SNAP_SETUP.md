@@ -4,6 +4,20 @@ NOT deployed. `robot_v5/` = `robot_v4/` + the exact command `SNAP` (diff: `git d
 Eyes draws outlines / #n / axes for every tool its task finds. A second task that can never find anything on the
 tray gives the same camera frame with no tool drawing (only its own tiny search area in a corner).
 
+## 0. FIRST: the clean-URL probe (no robot change at all)
+Maybe the camera server can already give the picture without drawing. Only if this fails, do steps 1-4.
+1. Close the Eyes web page. Start the dashboard with the probe:
+   `python -m or_dashboard --source robot --probe-clean-url`, press Play, main screen **Start**, let it take ~10 looks
+   (put a tool on the tray so Eyes draws something), STOP.
+   After each real picture it GETs the same image server (`:4444/`, same path) with other query strings - read-only -
+   and saves them in `or_dashboard/data/url_probe/`.
+2. `cd tray_brainision` then `.venv\Scripts\python url_probe_report.py`.
+   `CLEAN URL: <query>` -> tell me, the dashboard will save that picture as the true clean one (no tablet change).
+   `CLEAN URL: none` -> continue with step 1 below.
+
+Training uses only the original + a TRUE clean picture (this URL or SNAP). The inpaint clean-up
+(`vision/eyes_clean.py`, `*_inpaint.jpg`) is a preview only: it erases thin tools under the drawing.
+
 ## 1. Second Eyes task "clean" (Eyes setup on the tablet, robot program stopped)
 1. Installation tab -> OnRobot -> Eyes -> Tasks -> **New task**, name **`clean`**.
 2. Method **Location By Outline** (same as "osama").

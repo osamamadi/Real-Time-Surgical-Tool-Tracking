@@ -117,6 +117,22 @@ class CameraPicture(unittest.TestCase):
     def tearDown(self):
         self.eyes.close()
 
+    def test_clean_url_probe_saves_variants_get_only_same_path(self):
+        import shutil
+        import tempfile
+        d = tempfile.mkdtemp()
+        try:
+            cam = CameraFeed(self.eyes.url)
+            cam.probe_dir = d
+            self.assertTrue(cam.grab())
+            files = sorted(os.listdir(d))
+            self.assertEqual(len(files), 1 + len(CameraFeed.PROBE))
+            self.assertTrue(any(f.endswith("__normal.jpg") for f in files))
+            self.assertTrue(all(p.startswith("/?") for p in self.eyes.paths))     # same path, only the query differs
+            self.assertEqual(len(self.eyes.paths), 1 + len(CameraFeed.PROBE))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_fetch_and_page_url(self):
         cam = CameraFeed(self.eyes.url)
         self.assertIsNone(cam.page_url())                 # nothing yet: black panel

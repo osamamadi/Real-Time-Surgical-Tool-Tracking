@@ -102,6 +102,9 @@ def build(argv=None):
     ap.add_argument("--sam-url", default=None,
                     help="monitor + robot: SAM 3 service (default %s, started separately: tray_brain/vision/service.py);"
                          " 'none' = no SAM" % sam_client.DEFAULT_URL)
+    ap.add_argument("--probe-clean-url", action="store_true",
+                    help="robot: after each real camera picture also GET the same image server with other query strings"
+                         " (read-only) and save them in data/url_probe/ - then run tray_brain/vision/url_probe_report.py")
     ap.add_argument("--sam-mode", choices=("oneshot", "live"), default="oneshot",
                     help="oneshot (default, laptop): button 'SAM on this picture', shown only, never counted. "
                          "live (GPU PC): every picture to SAM and the Eyes | SAM | Both switch")
@@ -148,6 +151,8 @@ def build(argv=None):
         engine.camera = StaticCamera()
     elif cam_url and cam_url.lower() != "none":
         engine.camera = camera.CameraFeed(cam_url, every=max(0.1, a.camera_every), log=log)
+        if a.probe_clean_url:
+            engine.camera.probe_dir = os.path.join(a.data, "url_probe")
     sam_url = a.sam_url or (sam_client.DEFAULT_URL if kind in ("robot", "pictures") else None)
     if a.mode == "monitor" and engine.camera is not None and sam_url and sam_url.lower() != "none":
         engine.sam = sam_client.SamClient(sam_url)

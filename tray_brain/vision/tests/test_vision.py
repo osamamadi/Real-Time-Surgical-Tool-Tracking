@@ -284,6 +284,7 @@ class TestEyesClean(Tmp):
         cv2.imwrite(p, img, [cv2.IMWRITE_JPEG_QUALITY, 98])
         before = open(p, "rb").read()
         out, px = eyes_clean.clean_one(p)
+        self.assertTrue(out.endswith("_inpaint.jpg"))                                # preview only, never *_clean
         self.assertEqual(open(p, "rb").read(), before)                               # the original is untouched
         m = eyes_clean.overlay_mask(img)
         self.assertTrue(m[10, 50] and m[100, 50] and m[60, 150])

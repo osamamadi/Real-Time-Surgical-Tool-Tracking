@@ -1,4 +1,7 @@
-"""Remove Eyes' own drawing from saved pictures (software clean-up): mask the overlay pixels, inpaint (OpenCV).
+"""PREVIEW ONLY - NOT FOR TRAINING. Paint over Eyes' own drawing (mask the overlay pixels, inpaint with OpenCV).
+
+It cannot bring back what the drawing covered: a thin stick under its outline is erased (run 43: stick 0.32 -> 0.26).
+Training uses only the original + a TRUE clean picture (robot SNAP, or a drawing-free camera URL) as *_clean.jpg.
 
     .venv\\Scripts\\python eyes_clean.py <folder or picture> [...]      every look_*.jpg / shot_*.jpg below it
     options: --force (redo existing *_clean.jpg)   --debug (also save *_mask.png)
@@ -9,8 +12,8 @@ Mask = white THIN strokes (an opening keeps solid bright metal / gauze out), lig
 of a tool Eyes reported (from the saved Eyes items + the camera calibration), red / green / yellow / blue by colour
 difference (measured on real Eyes pictures), grown by 2 px (anti-aliased edges, dark rim of the labels).
 Inpaint: Telea, radius 3.
-Writes <name>_clean.jpg next to the original (the original is never touched) and adds to the picture's .json:
-    "clean_file", "clean_method": "inpaint", "clean_mask_px" (how many pixels were filled).
+Writes <name>_inpaint.jpg next to the original (the original is never touched) and adds to the picture's .json:
+    "inpaint_file", "inpaint_note": "preview only - not for training", "inpaint_mask_px".
 """
 import argparse
 import json
@@ -84,7 +87,7 @@ def _calib():
 
 def clean_one(path, force=False, debug=False, extra_centres=()):
     stem, ext = os.path.splitext(path)
-    out = stem + "_clean.jpg"
+    out = stem + "_inpaint.jpg"
     if os.path.exists(out) and not force:
         return out, None
     bgr = cv2.imread(path)
@@ -108,7 +111,8 @@ def clean_one(path, force=False, debug=False, extra_centres=()):
         try:
             with open(js, "r", encoding="utf-8") as f:
                 meta = json.load(f)
-            meta.update(clean_file=os.path.basename(out), clean_method="inpaint", clean_mask_px=int((m > 0).sum()))
+            meta.update(inpaint_file=os.path.basename(out), inpaint_note="preview only - not for training",
+                        inpaint_mask_px=int((m > 0).sum()))
             with open(js + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(meta, f, indent=1 if "truth" in meta else None)
             os.replace(js + ".tmp", js)
@@ -123,7 +127,8 @@ def pictures(target):
     out = []
     for root, _, files in os.walk(target):
         for f in files:
-            if f.endswith(".jpg") and (f.startswith("look_") or f.startswith("shot_")) and not f.endswith("_clean.jpg"):
+            if f.endswith(".jpg") and (f.startswith("look_") or f.startswith("shot_")) \
+                    and not f.endswith(("_clean.jpg", "_inpaint.jpg")):
                 out.append(os.path.join(root, f))
     return sorted(out)
 
@@ -141,7 +146,7 @@ def main(argv=None):
             n += 1
             if px is not None:
                 done += 1
-    print("%d pictures, %d cleaned now (the others had a *_clean.jpg already)" % (n, done))
+    print("%d pictures, %d inpaint previews made now (preview only - not for training)" % (n, done))
     return 0
 
 

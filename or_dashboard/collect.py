@@ -148,7 +148,6 @@ class Collector:
         self.pending = None           # shots of a scene that looks like the last one: keep / discard
         self.saved_n = 0              # scenes saved this session (the page beeps when it changes)
         self.save_error = False
-        self.auto_clean = True        # background software clean-up of each saved scene (tests turn it off)
         self.session_start = None
         self.last_pic = None          # (scene dir, shot) of the newest saved picture
         self.day = _now().strftime("%Y%m%d")
@@ -440,27 +439,9 @@ class Collector:
             return False
         n = self.scenes[-1]["n"]
         self.save_error = False
-        if not all(r.get("clean") for r in recs):
-            self._clean_later(os.path.join(self.day_dir, name))
         self.message = "Saved \u2713 scene %d (%d pictures)" % (n, len(recs))
         self.card = self.next_card()
         return True
-
-    def _clean_later(self, scene_dir):
-        """Software clean-up (tray_brain/vision/eyes_clean.py, its own venv) in the background: never waits, and a
-        failure only leaves the *_clean.jpg missing (the end-of-day command makes them again)."""
-        py = os.path.join(VISION, ".venv", "Scripts", "python.exe")
-        if not os.path.exists(py):
-            py = os.path.join(VISION, ".venv", "bin", "python")
-        if not os.path.exists(py) or not self.auto_clean:
-            return
-        try:
-            import subprocess
-            subprocess.Popen([py, os.path.join(VISION, "eyes_clean.py"), scene_dir], cwd=VISION,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
-        except OSError:
-            pass
 
     INDEX_HEAD = ["saved", "scene", "folder", "category", "card", "tools", "top", "under", "pictures", "clean",
                   "eyes_items_first_shot"]
@@ -514,7 +495,7 @@ class Collector:
                     "category": card["category"], "card": card["title"], "hint": card["hint"], "truth": truth,
                     "picture": "eyes_drawing" if eyes else "clean", "picture_tag_from": "eyes_list",
                     "clean_file": "shot_%d_clean.jpg" % k if s.get("clean") else None,
-                    "clean_method": "eyes_snap" if s.get("clean") else "inpaint (pending)",
+                    "clean_method": "eyes_snap" if s.get("clean") else None,
                     "eyes": {"items": eyes}}
             with open(os.path.join(d, "shot_%d.json" % k), "w", encoding="utf-8") as f:
                 json.dump(meta, f, indent=1)
@@ -572,9 +553,8 @@ class Collector:
                 "strip": [{"n": s["n"], "category": s["category"],
                            "url": "/collect/pic?scene=%s&shot=shot_1.jpg" % s["dir"]} for s in self.scenes[-8:]][::-1],
                 "day": self.day, "folder": self.day_dir,
-                "command": "cd tray_brain\\vision && .venv\\Scripts\\python eyes_clean.py dataset\\raw\\%s && "
-                           ".venv\\Scripts\\python sam_test.py dataset\\raw\\%s --dtype bf16 --size 672"
-                           % (self.day, self.day),
+                "command": "cd tray_brain\\vision && .venv\\Scripts\\python sam_test.py dataset\\raw\\%s "
+                           "--dtype bf16 --size 672" % self.day,
                 "backup": "Compress-Archive -Path '%s' -DestinationPath \"$env:USERPROFILE\\Desktop\\collect_%s.zip\" "
                           "-Force" % (self.day_dir, self.day),
                 "save_error": self.save_error,

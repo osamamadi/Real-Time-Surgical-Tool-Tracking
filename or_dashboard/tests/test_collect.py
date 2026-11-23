@@ -26,7 +26,6 @@ class Collect(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.c = Collector(self.src, lambda: self.pic, monitor=self.m, root=self.root, countdown=0.0, gap=0.0,
                            rng=random.Random(1))
-        self.c.auto_clean = False                             # no background clean-up process in tests
         self.m.collector = self.c
 
     def tearDown(self):
@@ -186,7 +185,6 @@ class CollectSnapV5(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.c = Collector(self.src, lambda: self.pic, monitor=self.m, root=self.root, countdown=0.0, gap=0.0,
                            rng=random.Random(2))
-        self.c.auto_clean = False
 
     def tearDown(self):
         self.src.close()

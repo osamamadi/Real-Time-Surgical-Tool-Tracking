@@ -54,11 +54,41 @@ class CameraFeed:
             self.jpeg, self.n, self.taken = data, self.n + 1, datetime.datetime.now().strftime("%H:%M:%S")
         return True
 
+    probe_dir = None          # --probe-clean-url: after each real frame, also save the variants (see probe_variants)
+    PROBE = ["?multipart=0&h=480&overlay=0", "?multipart=0&h=480&raw=1", "?multipart=0&h=480&draw=0",
+             "?multipart=0&h=480&annotate=0", "?multipart=0&h=480&results=0", "?multipart=0&h=480&image=raw",
+             "?multipart=0&raw", "?multipart=0"]
+
+    def probe_variants(self):
+        """Clean-URL probe (read-only): right after a REAL frame, GET the same image server with other query strings
+        and save what comes back next to the normal frame. Same server, same port, GET only - never another path.
+        tray_brain/vision/url_probe_report.py then tells which variant (if any) has no Eyes drawing."""
+        import os
+        if not self.probe_dir or self.jpeg is None:
+            return
+        base = self.url.split("?", 1)[0]
+        stamp = datetime.datetime.now().strftime("%H%M%S_%f")[:9]
+        os.makedirs(self.probe_dir, exist_ok=True)
+        with open(os.path.join(self.probe_dir, "%s__normal.jpg" % stamp), "wb") as f:
+            f.write(self.jpeg)
+        for q in self.PROBE:
+            try:
+                with NO_PROXY.open(base + q, timeout=self.timeout) as r:
+                    data = r.read(MAX_BYTES + 1)
+            except (OSError, ValueError) as e:
+                data = ("ERROR %s" % e).encode()
+            name = "%s__%s.%s" % (stamp, q.lstrip("?").replace("&", "_").replace("=", "-"),
+                                  "jpg" if data[:2] == b"\xff\xd8" else "txt")
+            with open(os.path.join(self.probe_dir, name), "wb") as f:
+                f.write(data[:MAX_BYTES])
+
     def grab(self, window=1.5, every=0.1):
         """Right after a LOCATE: try for up to `window` seconds to get the real frame. True if one arrived."""
         end = time.monotonic() + window
         while True:
             if self.fetch_once():
+                if self.probe_dir:
+                    self.probe_variants()
                 return True
             if time.monotonic() + every > end:
                 return False

@@ -108,10 +108,12 @@ def save_json(path, data):
 
 def list_images(folder):
     """All pictures under folder (recursive), sorted. Overlays (sam_test) and masks (eyes_clean --debug) are skipped;
-    *_clean.jpg copies are kept (sam_test labels them once for the pair)."""
+    *_clean.jpg copies (TRUE clean: robot SNAP / clean URL) are kept, sam_test labels them once for the pair;
+    *_inpaint.jpg previews are never used."""
     out = []
     for root, _, files in os.walk(folder):
         for n in files:
-            if n.lower().endswith((".jpg", ".jpeg", ".png")) and not n.endswith(("_overlay.jpg", "_mask.png")):
+            if n.lower().endswith((".jpg", ".jpeg", ".png")) and \
+                    not n.endswith(("_overlay.jpg", "_mask.png", "_inpaint.jpg")):     # inpaint: preview only
                 out.append(os.path.join(root, n))
     return sorted(out)
