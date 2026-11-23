@@ -187,12 +187,13 @@ def sam_poses(tools, on_top, kit, Hinv, spec_of, z_of):
         out.append({"name": s["tool"], "type": typ, "score": s["score"], "x": round(x, 1), "y": round(y, 1),
                     "z": round(z, 1), "rx": round(rx, 3), "ry": round(ry, 3), "rz": round(rz, 3),
                     "yaw": round(yaw, 1) if yaw is not None else None, "directed": bool(s.get("directed")),
-                    "under": under, "pieces": s.get("pieces", 1), "symmetry": spec.symmetry, "i": i})
+                    "under": under, "pieces": s.get("pieces", 1), "symmetry": spec.symmetry, "i": i,
+                    "unsure_class": bool(s.get("unsure_class")), "scores": s.get("scores")})
     return out
 
 
 def accuracy(rows, poses, on_top):
-    """Tools Eyes and SAM both see ALONE (not on / under another, one piece): SAM minus Eyes, mm and degrees."""
+    """Tools Eyes and SAM both see ALONE (not on / under another tool): SAM minus Eyes, mm and degrees."""
     if not poses:
         return []
     if on_top and all("top_i" in t for t in on_top):
@@ -203,7 +204,7 @@ def accuracy(rows, poses, on_top):
         is_busy = lambda p: p["name"] in names                                   # noqa: E731
     out = []
     for r in rows:
-        if r["verdict"] != "agree" or r["sam"].get("pieces", 1) > 1:
+        if r["verdict"] != "agree":
             continue
         p = next((q for q in poses if q["x"] is not None and q["name"] == r["sam"]["tool"]
                   and abs(q["score"] - r["sam"]["score"]) < 1e-9 and q["type"] == r["type"]), None)
@@ -214,11 +215,37 @@ def accuracy(rows, poses, on_top):
         e = r["eyes"]
         dx, dy = p["x"] - e.x, p["y"] - e.y
         if p["yaw"] is None:
-            dd = None
+            dd, period = None, None
         else:
             period = 360.0 if p["directed"] and p["symmetry"] >= 360 else 180.0
             dd = round(angle_diff(p["yaw"], e.yaw, period), 1)
         out.append({"name": p["name"], "eyes_x": round(e.x, 1), "eyes_y": round(e.y, 1), "eyes_yaw": round(e.yaw, 1),
                     "sam_x": p["x"], "sam_y": p["y"], "sam_yaw": p["yaw"], "dx": round(dx, 1), "dy": round(dy, 1),
-                    "d_mm": round(math.hypot(dx, dy), 1), "d_deg": dd, "score": p["score"]})
+                    "d_mm": round(math.hypot(dx, dy), 1), "d_deg": dd, "score": p["score"], "period": period,
+                    "type": p["type"]})
     return out
+
+
+def limit_to_area(tools, on_top, area_px, min_share=0.5):
+    """Only SAM masks mostly inside the area (picture px polygon) count. Returns (tools, on_top, n dropped);
+    on_top indices are renumbered to the kept list."""
+    if not area_px:
+        return tools, on_top, 0
+    keep = []
+    for s in tools:
+        pts = [p for pg in (s.get("polygons") or [s.get("polygon") or []]) for p in pg]
+        share = sum(1 for u, v in pts if inside(area_px, u, v)) / len(pts) if pts else 0.0
+        keep.append(share >= min_share)
+    new_i = {}
+    for i, k in enumerate(keep):
+        if k:
+            new_i[i] = len(new_i)
+    kept = [s for s, k in zip(tools, keep) if k]
+    tops = []
+    for t in on_top:
+        if "top_i" in t:
+            if t["top_i"] in new_i and t["under_i"] in new_i:
+                tops.append(dict(t, top_i=new_i[t["top_i"]], under_i=new_i[t["under_i"]]))
+        elif any(s["tool"] == t["top"] for s in kept) and any(s["tool"] == t["under"] for s in kept):
+            tops.append(t)
+    return kept, tops, len(tools) - len(kept)

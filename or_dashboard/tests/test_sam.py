@@ -383,6 +383,51 @@ class Pose(unittest.TestCase):
         self.assertAlmostEqual(acc[0]["d_deg"], 4.0, places=1)
 
 
+class LearnedOffset(unittest.TestCase):
+    """Eyes' point sits 12 mm along the tool from the mask centre and Eyes' yaw is 3 deg off; the offset turns
+    with the tool, so it is learned in the tool's own frame."""
+
+    def pair(self, yaw, x=-350.0, y=50.0, noise=0.0):
+        from or_dashboard.sam_offsets import _rot
+        ex, ey = x, y                                                    # Eyes' point
+        ox, oy = _rot(yaw, 12.0 + noise, -4.0)                           # mask centre relative to it (tool frame)
+        return {"name": "scissors", "type": 1, "eyes_x": ex, "eyes_y": ey, "eyes_yaw": (yaw + 3.0) % 360,
+                "sam_x": ex + ox, "sam_y": ey + oy, "sam_yaw": yaw, "period": 360.0}
+
+    def test_learns_in_the_tool_frame_and_corrects(self):
+        from or_dashboard.sam_offsets import Offsets
+        o = Offsets(os.path.join(tempfile.mkdtemp(), "off.json"))
+        for yaw, n in ((10, 0.5), (100, -0.5), (200, 0.3), (300, -0.3)):
+            o.add(1, Offsets.make_pair(self.pair(yaw, noise=n)))
+        m = o.mean(1)
+        self.assertAlmostEqual(m[0], 12.0, delta=0.1)
+        self.assertAlmostEqual(m[1], -4.0, delta=0.1)
+        self.assertAlmostEqual(m[2], 3.0, delta=0.01)
+        a = self.pair(57.0, x=-300, y=-100)                              # a new pose: raw error ~12.6 mm, 3 deg
+        x, y, yaw = Offsets.correct(m, a["sam_x"], a["sam_y"], a["sam_yaw"])
+        self.assertAlmostEqual(math.hypot(x - a["eyes_x"], y - a["eyes_y"]), 0.0, delta=0.2)
+        self.assertAlmostEqual(yaw, a["eyes_yaw"], delta=0.01)
+        st = o.stats()["1"]
+        self.assertEqual(st["n"], 4)
+        self.assertAlmostEqual(st["before_mm"], math.hypot(12, 4), delta=0.5)
+        self.assertLess(st["after_mm"], 1.0)                             # leave-one-out
+        self.assertLess(st["after_deg"], 0.1)
+        self.assertEqual(Offsets(o.path).mean(1)[3], 4)                  # saved and read back
+
+    def test_area_drops_the_bag_and_renumbers_on_top(self):
+        area = [(0, 0), (500, 0), (500, 400), (0, 400)]
+        inside_t = dict(sam_tool("round box", -500, -100), polygons=None)   # centroid 300,140
+        bag = {"tool": "scissors", "score": 0.86, "centroid": [700, 300],
+               "polygon": [[650, 280], [750, 280], [750, 320], [650, 320]]}
+        under = dict(sam_tool("scissors", -480, -90), polygons=None)
+        tops = [{"top": "round box", "under": "scissors", "top_i": 0, "under_i": 2},
+                {"top": "scissors", "under": "round box", "top_i": 1, "under_i": 0}]
+        kept, t2, n = F.limit_to_area([inside_t, bag, under], tops, area)
+        self.assertEqual(n, 1)
+        self.assertEqual([k["tool"] for k in kept], ["round box", "scissors"])
+        self.assertEqual(t2, [{"top": "round box", "under": "scissors", "top_i": 0, "under_i": 1}])
+
+
 class Client(unittest.TestCase):
     def test_service_down_is_off(self):
         s = socket.socket()

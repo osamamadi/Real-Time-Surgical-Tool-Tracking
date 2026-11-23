@@ -41,6 +41,8 @@
 .who .pose td { white-space: nowrap; }
 .who .pose td.d-ok { color: var(--green); }
 .who .pose td.d-far { color: var(--orange); }
+.who .pose .unsure-class { color: var(--orange); font-weight: 700; }
+.who .pose td { white-space: normal; }
 .srcsw[hidden] { display: none; }
 .sambtn { min-height: 52px; padding: 0 20px; border: 0; border-radius: var(--r-ctl); cursor: pointer; font: inherit;
   font-weight: 700; font-size: clamp(18px, min(4.2cqi, 2.7vh), 28px); color: var(--ground); background: var(--sam); }

@@ -214,6 +214,27 @@ def merge(cands):
     return kept
 
 
+UNSURE_MARGIN = 0.1       # scissors and stick scores this close on one object: "unsure class"
+
+
+def classify(kept):
+    """Each object: every class score it got; the class = the best one that passes its own min_score
+    (none passes: dropped). unsure_class = the scissors and stick scores are less than UNSURE_MARGIN apart."""
+    out = []
+    for k in kept:
+        scores = {k["tool"]: round(k["score"], 3)}
+        for a in k["also"]:
+            scores[a["tool"]] = max(scores.get(a["tool"], 0.0), a["score"])
+        ok = {t: v for t, v in scores.items() if v >= TOOLS[t].get("min_score", SCORE_MIN)}
+        if not ok:
+            continue
+        best = max(ok, key=ok.get)
+        pair = [scores[t] for t in ("scissors", "stick") if t in scores]
+        unsure = len(pair) == 2 and abs(pair[0] - pair[1]) < UNSURE_MARGIN and best in ("scissors", "stick")
+        out.append(dict(k, tool=best, score=ok[best], scores=scores, unsure_class=unsure))
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ detect
 def detect(seg, image, exemplars=None, modes=("text", "exemplar"), one_encode=True):
     """All tools on one picture. Returns (detections, timing dict)."""
@@ -263,14 +284,13 @@ def detect(seg, image, exemplars=None, modes=("text", "exemplar"), one_encode=Tr
                 if m.sum() >= 30 and box_of(m) is not None:
                     cands.append((tool, m, s, "exemplar", "crop"))
     t2 = time.perf_counter()
-    cands = [c for c in cands if MIN_AREA <= c[1].sum() <= MAX_AREA * W * H      # specks / background out
-             and c[2] >= TOOLS[c[0]].get("min_score", SCORE_MIN)]
+    cands = [c for c in cands if MIN_AREA <= c[1].sum() <= MAX_AREA * W * H]     # specks / background out
     dets = []
-    for k in join_fragments(merge(cands)):
+    for k in join_fragments(classify(merge(cands))):
         dets.append({"tool": k["tool"], "score": round(k["score"], 3), "box": box_of(k["mask"]),
                      "polygons": mask_to_polygons(k["mask"]), "source": k["source"], "prompt": k["prompt"],
-                     "also": k["also"], "joined": k.get("joined", 1), "bridges": k.get("bridges", []),
-                     "_mask": k["mask"]})
+                     "also": k["also"], "scores": k["scores"], "unsure_class": k["unsure_class"],
+                     "joined": k.get("joined", 1), "bridges": k.get("bridges", []), "_mask": k["mask"]})
     return dets, {"text_s": round(t1 - t0, 2), "exemplar_s": round(t2 - t1, 2), "total_s": round(t2 - t0, 2)}
 
 

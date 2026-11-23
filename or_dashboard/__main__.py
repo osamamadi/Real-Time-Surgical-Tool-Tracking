@@ -55,6 +55,18 @@ def brain_factory(source):
     return make
 
 
+def sam_area(path):
+    """Optional data/sam_area.json {"polygon_mm": [[x, y], ...]} (robot mm): where SAM masks count.
+    Missing: the Eyes workspace (the yellow rectangle)."""
+    import json
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            poly = json.load(f).get("polygon_mm")
+        return [(float(x), float(y)) for x, y in poly] if poly and len(poly) >= 3 else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def lan_addresses():
     out = []
     try:
@@ -133,6 +145,9 @@ def build(argv=None):
         engine.sam_mode = a.sam_mode
     if a.mode == "monitor" and engine.camera is not None:      # dataset: every picture + Eyes (+ SAM when asked)
         engine.frames = sam_client.FrameLog(os.path.join(a.data, "frames"))
+        from .sam_offsets import Offsets
+        engine.offsets = Offsets(os.path.join(a.data, "sam_offsets.json"))
+        engine.sam_area = sam_area(os.path.join(a.data, "sam_area.json"))
     from ports import PortBusy, busy_message, is_busy_error
     try:
         httpd = serve(engine, a.host, a.port)

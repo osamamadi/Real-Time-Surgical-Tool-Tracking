@@ -63,7 +63,8 @@ def result_tools(dets):
         out.append({"tool": d["tool"], "type": TOOLS[d["tool"]]["type"], "score": d["score"], "polygon": poly,
                     "polygons": polys, "centroid": c, "angle": ang, "axis": directed_axis(d["_mask"], kind),
                     "directed": kind == "ring_handle", "pieces": len(pieces(d["_mask"])),
-                    "joined": d.get("joined", 1), "box": d["box"], "source": d["source"]})
+                    "joined": d.get("joined", 1), "box": d["box"], "source": d["source"],
+                    "scores": d.get("scores", {d["tool"]: d["score"]}), "unsure_class": d.get("unsure_class", False)})
     return out
 
 

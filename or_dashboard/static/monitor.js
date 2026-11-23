@@ -127,7 +127,7 @@
       });
       var x = Math.min.apply(null, s.poly.map(function (p) { return p[0]; }));
       var y = Math.min.apply(null, s.poly.map(function (p) { return p[1]; }));
-      var label = "SAM " + Number(s.score).toFixed(2);
+      var label = "SAM " + Number(s.score).toFixed(2) + (s.unsure ? " ?" : "");
       m.appendChild(svg("rect", { x: x, y: Math.max(0, y - 24), width: 9.5 * label.length + 8, height: 22, rx: 4,
         fill: "var(--ground)", stroke: "var(--sam)", "stroke-width": 1.5 }));
       var t = svg("text", { x: x + 4, y: Math.max(0, y - 24) + 16, "font-size": 16, "font-weight": 700, fill: "var(--sam)" });
@@ -231,12 +231,26 @@
     (shot.accuracy || []).forEach(function (a) { acc[a.name] = a; });
     var f1 = function (v) { return v === null || v === undefined ? "–" : Number(v).toFixed(1); };
     var f3 = function (v) { return Number(v).toFixed(3); };
+    var f2 = function (v) { return v === null || v === undefined ? "–" : Number(v).toFixed(2); };
     poses.forEach(function (p) {
       var tr = el("tr");
-      tr.appendChild(el("td", "", p.name + (p.under && p.under.length ? " (on " + p.under.join(", ") + ")" : "")));
+      var nm = el("td", "", p.name + (p.under && p.under.length ? " (on " + p.under.join(", ") + ")" : ""));
+      if (p.unsure_class) {
+        var sc = p.scores || {};
+        nm.appendChild(el("small", "unsure-class", " unsure class (scissors " + f2(sc.scissors) + " / stick " + f2(sc.stick) + ")"));
+      }
+      tr.appendChild(nm);
       [f1(p.x), f1(p.y), f1(p.z), f3(p.rx), f3(p.ry), f3(p.rz)].forEach(function (v) { tr.appendChild(el("td", "", v)); });
-      var a = acc[p.name], d = el("td", "", a ? f1(a.d_mm) + " mm" + (a.d_deg !== null ? ", " + f1(a.d_deg) + "°" : "") : "–");
-      if (a) d.className = a.d_mm <= 10 ? "d-ok" : "d-far";
+      var a = acc[p.name], txt = "–";
+      if (a) {
+        txt = f1(a.d_mm) + " mm" + (a.d_deg !== null ? ", " + f1(a.d_deg) + "°" : "");
+        if (a.d_mm_corr !== null && a.d_mm_corr !== undefined)
+          txt += " → " + f1(a.d_mm_corr) + " mm" + (a.d_deg_corr !== null ? ", " + f1(a.d_deg_corr) + "°" : "") +
+            " (offset, " + a.offset_n + " pairs)";
+      }
+      var d = el("td", "", txt);
+      if (a) d.className = (a.d_mm_corr !== null && a.d_mm_corr !== undefined ? a.d_mm_corr : a.d_mm) <= 10 ? "d-ok" : "d-far";
+      if (p.offset_n) nm.appendChild(el("small", "", " · offset-corrected (" + p.offset_n + ")"));
       tr.appendChild(d);
       tb.appendChild(tr);
     });
@@ -265,7 +279,8 @@
     samEyesMarks(m, { sam: shot.sam_marks, size: shot.size });
     eyesMarks(m, shot.eyes_marks);
     var n = (shot.sam_marks || []).length, top = (shot.on_top || []).join(", ");
-    $("shotCap").textContent = "SAM: " + n + " found" + (top ? " · " + top : "") + " · " +
+    $("shotCap").textContent = "SAM: " + n + " found" + (shot.outside ? " (+" + shot.outside + " outside the area, ignored)" : "") +
+      (top ? " · " + top : "") + " · " +
       Number(shot.run_s || 0).toFixed(1) + " s · picture " + (shot.taken || "") + " · shown only, not counted";
   }
 

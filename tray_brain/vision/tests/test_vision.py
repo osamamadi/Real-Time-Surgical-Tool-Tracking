@@ -247,6 +247,16 @@ class TestOverlaps(unittest.TestCase):
         kept = E.join_fragments(sc)
         self.assertEqual(sum(1 for k in kept if k["tool"] == "stick"), 2)
 
+    def test_classify_scores_and_unsure(self):
+        m = np.zeros((50, 50), bool)
+        k = {"tool": "scissors", "mask": m, "score": 0.53, "source": "text", "prompt": "s",
+             "also": [{"tool": "stick", "score": 0.45}]}
+        c = E.classify([k])[0]                            # scissors below its 0.6: the stick (>= 0.2) wins
+        self.assertEqual((c["tool"], c["score"], c["unsure_class"]), ("stick", 0.45, True))
+        c = E.classify([dict(k, score=0.9)])[0]
+        self.assertEqual((c["tool"], c["unsure_class"]), ("scissors", False))
+        self.assertEqual(E.classify([dict(k, also=[])]), [])          # nothing passes: dropped
+
     def test_no_join_without_a_bridge(self):
         sc = self.scene()
         del sc[2]                                         # no box between the two pieces

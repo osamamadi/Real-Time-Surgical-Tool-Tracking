@@ -133,6 +133,8 @@ class Monitor:
         # one-shot SAM (laptop): "SAM on this picture" - the result is only SHOWN: never counted, never planned,
         # never sent to the arm. sam_mode "live" = the Eyes | SAM | Both switch (GPU PC).
         self.sam_mode = "oneshot"
+        self.sam_area = None              # robot-mm polygon SAM masks must lie in (None: the Eyes workspace)
+        self.offsets = None               # sam_offsets.Offsets: Eyes point vs mask centre, learned per tool
         self.shot = None                  # {"fid", "look", "eyes", "started", "taken", "state", "res", "rows", "error"}
         self._reset_tools()
 
@@ -182,17 +184,52 @@ class Monitor:
             return False
         H = self._H()
         tools, tops = res.get("tools") or [], res.get("on_top") or []
+        area = self.sam_area or self.workspace
+        area_px = [project(H, x, y) for x, y in area] if H is not None and area else None
+        tools, tops, outside = F.limit_to_area(tools, tops, area_px)       # the bag beside the tray does not count
+        res = dict(res, tools=tools, on_top=tops)
         rows = F.fuse(s["eyes"], tools, H, self.kit)
         poses = F.sam_poses(tools, tops, self.kit, F.invert(H) if H else None, self.lib.get, self._z_of)
-        acc = F.accuracy(rows, poses, tops)
+        acc = F.accuracy(rows, poses, tops)                # raw SAM vs Eyes
+        self._apply_offsets(poses, acc)
         s.update(state="error" if res.get("error") else "done", res=res, rows=rows, error=res.get("error") or "",
-                 secs=round(time.monotonic() - s["started"], 1), poses=poses, acc=acc, tops=tops)
+                 secs=round(time.monotonic() - s["started"], 1), poses=poses, acc=acc, tops=tops, outside=outside)
         if self.frames is not None and s["look"] is not None:
             self.frames.sam(s["look"], res, rows, poses=poses, accuracy=acc, on_top=tops)
             self._save_accuracy(s, acc)
         self.source.log.add("SAMSHOT look=%s frame=%d run_s=%s %s" % (s["look"], s["fid"], res.get("run_s"), " ".join(
             "%s:%s:%s" % (r["type"], r["verdict"], r["sam"]["score"] if r["sam"] else "-") for r in rows)))
         return True
+
+    def _apply_offsets(self, poses, acc):
+        """Correct the SAM poses with the offsets learned so far; for each tool both saw alone, the error after that
+        correction (offset from EARLIER pairs only), then store the new pair."""
+        if not poses or self.offsets is None:
+            return
+        from .sam_offsets import Offsets
+        for p in poses:
+            m = self.offsets.mean(p["type"])
+            p["raw"] = {"x": p["x"], "y": p["y"], "yaw": p["yaw"]}
+            p["offset_n"] = m[3] if m else 0
+            if m is None:
+                continue
+            x, y, yaw = Offsets.correct(m, p["x"], p["y"], p["yaw"])
+            rx, ry, rz = F.yaw_to_rotvec(yaw if yaw is not None else 0.0)
+            p.update(x=round(x, 1), y=round(y, 1), yaw=round(yaw, 1) if yaw is not None else None,
+                     rx=round(rx, 3), ry=round(ry, 3), rz=round(rz, 3))
+        for a in acc:
+            pair = Offsets.make_pair(a)
+            m = self.offsets.mean(a["type"])
+            a["offset_n"] = m[3] if m else 0
+            if m is not None:
+                mm, deg = Offsets.error(pair, *Offsets.correct(m, a["sam_x"], a["sam_y"], a["sam_yaw"]))
+                a["d_mm_corr"], a["d_deg_corr"] = round(mm, 1), (round(deg, 1) if deg is not None else None)
+            else:
+                a["d_mm_corr"] = a["d_deg_corr"] = None
+            try:
+                self.offsets.add(a["type"], pair)
+            except OSError:
+                pass
 
     def _save_accuracy(self, s, acc):
         """data/sam_accuracy.csv: one line per tool Eyes and SAM both saw alone (for the report)."""
@@ -207,12 +244,14 @@ class Monitor:
                 w = csv.writer(f)
                 if new:
                     w.writerow(["time", "frames", "look", "tool", "eyes_x", "eyes_y", "eyes_yaw", "sam_x", "sam_y",
-                                "sam_yaw", "dx_mm", "dy_mm", "d_mm", "d_deg", "sam_score"])
+                                "sam_yaw", "dx_mm", "dy_mm", "d_mm", "d_deg", "sam_score", "d_mm_corrected",
+                                "d_deg_corrected", "offset_pairs_before"])
                 for a in acc:
                     w.writerow([datetime.datetime.now().isoformat(timespec="seconds"),
                                 os.path.basename(self.frames.dir or ""), s["look"], a["name"], a["eyes_x"],
                                 a["eyes_y"], a["eyes_yaw"], a["sam_x"], a["sam_y"], a["sam_yaw"], a["dx"], a["dy"],
-                                a["d_mm"], a["d_deg"], a["score"]])
+                                a["d_mm"], a["d_deg"], a["score"], a.get("d_mm_corr"), a.get("d_deg_corr"),
+                                a.get("offset_n", 0)])
         except OSError:
             pass                                       # the report file must never stop the screen
 
@@ -246,6 +285,11 @@ class Monitor:
             out["poses"] = s.get("poses")
             out["on_top"] = ["%s on %s" % (t["top"], t["under"]) for t in s.get("tops") or []]
             out["accuracy"] = s.get("acc") or []
+            out["outside"] = s.get("outside", 0)
+            for m in out["sam_marks"]:
+                t = next((x for x in s["res"].get("tools") or [] if x["centroid"] == m["c"]), {})
+                m["unsure"] = bool(t.get("unsure_class"))
+                m["scores"] = t.get("scores")
         return out
 
     # ------------------------------------------------------------------ SAM 3 / source switch
