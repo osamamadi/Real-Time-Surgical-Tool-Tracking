@@ -106,6 +106,8 @@ def make_handler(engine):
                 "/api/auto/off": lambda: engine.auto_off_(),
                 "/api/newtray": lambda: engine.new_tray(),
                 "/api/source": lambda: engine.set_source(str(body.get("source", ""))),   # Eyes | SAM | Both
+                "/api/sam/shot": lambda: engine.sam_shot(),    # one-shot SAM on the picture on screen (shown only)
+                "/api/sam/close": lambda: engine.sam_close(),
                 "/api/calib/point": lambda: engine.calib_point(_int(body.get("id")), float(body.get("u", -1)),
                                                                float(body.get("v", -1)), body.get("image")),
                 "/api/calib/save": lambda: engine.calib_save(),
@@ -114,7 +116,8 @@ def make_handler(engine):
             }
             fn = actions.get(path)
             needs = {"/api/start": "start", "/api/stop": "stop", "/api/grab": "grab", "/api/auto/on": "auto_on", "/api/auto/off": "auto_off_",
-                     "/api/newtray": "new_tray", "/api/source": "set_source", "/api/press": "press", "/api/cancel": "cancel",
+                     "/api/newtray": "new_tray", "/api/source": "set_source", "/api/press": "press",
+                     "/api/sam/shot": "sam_shot", "/api/sam/close": "sam_close", "/api/cancel": "cancel",
                      "/api/mode": "set_mode", "/api/answer": "answer", "/api/confirm": "confirm",
                      "/api/look": "look_now", "/api/recount": "recount", "/api/abandon": "abandon"}
             if fn is None or not callable(getattr(engine, needs.get(path, "snapshot"), None)):

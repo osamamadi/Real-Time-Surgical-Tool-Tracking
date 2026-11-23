@@ -90,6 +90,9 @@ def build(argv=None):
     ap.add_argument("--sam-url", default=None,
                     help="monitor + robot: SAM 3 service (default %s, started separately: tray_brain/vision/service.py);"
                          " 'none' = no SAM" % sam_client.DEFAULT_URL)
+    ap.add_argument("--sam-mode", choices=("oneshot", "live"), default="oneshot",
+                    help="oneshot (default, laptop): button 'SAM on this picture', shown only, never counted. "
+                         "live (GPU PC): every picture to SAM and the Eyes | SAM | Both switch")
     a = ap.parse_args(argv)
 
     kind = a.source[0]
@@ -127,6 +130,8 @@ def build(argv=None):
     sam_url = a.sam_url or (sam_client.DEFAULT_URL if kind == "robot" else None)
     if a.mode == "monitor" and engine.camera is not None and sam_url and sam_url.lower() != "none":
         engine.sam = sam_client.SamClient(sam_url)
+        engine.sam_mode = a.sam_mode
+    if a.mode == "monitor" and engine.camera is not None:      # dataset: every picture + Eyes (+ SAM when asked)
         engine.frames = sam_client.FrameLog(os.path.join(a.data, "frames"))
     from ports import PortBusy, busy_message, is_busy_error
     try:
@@ -162,7 +167,9 @@ def main(argv=None):
         sam.start()
     print("OR dashboard running  (source: %s, mode: %s)" % (engine.source.kind, a.mode))
     if sam is not None:
-        print("  SAM 3 service:     %s (Eyes | SAM | Both switch on the main screen; Eyes works without it)" % sam.url)
+        print("  SAM 3 service:     %s (%s; Eyes works without it)" % (sam.url, "button 'SAM on this picture'"
+              if a.sam_mode == "oneshot" else "Eyes | SAM | Both switch"))
+    if getattr(engine, "frames", None) is not None:
         print("  frames + Eyes + SAM saved to %s" % engine.frames.root)
     if engine.camera:
         print("  camera picture from: %s (read once right after each look, never during LOCATE)" % engine.camera.url)

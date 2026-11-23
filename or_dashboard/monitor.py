@@ -130,7 +130,93 @@ class Monitor:
         self.frame_look = {}              # picture id -> {"look", "eyes": [Detection], "taken"}
         self.last_eyes = []               # Eyes detections of the latest look (before the phantom guard)
         self.fusion, self.sam_frame, self.sam_res = [], None, None
+        # one-shot SAM (laptop): "SAM on this picture" - the result is only SHOWN: never counted, never planned,
+        # never sent to the arm. sam_mode "live" = the Eyes | SAM | Both switch (GPU PC).
+        self.sam_mode = "oneshot"
+        self.shot = None                  # {"fid", "look", "eyes", "started", "taken", "state", "res", "rows", "error"}
         self._reset_tools()
+
+    # ------------------------------------------------------------------ one-shot SAM
+    SHOT_TIMEOUT = 600.0
+
+    def sam_shot(self):
+        """Send the picture on screen to SAM once. Returns at once; the count goes on."""
+        with self.lock:
+            if self.sam is None:
+                return False, "SAM is not connected (start the dashboard with --sam-url)."
+            if self.shot is not None and self.shot["state"] == "working":
+                return False, "SAM is still working on the last picture."
+            jpeg = self.camera.latest()[0] if self.camera is not None else None
+            if not jpeg:
+                return False, "No picture yet: press Start first."
+            st = self.sam.status()["state"]
+            if st in ("off", "error"):
+                return False, "SAM off: start the SAM service first."
+            if st == "loading":
+                return False, "SAM is still loading its model, try again in a minute."
+            self.frame_seq += 1
+            fid = self.frame_seq
+            same = self.pic_look is not None and self.pic_look == self.look_no
+            eyes = list(self.last_eyes) if same else []
+            self.frame_look[fid] = {"look": self.pic_look, "eyes": eyes, "taken": time.time()}
+            self.shot = {"fid": fid, "look": self.pic_look, "eyes": eyes, "started": time.monotonic(),
+                         "taken": self.camera.taken if self.camera is not None else None, "state": "working",
+                         "res": None, "rows": [], "error": ""}
+            self.sam.submit(fid, jpeg)
+            self._event("sam", "-", "SAM on the picture of look %s" % self.pic_look)
+            return True, ""
+
+    def sam_close(self):
+        with self.lock:
+            if self.shot is None:
+                return False, "Nothing to close."
+            if self.shot["state"] == "working":
+                return False, "SAM is still working."
+            self.shot = None
+            return True, ""
+
+    def _on_shot(self, res):
+        """The one-shot result (under the lock): shown and saved, NOTHING else."""
+        s = self.shot
+        if s is None or res.get("frame_id") != s["fid"]:
+            return False
+        rows = F.fuse(s["eyes"], res.get("tools") or [], self._H(), self.kit)
+        s.update(state="error" if res.get("error") else "done", res=res, rows=rows, error=res.get("error") or "",
+                 secs=round(time.monotonic() - s["started"], 1))
+        if self.frames is not None and s["look"] is not None:
+            self.frames.sam(s["look"], res, rows)
+        self.source.log.add("SAMSHOT look=%s frame=%d run_s=%s %s" % (s["look"], s["fid"], res.get("run_s"), " ".join(
+            "%s:%s:%s" % (r["type"], r["verdict"], r["sam"]["score"] if r["sam"] else "-") for r in rows)))
+        return True
+
+    def _shot_info(self):
+        s = self.shot
+        if self.sam is None or self.sam_mode != "oneshot":
+            return None
+        st = self.sam.status()
+        if s is None:
+            return {"state": "idle", "sam": st}
+        if s["state"] == "working":
+            el = time.monotonic() - s["started"]
+            if el > self.SHOT_TIMEOUT or st["state"] in ("off", "error"):
+                s.update(state="error", error="SAM did not answer" if el > self.SHOT_TIMEOUT else st["word"])
+            else:
+                return {"state": "working", "elapsed": int(el), "sam": st}
+        out = {"state": s["state"], "error": s["error"], "sam": st, "taken": s["taken"], "look": s["look"],
+               "secs": s.get("secs"), "run_s": (s["res"] or {}).get("run_s")}
+        if s["state"] == "done":
+            H = self._H()
+            out["image"] = "/sam.jpg?f=%d" % s["fid"] if self.sam.frame(s["fid"]) is not None else None
+            out["size"] = s["res"].get("size")
+            out["sam_marks"] = [{"poly": t["polygon"], "score": t["score"], "name": t["tool"], "c": t["centroid"]}
+                                for t in s["res"].get("tools") or []]
+            out["eyes_marks"] = []
+            if H is not None:
+                for d in s["eyes"]:
+                    u, v = project(H, d.x, d.y)
+                    out["eyes_marks"].append({"u": round(u, 1), "v": round(v, 1), "name": self._name(d.type)})
+            out["who"] = F.who_sees_what(self.kit, s["rows"], {})
+        return out
 
     # ------------------------------------------------------------------ SAM 3 / source switch
     def _H(self):
@@ -139,12 +225,15 @@ class Monitor:
     def sam_drives(self):
         """SAM results drive the count (views SAM / Both) only while the service answers and a calibration exists;
         otherwise Eyes counts as before - the count never stops."""
-        return self.view in ("sam", "both") and self.sam is not None and self._H() is not None and self.sam.live()
+        return self.sam_mode == "live" and self.view in ("sam", "both") and self.sam is not None and \
+            self._H() is not None and self.sam.live()
 
     def set_source(self, view):
         view = str(view).lower()
         if view not in VIEWS:
             return False, "Source must be eyes, sam or both."
+        if self.sam_mode != "live" and view != "eyes":
+            return False, "One-shot SAM: the count always comes from Eyes."
         with self.lock:
             if view == self.view:
                 return True, ""
@@ -179,7 +268,7 @@ class Monitor:
         self.frame_look[fid] = {"look": n, "eyes": list(dets), "taken": time.time()}
         for old in sorted(self.frame_look)[:-40]:
             del self.frame_look[old]
-        if self.sam is not None:
+        if self.sam is not None and self.sam_mode == "live":   # one-shot: only the button sends a picture
             self.sam.submit(fid, jpeg)
         if self.frames is not None:
             self.frames.frame(n, jpeg, dets, self.view)
@@ -218,6 +307,8 @@ class Monitor:
         if res is None:
             return False
         with self.lock:
+            if self.sam_mode != "live":
+                return self._on_shot(res)
             return self._on_sam(res)
 
     def _agreed(self, r):
@@ -257,7 +348,8 @@ class Monitor:
                     else "%s - counting from Eyes" % st["word"])
         elif self.view == "sam":
             note = SAM_WATCH_ONLY
-        return {"view": self.view, "sam": st, "drives": drives, "watch_only": self.view == "sam", "note": note}
+        return {"view": self.view, "sam": st, "drives": drives, "watch_only": self.view == "sam", "note": note,
+                "mode": self.sam_mode}
 
     # ------------------------------------------------------------------ kit state
     def _reset_tools(self):
@@ -827,7 +919,7 @@ class Monitor:
             pic_url, eye_marks, sam_marks, sam_size = self._overlay()
             states = {k: t["state"] for k, t in self.tools.items()}
             who = []
-            if self.sam is not None:                     # SAM off / no SAM picture yet: what Eyes sees, SAM "-"
+            if self.sam is not None and self.sam_mode == "live":   # SAM off / no SAM picture yet: Eyes, SAM "-"
                 rows_w = self.fusion if self.fusion and self.sam.live() else F.fuse(self.last_eyes, [], self._H(),
                                                                                     self.kit)
                 who = F.who_sees_what(self.kit, rows_w, states)
@@ -840,7 +932,7 @@ class Monitor:
                                                                           else WORDS.get(chip, chip))},
                     "image": pic_url,
                     "picture": {"taken": self.camera.taken if self.camera else None},
-                    "source": self._source_info(), "who": who,
+                    "source": self._source_info(), "who": who, "shot": self._shot_info(),
                     "overlay": {"eyes": eye_marks, "sam": sam_marks, "size": sam_size},
                     "count": {"on": on, "kit": total, "ok": on == total and all(
                         t["state"] in ("on", "back") for t in self.tools.values())},

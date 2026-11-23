@@ -184,6 +184,7 @@ def main(argv=None):
     ap.add_argument("--fake", action="store_true")
     ap.add_argument("--dtype", default="f32", choices=["f32", "bf16", "f16"])
     ap.add_argument("--device", default=None)
+    ap.add_argument("--size", type=int, default=1008, help="SAM input size: 1008 (default), 672, 336")
     ap.add_argument("--modes", default="text,exemplar")
     ap.add_argument("--fake-delay", type=float, default=1.0, help="--fake: seconds per picture")
     a = ap.parse_args(argv)
@@ -194,7 +195,7 @@ def main(argv=None):
     def make():
         if a.fake:
             return FakeSegmenter(delay=a.fake_delay)
-        return load_segmenter(dtype=a.dtype, device=a.device)
+        return load_segmenter(dtype=a.dtype, device=a.device, size=a.size)
     svc = Service(make, tuple(m for m in a.modes.split(",") if m), ex)
     try:
         httpd = serve(svc, a.port)

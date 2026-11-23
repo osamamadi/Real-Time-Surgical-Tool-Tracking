@@ -15,11 +15,13 @@ RAW_DIR = os.path.join(DATASET_DIR, "raw")
 EXEMPLAR_DIR = os.path.join(HERE, "exemplars")
 
 # Class ids follow the Eyes camera types in tools.json (type 1 = stick, 2 = scissors, 3 = round box),
-# YOLO class = type - 1. Text prompts are tried in order; SAM 3 takes short noun phrases.
+# YOLO class = type - 1. Prompts and minimum scores from a probe on real Eyes pictures (23 Nov, bf16, 672):
+# "metal stick" 0.30 on the stick; "scissors" 0.95 on the scissors but 0.53 on the stick (so >= 0.7);
+# "circle" 0.90 on the round box ("round box", "box", "lid" found nothing).
 TOOLS = {
-    "stick":     {"type": 1, "yolo": 0, "prompts": ["stick", "tweezers"]},
-    "scissors":  {"type": 2, "yolo": 1, "prompts": ["scissors"]},
-    "round box": {"type": 3, "yolo": 2, "prompts": ["round box"]},
+    "stick":     {"type": 1, "yolo": 0, "prompts": ["metal stick"], "min_score": 0.2},
+    "scissors":  {"type": 2, "yolo": 1, "prompts": ["scissors"], "min_score": 0.7},
+    "round box": {"type": 3, "yolo": 2, "prompts": ["circle"], "min_score": 0.5},
 }
 TYPE_TO_TOOL = {v["type"]: k for k, v in TOOLS.items()}
 YOLO_NAMES = [k for k, _ in sorted(TOOLS.items(), key=lambda kv: kv[1]["yolo"])]
@@ -73,8 +75,11 @@ def process_ram_gb():
                             ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
             c = PMC()
             c.cb = ctypes.sizeof(PMC)
-            h = ctypes.windll.kernel32.GetCurrentProcess()
-            ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(c), c.cb)
+            k32 = ctypes.WinDLL("kernel32")
+            k32.GetCurrentProcess.restype = wintypes.HANDLE              # a 64-bit pseudo handle: no int truncation
+            k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            if not k32.K32GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(c), c.cb):
+                return None, None
             return c.WorkingSetSize / 1024 ** 3, c.PeakWorkingSetSize / 1024 ** 3
         import resource
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 ** 2

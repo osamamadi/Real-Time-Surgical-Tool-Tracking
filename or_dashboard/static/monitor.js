@@ -114,8 +114,8 @@
     });
   }
 
-  function samEyesMarks(m) {
-    var ov = S.overlay || {};
+  function samEyesMarks(m, ov) {
+    ov = ov || {};
     if (ov.size && ov.size[0] && ov.size[1]) m.setAttribute("viewBox", "0 0 " + ov.size[0] + " " + ov.size[1]);
     // SAM 3: magenta outline (no fill) + "SAM 0.87" at its top-left
     (ov.sam || []).forEach(function (s) {
@@ -133,9 +133,9 @@
     });
   }
 
-  function eyesMarks(m) {
+  function eyesMarks(m, list) {
     // Eyes: small SOLID amber dot + "E" (drawn last: on top of the plan numbers, the "E" outside them)
-    ((S.overlay || {}).eyes || []).forEach(function (e) {
+    (list || []).forEach(function (e) {
       m.appendChild(svg("circle", { cx: e.u, cy: e.v, r: 7, fill: "var(--eyes)", stroke: "var(--black)", "stroke-width": 2 }));
       var t = svg("text", { x: e.u + 24, y: e.v + 30, "font-size": 20, "font-weight": 800, fill: "var(--eyes)",
         stroke: "var(--black)", "stroke-width": 4, "paint-order": "stroke" });
@@ -149,9 +149,9 @@
     m.textContent = "";
     m.setAttribute("viewBox", "0 0 853 480");
     if (!hasCam) return;
-    samEyesMarks(m);
+    samEyesMarks(m, S.overlay);
     if (S.H) planMarks(m);
-    eyesMarks(m);
+    eyesMarks(m, (S.overlay || {}).eyes);
   }
 
   function planMarks(m) {
@@ -182,7 +182,9 @@
     var note = $("srcNote");
     note.hidden = !src.note;
     note.textContent = src.note || "";
-    var who = S.who || [];
+    var shot = S.shot, oneshot = src.mode === "oneshot";
+    bar.querySelector(".srcsw").hidden = oneshot;     // laptop: no switch, the count is always Eyes
+    var who = oneshot ? ((shot && shot.state === "done" && shot.who) || []) : (S.who || []);
     $("who").hidden = !who.length;
     var tb = $("whoBody");
     tb.textContent = "";
@@ -199,9 +201,43 @@
       tb.appendChild(tr);
     });
     var s = src.sam, bits = [];
-    if (s.run_s !== null && s.run_s !== undefined) bits.push("last run " + Number(s.run_s).toFixed(1) + " s");
-    if (s.age_s !== null && s.age_s !== undefined) bits.push("picture " + Math.round(s.age_s) + " s old");
-    $("whoTime").textContent = bits.length ? "SAM: " + bits.join(", ") : "";
+    if (oneshot) {
+      if (shot && shot.run_s !== null && shot.run_s !== undefined) bits.push("ran " + Number(shot.run_s).toFixed(1) + " s");
+      if (shot && shot.taken) bits.push("picture " + shot.taken);
+      $("whoTime").textContent = bits.length ? "SAM: " + bits.join(", ") + " · shown only, not counted" : "";
+    } else {
+      if (s.run_s !== null && s.run_s !== undefined) bits.push("last run " + Number(s.run_s).toFixed(1) + " s");
+      if (s.age_s !== null && s.age_s !== undefined) bits.push("picture " + Math.round(s.age_s) + " s old");
+      $("whoTime").textContent = bits.length ? "SAM: " + bits.join(", ") : "";
+    }
+    shotView(shot, oneshot);
+  }
+
+  // one-shot SAM: button + timer, then the picture SAM used with its outlines and the Eyes dots (shown only)
+  function shotView(shot, oneshot) {
+    var b = $("btnSam"), box = $("shot");
+    b.hidden = !oneshot;
+    if (!oneshot || !shot) { box.hidden = true; return; }
+    var working = shot.state === "working";
+    b.disabled = working || sending || shot.sam.state !== "ready";
+    b.textContent = working ? "SAM working… " + shot.elapsed + " s" : "SAM on this picture";
+    if (shot.state === "error") {
+      box.hidden = true;
+      if (!$("notice").dataset.local) $("notice").textContent = "SAM: " + shot.error;
+      return;
+    }
+    box.hidden = shot.state !== "done";
+    if (box.hidden) return;
+    var img = $("shotImg");
+    if (shot.image && img.dataset.url !== shot.image) { img.dataset.url = shot.image; img.src = shot.image; }
+    var m = $("shotMarks");
+    m.textContent = "";
+    m.setAttribute("viewBox", "0 0 853 480");
+    samEyesMarks(m, { sam: shot.sam_marks, size: shot.size });
+    eyesMarks(m, shot.eyes_marks);
+    var n = (shot.sam_marks || []).length;
+    $("shotCap").textContent = "SAM: " + n + " found · " + Number(shot.run_s || 0).toFixed(1) + " s · picture " +
+      (shot.taken || "") + " · shown only, not counted";
   }
 
   function render() {
@@ -307,6 +343,8 @@
   $("btnStop").addEventListener("click", function () { post("/api/stop"); });
   $("btnAuto").addEventListener("click", function () { post(S && S.auto && S.auto.on ? "/api/auto/off" : "/api/auto/on"); });
   $("btnNew").addEventListener("click", function () { post("/api/newtray"); });
+  $("btnSam").addEventListener("click", function () { post("/api/sam/shot"); });
+  $("shotClose").addEventListener("click", function () { post("/api/sam/close"); });
   Array.prototype.forEach.call(document.querySelectorAll("#srcbar [data-v]"), function (b) {
     b.addEventListener("click", function () { post("/api/source", { source: b.dataset.v }); });
   });

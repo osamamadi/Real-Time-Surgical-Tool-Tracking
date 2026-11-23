@@ -16,16 +16,21 @@ from PIL import Image
 
 from common import EXEMPLAR_DIR, HF_TOKEN, MODEL_DIR, SAM3_MIN_FREE_GB, SAM3_REPO, TOOLS, free_ram_gb, load_json
 
-SCORE_MIN = 0.4
+SCORE_MIN = 0.2           # the model's cut; each tool has its own min_score in common.TOOLS
+MIN_AREA = 300            # px: smaller is a speck (a dot on the table), never a tool
 MASK_THRESHOLD = 0.5
 SAME_OBJECT_IOU = 0.6       # two masks this alike are one object (keep the best score / class)
+INSIDE_SHARE = 0.7        # a weaker mask this much inside a stronger one is part of it
+MAX_AREA = 0.25           # a mask bigger than this share of the picture is background, never a tool
 
 
 # ------------------------------------------------------------------------------------------------ segmenters
 class Sam3Segmenter:
-    def __init__(self, source=None, dtype="f32", device=None, threads=None):
+    def __init__(self, source=None, dtype="f32", device=None, threads=None, size=1008):
         import torch
-        from transformers import Sam3Model, Sam3Processor
+        from transformers import Sam3Config, Sam3Model, Sam3Processor
+        if size % 336:
+            raise ValueError("--size must be a multiple of 336 (patch 14 x window 24): 336, 672, 1008")
         self.torch = torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         if self.device == "cpu":
@@ -34,14 +39,20 @@ class Sam3Segmenter:
         src = source or (MODEL_DIR if os.path.exists(os.path.join(MODEL_DIR, "config.json")) else SAM3_REPO)
         t = time.perf_counter()
         self.processor = Sam3Processor.from_pretrained(src, token=HF_TOKEN)
-        self.model = Sam3Model.from_pretrained(src, token=HF_TOKEN, torch_dtype=self.dtype).to(self.device).eval()
+        cfg = Sam3Config.from_pretrained(src, token=HF_TOKEN)
+        if size != 1008:                                  # smaller input: fewer patches, much less compute
+            self.processor.image_processor.size = {"height": size, "width": size}
+            cfg.vision_config.backbone_config.image_size = size
+        self.model = Sam3Model.from_pretrained(src, config=cfg, token=HF_TOKEN,
+                                               torch_dtype=self.dtype).to(self.device).eval()
         self.load_s = time.perf_counter() - t
-        self.name = "sam3 %s %s" % (self.device, dtype)
+        self.name = "sam3 %s %s %d" % (self.device, dtype, size)
 
     def _cast(self, inputs):
         inputs = inputs.to(self.device)
-        if "pixel_values" in inputs:
-            inputs["pixel_values"] = inputs["pixel_values"].to(self.dtype)
+        for k, v in list(inputs.items()):              # picture AND exemplar boxes: the model's dtype (bf16)
+            if hasattr(v, "is_floating_point") and v.is_floating_point() and k != "original_sizes":
+                inputs[k] = v.to(self.dtype)
         return inputs
 
     def _post(self, outputs, size):
@@ -110,7 +121,7 @@ class FakeSegmenter:
     def text(self, h, prompt):
         self.calls.append(("text", prompt))
         tool = next((t for t, v in TOOLS.items() if prompt in v["prompts"]), None)
-        return self._masks(h, tool) if tool and prompt == TOOLS[tool]["prompts"][0] else []
+        return self._masks(h, tool, frac_w=h.get("orig_w")) if tool and prompt == TOOLS[tool]["prompts"][0] else []
 
     def boxes(self, h, boxes, labels):
         self.calls.append(("boxes", tuple(boxes[0])))
@@ -118,15 +129,15 @@ class FakeSegmenter:
         return [(m, s * 0.95) for m, s in self._masks(h, tool, frac_w=h.get("orig_w"))] if tool else []
 
 
-def load_segmenter(fake=False, dtype="f32", device=None):
+def load_segmenter(fake=False, dtype="f32", device=None, size=1008):
     if fake:
         return FakeSegmenter()
     free = free_ram_gb()
     if free is not None and (device or "cpu") == "cpu" and free < SAM3_MIN_FREE_GB * (0.5 if dtype != "f32" else 1):
-        print("[WARN] only %.1f GB RAM free; SAM 3 %s on CPU wants ~%.0f GB. Close programs (browser, IDE), "
-              "or use --dtype bf16 (half the memory, slower on this CPU), or run on Colab."
-              % (free, dtype, SAM3_MIN_FREE_GB * (0.5 if dtype != "f32" else 1)))
-    return Sam3Segmenter(dtype=dtype, device=device)
+        print("[WARN] only %.1f GB RAM free; SAM 3 %s on CPU wants ~%.0f GB. Close programs (browser, IDE)%s, "
+              "or run on Colab." % (free, dtype, SAM3_MIN_FREE_GB * (0.5 if dtype != "f32" else 1),
+                                    ", or use --dtype bf16 (half the memory, slower on this CPU)" if dtype == "f32" else ""))
+    return Sam3Segmenter(dtype=dtype, device=device, size=size)
 
 
 # ------------------------------------------------------------------------------------------------ exemplars
@@ -164,6 +175,12 @@ def mask_iou(a, b):
     return float(inter) / union if union else 0.0
 
 
+def inside_share(small, big):
+    """Share of `small` that lies inside `big` (a weaker mask mostly inside a stronger one = the same object)."""
+    n = small.sum()
+    return float(np.logical_and(small, big).sum()) / n if n else 0.0
+
+
 def mask_to_polygons(mask, min_area=30):
     import cv2
     cs, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -187,7 +204,8 @@ def merge(cands):
     cands = sorted(cands, key=lambda c: -c[2])
     kept = []
     for c in cands:
-        dup = next((k for k in kept if mask_iou(k["mask"], c[1]) > SAME_OBJECT_IOU), None)
+        dup = next((k for k in kept if mask_iou(k["mask"], c[1]) > SAME_OBJECT_IOU
+                    or inside_share(c[1], k["mask"]) > INSIDE_SHARE), None)
         if dup is None:
             kept.append({"tool": c[0], "mask": c[1], "score": c[2], "source": c[3], "prompt": c[4], "also": []})
         elif c[0] != dup["tool"] and c[0] not in [a["tool"] for a in dup["also"]]:
@@ -196,18 +214,43 @@ def merge(cands):
 
 
 # ------------------------------------------------------------------------------------------------ detect
-def detect(seg, image, exemplars=None, modes=("text", "exemplar")):
+def detect(seg, image, exemplars=None, modes=("text", "exemplar"), one_encode=True):
     """All tools on one picture. Returns (detections, timing dict)."""
     t0 = time.perf_counter()
     image = image.convert("RGB")
     W, H = image.size
     cands = []
+
+    def keep(m):
+        """A mask on the canvas -> its part on the picture, or None if it is mostly the exemplar strip."""
+        total = m.sum()
+        mm = m[:, :W]
+        return mm if total and mm.sum() >= 30 and mm.sum() >= 0.5 * total and box_of(mm) is not None else None
+
+    if one_encode and "text" in modes and "exemplar" in modes and exemplars:
+        # ONE image encoding for both prompt types: the crops sit in a strip beside the picture
+        canvas, boxes = exemplar_canvas(image, exemplars)
+        h = seg.encode(canvas)
+        h["orig_w"] = W
+        for tool, spec in TOOLS.items():
+            for prompt in spec["prompts"]:
+                cands += [(tool, mm, s, "text", prompt) for m, s in seg.text(h, prompt)
+                          for mm in [keep(m)] if mm is not None]
+        t1 = time.perf_counter()
+        for tool, box in boxes.items():
+            h["exemplar_tool"] = tool
+            cands += [(tool, mm, s, "exemplar", "crop") for m, s in seg.boxes(h, [box], [1])
+                      for mm in [keep(m)] if mm is not None]
+        modes = ()                                             # done: skip the two-encoding path below
+    else:
+        t1 = None
     if "text" in modes:
         h = seg.encode(image)
         for tool, spec in TOOLS.items():
             for prompt in spec["prompts"]:
                 cands += [(tool, m, s, "text", prompt) for m, s in seg.text(h, prompt)]
-    t1 = time.perf_counter()
+    if t1 is None:
+        t1 = time.perf_counter()
     if "exemplar" in modes and exemplars:
         canvas, boxes = exemplar_canvas(image, exemplars)
         h = seg.encode(canvas)
@@ -219,6 +262,8 @@ def detect(seg, image, exemplars=None, modes=("text", "exemplar")):
                 if m.sum() >= 30 and box_of(m) is not None:
                     cands.append((tool, m, s, "exemplar", "crop"))
     t2 = time.perf_counter()
+    cands = [c for c in cands if MIN_AREA <= c[1].sum() <= MAX_AREA * W * H      # specks / background out
+             and c[2] >= TOOLS[c[0]].get("min_score", SCORE_MIN)]
     dets = []
     for k in merge(cands):
         dets.append({"tool": k["tool"], "score": round(k["score"], 3), "box": box_of(k["mask"]),

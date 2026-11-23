@@ -52,7 +52,7 @@ class Cam:
         return True
 
     def latest(self):
-        return JPEG + bytes([self.n % 256]), self.n
+        return (JPEG + bytes([self.n % 256]), self.n) if self.n else (None, None)   # like CameraFeed
 
     def page_url(self):
         return "/camera.jpg?n=%d" % self.n
@@ -130,6 +130,7 @@ class Switch(unittest.TestCase):
         self.m.camera = Cam()
         self.sam = FakeSam(self.m)
         self.m.sam = self.sam
+        self.m.sam_mode = "live"                             # these tests: the GPU-PC switch
 
     def tick(self, n=1):
         for _ in range(n):
@@ -256,6 +257,81 @@ class Switch(unittest.TestCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+
+class OneShot(unittest.TestCase):
+    """Laptop: the button "SAM on this picture". Shown only: never counted, never planned, never moves the arm."""
+    tearDown = TMS.MainScreen.tearDown
+
+    def setUp(self):
+        TMS.MainScreen.setUp(self)
+        self.m.z_band = dict(M.Z_BAND)
+        self.m.calib = Calib()
+        self.m.camera = Cam()
+        self.sam = FakeSam(self.m)
+        self.m.sam = self.sam                                   # sam_mode stays "oneshot" (the default)
+        self.d = tempfile.mkdtemp()
+        self.m.frames = FrameLog(self.d)
+
+    def tick(self, n=1):
+        for _ in range(n):
+            self.m.step()
+            self.m.poll_sam()
+
+    def test_no_picture_yet(self):
+        ok, why = self.m.sam_shot()
+        self.assertFalse(ok)
+        self.assertIn("No picture", why)
+
+    def test_shot_is_shown_saved_and_changes_nothing(self):
+        self.m.start()
+        self.tick(4)
+        self.assertEqual(self.sam.frames, {})                   # nothing goes to SAM by itself
+        before = self.m.snapshot()
+        sent_before = list(self.robot.got)
+        self.sam.see = lambda eyes: [sam_tool("round box", d.x, d.y, 0.87) for d in eyes]   # SAM disagrees on all
+        self.assertEqual(self.m.sam_shot(), (True, ""))
+        self.assertEqual(self.m.snapshot()["shot"]["state"], "working")
+        self.assertFalse(self.m.sam_shot()[0])                  # one at a time
+        self.m.poll_sam()
+        s = self.m.snapshot()
+        sh = s["shot"]
+        self.assertEqual(sh["state"], "done")
+        self.assertTrue(sh["image"].startswith("/sam.jpg?f="))
+        self.assertEqual(len(sh["sam_marks"]), 3)
+        self.assertEqual(len(sh["eyes_marks"]), 3)
+        self.assertEqual({w["final"] for w in sh["who"]}, {"not sure", "Eyes + SAM"})
+        self.assertEqual(s["count"], before["count"])           # the count did not move
+        self.assertEqual([t["state"] for t in s["tools"]], [t["state"] for t in before["tools"]])
+        self.assertEqual([r["name"] for r in s["plan"]], [r["name"] for r in before["plan"]])
+        self.assertEqual(s["grab"]["enabled"], before["grab"]["enabled"])
+        self.assertTrue(all(c in ("LOCATE", "WATCH", "PING") for c in self.robot.got[len(sent_before):]))
+        self.assertEqual(s["image"][:11], "/camera.jpg")            # the live picture goes on underneath
+        self.tick(3)                                            # watching goes on; the result stays
+        self.assertEqual(self.m.snapshot()["shot"]["state"], "done")
+        run = os.listdir(self.d)[0]
+        meta = [json.load(open(os.path.join(self.d, run, f))) for f in os.listdir(os.path.join(self.d, run))
+                if f.endswith(".json")]
+        withsam = [x for x in meta if x["sam"]]
+        self.assertEqual(len(withsam), 1)
+        self.assertEqual(len(withsam[0]["eyes"]), 3)
+        self.assertEqual(len(withsam[0]["sam"]["tools"]), 3)
+        self.assertEqual(self.m.sam_close(), (True, ""))
+        self.assertEqual(self.m.snapshot()["shot"]["state"], "idle")
+
+    def test_sam_off_refuses_and_eyes_counts(self):
+        self.sam.up = False
+        self.m.start()
+        self.tick(4)
+        ok, why = self.m.sam_shot()
+        self.assertFalse(ok)
+        self.assertIn("SAM off", why)
+        self.assertEqual(self.m.snapshot()["count"]["on"], 3)
+
+    def test_switch_refused_in_oneshot(self):
+        self.assertFalse(self.m.set_source("sam")[0])
+        self.assertEqual(self.m.view, "eyes")
+        self.assertFalse(self.m.sam_drives())
 
 
 class Client(unittest.TestCase):

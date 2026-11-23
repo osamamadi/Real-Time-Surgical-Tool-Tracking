@@ -92,6 +92,7 @@ def main(argv=None):
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--dtype", default="f32", choices=["f32", "bf16", "f16"])
     ap.add_argument("--device", default=None)
+    ap.add_argument("--size", type=int, default=1008, help="SAM input size: 1008 (default), 672, 336")
     a = ap.parse_args(argv)
 
     files = list_images(a.folder)[: a.limit or None]
@@ -102,7 +103,7 @@ def main(argv=None):
     os.makedirs(os.path.join(out, "labels"), exist_ok=True)
     os.makedirs(os.path.join(out, "overlays"), exist_ok=True)
 
-    seg = load_segmenter(fake=a.fake, dtype=a.dtype, device=a.device)
+    seg = load_segmenter(fake=a.fake, dtype=a.dtype, device=a.device, size=a.size)
     ex = load_exemplars()
     modes = tuple(m for m in a.modes.split(",") if m)
     print("%s, loaded in %.1f s; %d pictures; modes %s; exemplars: %s"
