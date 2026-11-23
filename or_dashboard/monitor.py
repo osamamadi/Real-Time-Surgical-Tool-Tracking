@@ -180,14 +180,41 @@ class Monitor:
         s = self.shot
         if s is None or res.get("frame_id") != s["fid"]:
             return False
-        rows = F.fuse(s["eyes"], res.get("tools") or [], self._H(), self.kit)
+        H = self._H()
+        tools, tops = res.get("tools") or [], res.get("on_top") or []
+        rows = F.fuse(s["eyes"], tools, H, self.kit)
+        poses = F.sam_poses(tools, tops, self.kit, F.invert(H) if H else None, self.lib.get, self._z_of)
+        acc = F.accuracy(rows, poses, tops)
         s.update(state="error" if res.get("error") else "done", res=res, rows=rows, error=res.get("error") or "",
-                 secs=round(time.monotonic() - s["started"], 1))
+                 secs=round(time.monotonic() - s["started"], 1), poses=poses, acc=acc, tops=tops)
         if self.frames is not None and s["look"] is not None:
-            self.frames.sam(s["look"], res, rows)
+            self.frames.sam(s["look"], res, rows, poses=poses, accuracy=acc, on_top=tops)
+            self._save_accuracy(s, acc)
         self.source.log.add("SAMSHOT look=%s frame=%d run_s=%s %s" % (s["look"], s["fid"], res.get("run_s"), " ".join(
             "%s:%s:%s" % (r["type"], r["verdict"], r["sam"]["score"] if r["sam"] else "-") for r in rows)))
         return True
+
+    def _save_accuracy(self, s, acc):
+        """data/sam_accuracy.csv: one line per tool Eyes and SAM both saw alone (for the report)."""
+        if not acc:
+            return
+        import csv
+        import os
+        path = os.path.join(os.path.dirname(self.frames.root), "sam_accuracy.csv")
+        new = not os.path.exists(path)
+        try:
+            with open(path, "a", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                if new:
+                    w.writerow(["time", "frames", "look", "tool", "eyes_x", "eyes_y", "eyes_yaw", "sam_x", "sam_y",
+                                "sam_yaw", "dx_mm", "dy_mm", "d_mm", "d_deg", "sam_score"])
+                for a in acc:
+                    w.writerow([datetime.datetime.now().isoformat(timespec="seconds"),
+                                os.path.basename(self.frames.dir or ""), s["look"], a["name"], a["eyes_x"],
+                                a["eyes_y"], a["eyes_yaw"], a["sam_x"], a["sam_y"], a["sam_yaw"], a["dx"], a["dy"],
+                                a["d_mm"], a["d_deg"], a["score"]])
+        except OSError:
+            pass                                       # the report file must never stop the screen
 
     def _shot_info(self):
         s = self.shot
@@ -208,14 +235,17 @@ class Monitor:
             H = self._H()
             out["image"] = "/sam.jpg?f=%d" % s["fid"] if self.sam.frame(s["fid"]) is not None else None
             out["size"] = s["res"].get("size")
-            out["sam_marks"] = [{"poly": t["polygon"], "score": t["score"], "name": t["tool"], "c": t["centroid"]}
-                                for t in s["res"].get("tools") or []]
+            out["sam_marks"] = [{"poly": t["polygon"], "polys": t.get("polygons") or [t["polygon"]], "score": t["score"],
+                                 "name": t["tool"], "c": t["centroid"]} for t in s["res"].get("tools") or []]
             out["eyes_marks"] = []
             if H is not None:
                 for d in s["eyes"]:
                     u, v = project(H, d.x, d.y)
                     out["eyes_marks"].append({"u": round(u, 1), "v": round(v, 1), "name": self._name(d.type)})
             out["who"] = F.who_sees_what(self.kit, s["rows"], {})
+            out["poses"] = s.get("poses")
+            out["on_top"] = ["%s on %s" % (t["top"], t["under"]) for t in s.get("tops") or []]
+            out["accuracy"] = s.get("acc") or []
         return out
 
     # ------------------------------------------------------------------ SAM 3 / source switch

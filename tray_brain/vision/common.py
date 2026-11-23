@@ -16,12 +16,13 @@ EXEMPLAR_DIR = os.path.join(HERE, "exemplars")
 
 # Class ids follow the Eyes camera types in tools.json (type 1 = stick, 2 = scissors, 3 = round box),
 # YOLO class = type - 1. Prompts and minimum scores from a probe on real Eyes pictures (23 Nov, bf16, 672):
-# "metal stick" 0.30 on the stick; "scissors" 0.95 on the scissors but 0.53 on the stick (so >= 0.7);
+# "metal stick" 0.30 on the stick; "scissors" 0.95 on the scissors, 0.68 on its rings when the box hides
+# the rest, but 0.53-0.56 on a stick (so >= 0.6);
 # "circle" 0.90 on the round box ("round box", "box", "lid" found nothing).
 TOOLS = {
-    "stick":     {"type": 1, "yolo": 0, "prompts": ["metal stick"], "min_score": 0.2},
-    "scissors":  {"type": 2, "yolo": 1, "prompts": ["scissors"], "min_score": 0.7},
-    "round box": {"type": 3, "yolo": 2, "prompts": ["circle"], "min_score": 0.5},
+    "stick":     {"type": 1, "yolo": 0, "prompts": ["metal stick"], "min_score": 0.2, "kind": "straight"},
+    "scissors":  {"type": 2, "yolo": 1, "prompts": ["scissors"], "min_score": 0.6, "kind": "ring_handle"},
+    "round box": {"type": 3, "yolo": 2, "prompts": ["circle"], "min_score": 0.5, "kind": "round"},
 }
 TYPE_TO_TOOL = {v["type"]: k for k, v in TOOLS.items()}
 YOLO_NAMES = [k for k, _ in sorted(TOOLS.items(), key=lambda kv: kv[1]["yolo"])]

@@ -170,7 +170,9 @@ class TestService(unittest.TestCase):
             self.assertGreaterEqual(svc.health()["dropped"], 2)  # 2 and 3 never ran
             self.assertLess(svc.health()["done"], 4)
             tool = next(x for x in r["tools"] if x["tool"] == "scissors")
-            self.assertEqual(set(tool), {"tool", "type", "score", "polygon", "centroid", "angle", "box", "source"})
+            self.assertTrue({"tool", "type", "score", "polygon", "polygons", "centroid", "angle", "axis", "pieces",
+                             "box", "source"} <= set(tool))
+            self.assertIn("on_top", r)
             self.assertEqual(tool["type"], 2)
             self.assertEqual(r["state"], "ready")
             svc.submit(5, b"\xff\xd8 not really a jpeg")          # a bad picture: an error result, still running
@@ -201,6 +203,62 @@ class TestService(unittest.TestCase):
         svc.run()
         self.assertEqual(svc.health()["state"], "error")
         self.assertIn("RAM", svc.health()["error"])
+
+
+class TestOverlaps(unittest.TestCase):
+    """Box lying across the scissors: the scissors come out of SAM in two pieces."""
+
+    def scene(self):
+        H, W = 200, 300
+        sc_a = np.zeros((H, W), bool); sc_a[95:105, 20:120] = True        # scissors, left piece
+        sc_b = np.zeros((H, W), bool); sc_b[95:105, 180:280] = True       # scissors, right piece
+        box = np.zeros((H, W), bool); box[60:140, 125:175] = True         # the box over the middle
+        stick = np.zeros((H, W), bool); stick[170:180, 20:200] = True     # far away
+        return [{"tool": "scissors", "mask": sc_a, "score": 0.9, "source": "text", "prompt": "s", "also": []},
+                {"tool": "scissors", "mask": sc_b, "score": 0.6, "source": "text", "prompt": "s", "also": []},
+                {"tool": "round box", "mask": box, "score": 0.91, "source": "text", "prompt": "c", "also": []},
+                {"tool": "stick", "mask": stick, "score": 0.3, "source": "text", "prompt": "m", "also": []}]
+
+    def test_join_and_on_top(self):
+        kept = E.join_fragments(self.scene())
+        self.assertEqual(sorted(k["tool"] for k in kept), ["round box", "scissors", "stick"])
+        sc = next(k for k in kept if k["tool"] == "scissors")
+        self.assertEqual(sc["joined"], 2)
+        self.assertEqual(sc["score"], 0.9)
+        dets = [dict(k, _mask=k["mask"]) for k in kept]
+        self.assertEqual(E.on_top(dets), [("round box", "scissors")])
+
+    def test_blade_seen_as_stick_joins_the_scissors(self):
+        sc = self.scene()
+        sc[1] = dict(sc[1], tool="stick", score=0.45)     # the blade beyond the box was called "stick"
+        sc[0] = dict(sc[0], score=0.68)                   # the rings: scissors
+        kept = E.join_fragments(sc)
+        names = sorted(k["tool"] for k in kept)
+        self.assertEqual(names, ["round box", "scissors", "stick"])      # the far stick stays a stick
+        s = next(k for k in kept if k["tool"] == "scissors")
+        self.assertEqual((s["joined"], s["bridges"]), (2, ["round box"]))
+        self.assertIn(("round box", "scissors"), E.on_top([dict(k, _mask=k["mask"]) for k in kept]))
+
+    def test_stick_not_in_line_is_not_joined(self):
+        sc = self.scene()
+        blade = np.zeros((200, 300), bool); blade[60:140, 178:186] = True   # touches the box but runs across
+        sc[1] = dict(sc[1], tool="stick", mask=blade, score=0.45)
+        sc[0] = dict(sc[0], mask=np.pad(sc[0]["mask"][:, :90], ((0, 0), (0, 210))))  # rings piece, off its line
+        kept = E.join_fragments(sc)
+        self.assertEqual(sum(1 for k in kept if k["tool"] == "stick"), 2)
+
+    def test_no_join_without_a_bridge(self):
+        sc = self.scene()
+        del sc[2]                                         # no box between the two pieces
+        self.assertEqual(sum(1 for k in E.join_fragments(sc) if k["tool"] == "scissors"), 2)
+
+    def test_scissors_axis_points_rings_to_tip(self):
+        m = np.zeros((200, 300), bool)
+        m[95:105, 60:260] = True                          # long thin blades to the right
+        m[70:130, 20:70] = True                           # wide rings on the left
+        self.assertAlmostEqual(E.directed_axis(m, "ring_handle"), 0.0, delta=2)
+        self.assertAlmostEqual(abs(E.directed_axis(m[:, ::-1], "ring_handle")), 180.0, delta=2)
+        self.assertIsNone(E.directed_axis(m, "round"))
 
 
 class TestVerify(Tmp):

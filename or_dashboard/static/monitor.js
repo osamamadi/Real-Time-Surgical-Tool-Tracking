@@ -120,8 +120,11 @@
     // SAM 3: magenta outline (no fill) + "SAM 0.87" at its top-left
     (ov.sam || []).forEach(function (s) {
       if (!s.poly || s.poly.length < 3) return;
-      m.appendChild(svg("polygon", { points: s.poly.map(function (p) { return p[0] + "," + p[1]; }).join(" "),
-        fill: "none", stroke: "var(--sam)", "stroke-width": 3, "stroke-linejoin": "round" }));
+      (s.polys || [s.poly]).forEach(function (pg) {          // every piece (a tool cut apart by another one)
+        if (pg.length < 3) return;
+        m.appendChild(svg("polygon", { points: pg.map(function (p) { return p[0] + "," + p[1]; }).join(" "),
+          fill: "none", stroke: "var(--sam)", "stroke-width": 3, "stroke-linejoin": "round" }));
+      });
       var x = Math.min.apply(null, s.poly.map(function (p) { return p[0]; }));
       var y = Math.min.apply(null, s.poly.map(function (p) { return p[1]; }));
       var label = "SAM " + Number(s.score).toFixed(2);
@@ -211,6 +214,32 @@
       $("whoTime").textContent = bits.length ? "SAM: " + bits.join(", ") : "";
     }
     shotView(shot, oneshot);
+    poseTable(oneshot && shot && shot.state === "done" ? shot : null);
+  }
+
+  // one-shot: "box on scissors" and x y z Rx Ry Rz per SAM tool, with the difference to Eyes (tools seen alone)
+  function poseTable(shot) {
+    var top = $("whoTop"), t = $("poseTable"), tb = $("poseBody");
+    var tops = shot ? shot.on_top || [] : [];
+    top.hidden = !tops.length;
+    top.textContent = tops.length ? "On top: " + tops.join(", ") : "";
+    var poses = shot ? shot.poses : null;
+    t.hidden = !poses || !poses.length;
+    tb.textContent = "";
+    if (t.hidden) return;
+    var acc = {};
+    (shot.accuracy || []).forEach(function (a) { acc[a.name] = a; });
+    var f1 = function (v) { return v === null || v === undefined ? "–" : Number(v).toFixed(1); };
+    var f3 = function (v) { return Number(v).toFixed(3); };
+    poses.forEach(function (p) {
+      var tr = el("tr");
+      tr.appendChild(el("td", "", p.name + (p.under && p.under.length ? " (on " + p.under.join(", ") + ")" : "")));
+      [f1(p.x), f1(p.y), f1(p.z), f3(p.rx), f3(p.ry), f3(p.rz)].forEach(function (v) { tr.appendChild(el("td", "", v)); });
+      var a = acc[p.name], d = el("td", "", a ? f1(a.d_mm) + " mm" + (a.d_deg !== null ? ", " + f1(a.d_deg) + "°" : "") : "–");
+      if (a) d.className = a.d_mm <= 10 ? "d-ok" : "d-far";
+      tr.appendChild(d);
+      tb.appendChild(tr);
+    });
   }
 
   // one-shot SAM: button + timer, then the picture SAM used with its outlines and the Eyes dots (shown only)
@@ -235,9 +264,9 @@
     m.setAttribute("viewBox", "0 0 853 480");
     samEyesMarks(m, { sam: shot.sam_marks, size: shot.size });
     eyesMarks(m, shot.eyes_marks);
-    var n = (shot.sam_marks || []).length;
-    $("shotCap").textContent = "SAM: " + n + " found · " + Number(shot.run_s || 0).toFixed(1) + " s · picture " +
-      (shot.taken || "") + " · shown only, not counted";
+    var n = (shot.sam_marks || []).length, top = (shot.on_top || []).join(", ");
+    $("shotCap").textContent = "SAM: " + n + " found" + (top ? " · " + top : "") + " · " +
+      Number(shot.run_s || 0).toFixed(1) + " s · picture " + (shot.taken || "") + " · shown only, not counted";
   }
 
   function render() {

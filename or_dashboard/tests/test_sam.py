@@ -2,6 +2,7 @@
 client and the frame log. The robot is the fake v4 robot over a real socket; SAM is faked at the client."""
 import http.server
 import json
+import math
 import os
 import shutil
 import socket
@@ -332,6 +333,54 @@ class OneShot(unittest.TestCase):
         self.assertFalse(self.m.set_source("sam")[0])
         self.assertEqual(self.m.view, "eyes")
         self.assertFalse(self.m.sam_drives())
+
+
+class Pose(unittest.TestCase):
+    """One-shot SAM pose: x y from the mask centroid through H^-1, yaw in Eyes' convention, z stacked."""
+
+    def setUp(self):
+        from sim.benchmark import or_kit_specs
+        self.specs = or_kit_specs()                                      # 1 scissors, 2 stick, 3 round box
+        self.spec_of = lambda t: self.specs[t]
+        self.z_of = {1: 8.5, 2: 8.0, 3: 25.0}.get
+
+    def test_rotvec_is_eyes_convention(self):
+        from brain import rotvec_to_yaw_deg
+        for yaw in (0.0, 37.0, 93.4, 181.0, 261.7, 359.0):
+            self.assertAlmostEqual(rotvec_to_yaw_deg(*F.yaw_to_rotvec(yaw)) % 360, yaw % 360, places=6)
+        rx, ry, rz = F.yaw_to_rotvec(93.4)                              # an Eyes reading of 18 Nov: [-2.17, -2.30, 0]
+        self.assertAlmostEqual(math.hypot(rx, ry), math.pi, places=6)
+
+    def test_pose_xy_yaw_and_stacking(self):
+        sc = dict(sam_tool("scissors", -340, -120, 0.96), axis=0.0, directed=True, pieces=2)
+        box = dict(sam_tool("round box", -330, -110, 0.91), axis=None)
+        tops = [{"top": "round box", "under": "scissors"}]
+        poses = F.sam_poses([sc, box], tops, KIT, F.invert(H), self.spec_of, self.z_of)
+        p = {q["name"]: q for q in poses}
+        self.assertAlmostEqual(p["scissors"]["x"], -340, places=1)
+        self.assertAlmostEqual(p["scissors"]["y"], -120, places=1)
+        self.assertAlmostEqual(p["scissors"]["yaw"], (0.0 - self.specs[1].axis_deg) % 360, places=1)
+        self.assertEqual(p["scissors"]["z"], 8.5)
+        self.assertEqual(p["round box"]["z"], 25.0 + self.specs[1].thickness)   # lies on the scissors
+        self.assertEqual(p["round box"]["under"], ["scissors"])
+        self.assertIsNone(p["round box"]["yaw"])
+        self.assertIsNone(F.sam_poses([sc], [], KIT, None, self.spec_of, self.z_of))   # no calibration: no pose
+
+    def test_accuracy_only_for_tools_alone(self):
+        spec = self.specs[2]
+        eyes = [Detection(2, -300, 90, 8, 30.0), Detection(1, -340, -120, 8, 0)]
+        stick = dict(sam_tool("stick", -297, 94, 0.4), axis=None, directed=False, pieces=1)
+        # the stick's picture axis that means Eyes yaw 30 + 4 degrees
+        stick["axis"] = -((34.0 + spec.axis_deg) % 180.0)
+        sc = dict(sam_tool("scissors", -340, -120, 0.9), axis=0.0, directed=True, pieces=1)
+        box = dict(sam_tool("round box", -200, 0, 0.9), axis=None)
+        tops = [{"top": "round box", "under": "scissors"}]
+        rows = F.fuse(eyes, [stick, sc, box], H, KIT)
+        poses = F.sam_poses([stick, sc, box], tops, KIT, F.invert(H), self.spec_of, self.z_of)
+        acc = F.accuracy(rows, poses, tops)
+        self.assertEqual([a["name"] for a in acc], ["stick"])            # the scissors are under the box: left out
+        self.assertAlmostEqual(acc[0]["d_mm"], 5.0, places=1)
+        self.assertAlmostEqual(acc[0]["d_deg"], 4.0, places=1)
 
 
 class Client(unittest.TestCase):

@@ -50,6 +50,8 @@ def mask_pose(mask):
 
 
 def result_tools(dets):
+    """Per tool: class, score, outline(s), centroid, angle (undirected), axis (scissors: rings -> tip), pieces."""
+    from sam3_engine import directed_axis, pieces
     out = []
     for d in dets:
         polys = d["polygons"]
@@ -57,9 +59,20 @@ def result_tools(dets):
             continue
         poly = max(polys, key=len)
         c, ang = mask_pose(d["_mask"])
+        kind = TOOLS[d["tool"]].get("kind", "straight")
         out.append({"tool": d["tool"], "type": TOOLS[d["tool"]]["type"], "score": d["score"], "polygon": poly,
-                    "centroid": c, "angle": ang, "box": d["box"], "source": d["source"]})
+                    "polygons": polys, "centroid": c, "angle": ang, "axis": directed_axis(d["_mask"], kind),
+                    "directed": kind == "ring_handle", "pieces": len(pieces(d["_mask"])),
+                    "joined": d.get("joined", 1), "box": d["box"], "source": d["source"]})
     return out
+
+
+def result_on_top(dets):
+    """[{"top", "under", "top_i", "under_i"}]: i = index in result_tools(dets) (the same order, outlines only)."""
+    from sam3_engine import on_top
+    shown = [d for d in dets if d["polygons"]]
+    return [{"top": shown[t]["tool"], "under": shown[u]["tool"], "top_i": t, "under_i": u}
+            for t, u in on_top(shown, index=True)]
 
 
 class Service:
@@ -119,7 +132,8 @@ class Service:
                 dets, _ = detect(self.seg, img, self.exemplars, self.modes)
                 res = {"frame_id": fid, "received": received, "done": time.time(),
                        "run_s": round(time.perf_counter() - t, 2), "size": [img.width, img.height],
-                       "model": self.seg.name, "tools": result_tools(dets), "error": ""}
+                       "model": self.seg.name, "tools": result_tools(dets), "on_top": result_on_top(dets),
+                       "error": ""}
             except Exception as e:                   # noqa: BLE001 - a bad frame must not stop the service
                 res = {"frame_id": fid, "received": received, "done": time.time(),
                        "run_s": round(time.perf_counter() - t, 2), "size": None, "model": self.seg.name,

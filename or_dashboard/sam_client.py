@@ -162,7 +162,7 @@ class FrameLog:
         except OSError:
             pass                                       # the dataset must never stop the count
 
-    def sam(self, n, result, fusion_rows):
+    def sam(self, n, result, fusion_rows, poses=None, accuracy=None, on_top=None):
         if self.dir is None:
             return
         try:
@@ -170,7 +170,8 @@ class FrameLog:
                 meta = json.load(f)
         except (OSError, ValueError):
             return
-        meta["sam"] = {k: result.get(k) for k in ("run_s", "model", "size", "tools", "error")}
+        meta["sam"] = {k: result.get(k) for k in ("run_s", "model", "size", "tools", "on_top", "error")}
+        meta["sam_poses"], meta["accuracy"], meta["on_top"] = poses, accuracy, on_top
         meta["fusion"] = [{"type": r["type"], "verdict": r["verdict"],
                            "sam_tool": r["sam"]["tool"] if r["sam"] else None,
                            "sam_score": r["sam"]["score"] if r["sam"] else None} for r in fusion_rows]

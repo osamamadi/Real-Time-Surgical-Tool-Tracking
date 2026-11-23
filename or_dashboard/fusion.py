@@ -70,7 +70,7 @@ def fuse(eyes, sam, H, kit):
             return None
         u, v = e["px"]
         d = math.hypot(u - s["centroid"][0], v - s["centroid"][1])
-        if len(s.get("polygon") or []) >= 3 and inside(s["polygon"], u, v):
+        if any(len(pg) >= 3 and inside(pg, u, v) for pg in (s.get("polygons") or [s.get("polygon") or []])):
             return min(d, MATCH_PX - 1e-6) * 0.5          # inside the outline: always a match, preferred
         return d if d < MATCH_PX else None
 
@@ -147,4 +147,78 @@ def who_sees_what(kit, rows, states):
             out.append({"name": it["name"] + ("" if it["count"] == 1 else " %d" % (k + 1)), "type": it["type"],
                         "eyes": eyes, "sam": sam, "final": final, "verdict": r["verdict"] if r else "none",
                         "state": states.get((it["type"], k))})
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ one-shot pose
+def yaw_to_rotvec(yaw_deg):
+    """Eyes' tool-down orientation for a yaw: a half turn about a horizontal axis at yaw/2 (UR rotation vector).
+    Inverse of brain.geometry.rotvec_to_yaw_deg for these poses."""
+    h = math.radians(yaw_deg) / 2.0
+    return math.pi * math.cos(h), math.pi * math.sin(h), 0.0
+
+
+def angle_diff(a, b, period=360.0):
+    d = (a - b) % period
+    return min(d, period - d)
+
+
+def sam_poses(tools, on_top, kit, Hinv, spec_of, z_of):
+    """Per SAM tool: x, y (mask centroid through H^-1), z (resting height + the tools under it), Rx Ry Rz (Eyes'
+    tool-down rotation vector for the yaw), yaw (mask axis through H^-1, minus the tool's axis offset, so it is in
+    Eyes' own convention). None without a calibration."""
+    if Hinv is None:
+        return None
+    out = []
+    for i, s in enumerate(tools):
+        typ = sam_type(s, kit)
+        spec = spec_of(typ)
+        u, v = s["centroid"]
+        x, y = project(Hinv, u, v)
+        yaw = None
+        if s.get("axis") is not None and spec.kind != "round":
+            a = math.radians(s["axis"])
+            x2, y2 = project(Hinv, u + 20 * math.cos(a), v - 20 * math.sin(a))
+            yaw = (math.degrees(math.atan2(y2 - y, x2 - x)) - spec.axis_deg) % 360.0
+        mine = [r for r in on_top if (r["top_i"] == i if "top_i" in r else r["top"] == s["tool"])]
+        under = [r["under"] for r in mine]
+        z = z_of(typ) + sum(spec_of(sam_type({"tool": n}, kit)).thickness for n in under)
+        rx, ry, rz = yaw_to_rotvec(yaw if yaw is not None else 0.0)
+        out.append({"name": s["tool"], "type": typ, "score": s["score"], "x": round(x, 1), "y": round(y, 1),
+                    "z": round(z, 1), "rx": round(rx, 3), "ry": round(ry, 3), "rz": round(rz, 3),
+                    "yaw": round(yaw, 1) if yaw is not None else None, "directed": bool(s.get("directed")),
+                    "under": under, "pieces": s.get("pieces", 1), "symmetry": spec.symmetry, "i": i})
+    return out
+
+
+def accuracy(rows, poses, on_top):
+    """Tools Eyes and SAM both see ALONE (not on / under another, one piece): SAM minus Eyes, mm and degrees."""
+    if not poses:
+        return []
+    if on_top and all("top_i" in t for t in on_top):
+        busy = {t["top_i"] for t in on_top} | {t["under_i"] for t in on_top}
+        is_busy = lambda p: p["i"] in busy                                       # noqa: E731
+    else:
+        names = {t["top"] for t in on_top} | {t["under"] for t in on_top}
+        is_busy = lambda p: p["name"] in names                                   # noqa: E731
+    out = []
+    for r in rows:
+        if r["verdict"] != "agree" or r["sam"].get("pieces", 1) > 1:
+            continue
+        p = next((q for q in poses if q["x"] is not None and q["name"] == r["sam"]["tool"]
+                  and abs(q["score"] - r["sam"]["score"]) < 1e-9 and q["type"] == r["type"]), None)
+        if p is None or is_busy(p):
+            continue
+        if p is None:
+            continue
+        e = r["eyes"]
+        dx, dy = p["x"] - e.x, p["y"] - e.y
+        if p["yaw"] is None:
+            dd = None
+        else:
+            period = 360.0 if p["directed"] and p["symmetry"] >= 360 else 180.0
+            dd = round(angle_diff(p["yaw"], e.yaw, period), 1)
+        out.append({"name": p["name"], "eyes_x": round(e.x, 1), "eyes_y": round(e.y, 1), "eyes_yaw": round(e.yaw, 1),
+                    "sam_x": p["x"], "sam_y": p["y"], "sam_yaw": p["yaw"], "dx": round(dx, 1), "dy": round(dy, 1),
+                    "d_mm": round(math.hypot(dx, dy), 1), "d_deg": dd, "score": p["score"]})
     return out

@@ -8,6 +8,7 @@ Image-exemplar prompts: SAM 3 takes exemplar BOXES on the image it segments. To 
 the crops are pasted in a strip to the right of the picture, their boxes are the exemplar prompts, and every
 detection inside the strip is dropped.
 """
+import math
 import os
 import time
 
@@ -265,8 +266,137 @@ def detect(seg, image, exemplars=None, modes=("text", "exemplar"), one_encode=Tr
     cands = [c for c in cands if MIN_AREA <= c[1].sum() <= MAX_AREA * W * H      # specks / background out
              and c[2] >= TOOLS[c[0]].get("min_score", SCORE_MIN)]
     dets = []
-    for k in merge(cands):
+    for k in join_fragments(merge(cands)):
         dets.append({"tool": k["tool"], "score": round(k["score"], 3), "box": box_of(k["mask"]),
                      "polygons": mask_to_polygons(k["mask"]), "source": k["source"], "prompt": k["prompt"],
-                     "also": k["also"], "_mask": k["mask"]})
+                     "also": k["also"], "joined": k.get("joined", 1), "bridges": k.get("bridges", []),
+                     "_mask": k["mask"]})
     return dets, {"text_s": round(t1 - t0, 2), "exemplar_s": round(t2 - t1, 2), "total_s": round(t2 - t0, 2)}
+
+
+# ------------------------------------------------------------------------------------------------ overlaps
+TOUCH_PX = 6               # masks this close (pixels) touch: a tool's outline and the edge of the one on it
+
+
+def _grow(mask, px=TOUCH_PX):
+    import cv2
+    k = np.ones((2 * px + 1, 2 * px + 1), np.uint8)
+    return cv2.dilate(mask.astype(np.uint8), k).astype(bool)
+
+
+def join_fragments(kept):
+    """Pieces of the same tool cut apart by another tool's mask are ONE tool (scissors cut by the box -> 1).
+    Two same-class masks are joined when one other mask touches both of them."""
+    kept = list(kept)
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(kept)):
+            for j in range(i + 1, len(kept)):
+                a, b = kept[i], kept[j]
+                blade = _blade_of(a, b)                     # a scissors blade alone looks like a stick
+                if a["tool"] != b["tool"] and blade is None:
+                    continue
+                ga, gb = _grow(a["mask"]), _grow(b["mask"])
+                bridge = next((o for o in kept if o is not a and o is not b and o["tool"] not in (a["tool"], b["tool"])
+                               and (ga & o["mask"]).any() and (gb & o["mask"]).any()), None)
+                if bridge is None:
+                    continue
+                if blade is not None and not _points_at(blade, a if blade is b else b):
+                    continue
+                if blade is not None:
+                    best = a if blade is b else b               # the scissors piece names the tool
+                else:
+                    best = a if a["score"] >= b["score"] else b
+                best = dict(best, mask=a["mask"] | b["mask"], joined=a.get("joined", 1) + b.get("joined", 1),
+                            bridges=sorted(set(a.get("bridges", []) + b.get("bridges", []) + [bridge["tool"]])))
+                kept = [k for n, k in enumerate(kept) if n not in (i, j)] + [best]
+                changed = True
+                break
+            if changed:
+                break
+    return kept
+
+
+def _blade_of(a, b):
+    """If one of a, b is a scissors piece and the other a 'stick' piece, the stick piece (maybe its blade)."""
+    kinds = {k["tool"]: TOOLS[k["tool"]].get("kind") for k in (a, b)}
+    if sorted(kinds.values()) != ["ring_handle", "straight"]:
+        return None
+    return a if kinds[a["tool"]] == "straight" else b
+
+
+def _points_at(blade, other, reach=300):
+    """The blade's own line, drawn on past its ends, runs into the other piece (blade -> under the box -> rings)."""
+    ys, xs = np.nonzero(blade["mask"])
+    if len(xs) < 5:
+        return False
+    cx, cy = xs.mean(), ys.mean()
+    w, v = np.linalg.eigh(np.cov(np.vstack([xs - cx, ys - cy])))
+    ax = v[:, int(np.argmax(w))]
+    g = _grow(other["mask"], 4)
+    Hh, Ww = g.shape
+    for t in range(-reach, reach + 1, 2):
+        x, y = int(round(cx + t * ax[0])), int(round(cy + t * ax[1]))
+        if 0 <= x < Ww and 0 <= y < Hh and g[y, x]:
+            return True
+    return False
+
+
+def pieces(mask, min_area=MIN_AREA // 3):
+    """Connected parts of a mask (big enough to count)."""
+    import cv2
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    return [lab == i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] >= min_area]
+
+
+def on_top(dets, index=False):
+    """[(top tool, under tool)]: a tool whose mask touches two or more pieces of another tool cut it apart -> on top.
+    The complete one is on top; the one in pieces is under it."""
+    out = []
+    for ui, u in enumerate(dets):
+        for b in u.get("bridges", []):                    # it was cut apart by that tool: the touching one of it
+            g = _grow(u["_mask"])
+            ti = next((i for i, t in enumerate(dets) if t["tool"] == b and i != ui and (g & t["_mask"]).any()), None)
+            if ti is not None and (ti, ui) not in out:
+                out.append((ti, ui))
+        parts = pieces(u["_mask"])
+        if len(parts) < 2:
+            continue
+        for ti, t in enumerate(dets):
+            if ti == ui or t["tool"] == u["tool"]:
+                continue
+            g = _grow(t["_mask"])
+            if sum(1 for p in parts if (g & p).any()) >= 2 and (ti, ui) not in out:
+                out.append((ti, ui))
+    return out if index else [(dets[t]["tool"], dets[u]["tool"]) for t, u in out]
+
+
+def directed_axis(mask, kind):
+    """Main axis of a mask in picture degrees (0 = right, counter-clockwise; picture y is down).
+    ring_handle (scissors): pointing rings -> tip (the rings are the WIDER end). straight: (-90, 90] (no tip).
+    round: None."""
+    if kind == "round":
+        return None
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 5:
+        return None
+    cx, cy = xs.mean(), ys.mean()
+    X = np.vstack([xs - cx, ys - cy])
+    w, v = np.linalg.eigh(np.cov(X))
+    ax = v[:, int(np.argmax(w))]
+    if kind == "ring_handle":
+        t = ax @ X                                        # along the axis
+        perp = np.abs(np.array([-ax[1], ax[0]]) @ X)      # across it
+        wide_pos = perp[t > 0].mean() if (t > 0).any() else 0.0
+        wide_neg = perp[t < 0].mean() if (t < 0).any() else 0.0
+        if wide_pos > wide_neg:                           # the rings are on the + side: the tip is on the - side
+            ax = -ax
+        ang = math.degrees(math.atan2(-ax[1], ax[0]))
+        return round(ang, 1)
+    ang = math.degrees(math.atan2(-ax[1], ax[0]))
+    if ang <= -90:
+        ang += 180
+    elif ang > 90:
+        ang -= 180
+    return round(ang, 1)
