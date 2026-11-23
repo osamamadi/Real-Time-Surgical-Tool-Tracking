@@ -11,7 +11,7 @@ Maybe the camera server can already give the picture without drawing. Only if th
    (put a tool on the tray so Eyes draws something), STOP.
    After each real picture it GETs the same image server (`:4444/`, same path) with other query strings - read-only -
    and saves them in `or_dashboard/data/url_probe/`.
-2. `cd tray_brainision` then `.venv\Scripts\python url_probe_report.py`.
+2. `cd tray_brain\vision` then `.venv\Scripts\python url_probe_report.py`.
    `CLEAN URL: <query>` -> tell me, the dashboard will save that picture as the true clean one (no tablet change).
    `CLEAN URL: none` -> continue with step 1 below.
 
