@@ -156,7 +156,10 @@ class FrameLog:
         try:
             with open(self._path(n, "jpg"), "wb") as f:
                 f.write(jpeg)
+            # "picture": Eyes draws its detections into the picture. Provisional tag from Eyes' list (the dashboard
+            # cannot decode JPEGs); tray_brain/vision/eyes_vs_sam.py re-tags from the pixels ("picture_tag_from").
             self._write(n, {"look": n, "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "view": view, "image": "look_%04d.jpg" % n,
+                            "picture": "eyes_drawing" if eyes else "clean", "picture_tag_from": "eyes_list",
                             "eyes": [{"type": d.type, "x": round(d.x, 1), "y": round(d.y, 1), "z": round(d.z, 2),
                                       "yaw": round(d.yaw, 1)} for d in eyes], "sam": None, "fusion": None})
         except OSError:
