@@ -81,7 +81,7 @@ def lan_addresses():
 def build(argv=None):
     ap = argparse.ArgumentParser(prog="python -m or_dashboard", description="Operating-room tray count dashboard")
     ap.add_argument("--source", nargs="+", default=["sim"], metavar="KIND",
-                    help="sim | replay <log file> | robot   (default: sim)")
+                    help="sim | replay <log file> | robot | pictures [frames folder]   (default: sim)")
     ap.add_argument("--port", type=int, default=8080, help="web page port (default 8080)")
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = reachable from the LAN; 127.0.0.1 = this PC only")
     ap.add_argument("--robot-ip", default=None, help="default: ROBOT_IP from robot_connection/.env, else %s" % ROBOT_IP)
@@ -108,14 +108,20 @@ def build(argv=None):
     a = ap.parse_args(argv)
 
     kind = a.source[0]
-    if kind not in ("sim", "replay", "robot") or (kind == "replay") != (len(a.source) == 2) or len(a.source) > 2:
-        ap.error("--source must be: sim | replay <log file> | robot")
+    if kind not in ("sim", "replay", "robot", "pictures") or (kind == "replay" and len(a.source) != 2) or             (kind in ("sim", "robot") and len(a.source) != 1) or len(a.source) > 2:
+        ap.error("--source must be: sim | replay <log file> | robot | pictures [frames folder]")
+    if kind == "pictures" and a.mode != "monitor":
+        ap.error("--source pictures works with the main screen (--mode monitor)")
     os.makedirs(a.data, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     log = LookLog(os.path.join(a.data, "looks_%s_%s.txt" % (kind, stamp)))
     if kind == "sim":
         source = SimSource(seed=a.seed, log=log)
         every = a.look_every or 2.0
+    elif kind == "pictures":                 # offline: saved pictures, no robot link at all
+        from .pictures import PictureSource
+        source = PictureSource(a.source[1] if len(a.source) == 2 else os.path.join(a.data, "frames"), log)
+        every = 1.0
     elif kind == "replay":
         if not os.path.exists(a.source[1]):
             ap.error("no such log file: %s" % a.source[1])
@@ -127,7 +133,7 @@ def build(argv=None):
         every = a.look_every or 4.0     # not used: the real robot looks only after a button press
     store = Store(os.path.join(a.data, "or_dashboard.sqlite3"))
     names = None if kind == "sim" else os.path.join(TRAY_BRAIN, "tools.json")   # the one name mapping
-    calib = Calibration(os.path.join(a.data, "camera_calib.json")) if kind == "robot" else None
+    calib = Calibration(os.path.join(a.data, "camera_calib.json")) if kind in ("robot", "pictures") else None
     if a.mode == "monitor":
         from .monitor import Monitor
         engine = Monitor(source, store, names_path=names, calib=calib, every=max(1.0, a.every),
@@ -137,14 +143,17 @@ def build(argv=None):
         engine = Engine(source, store, brain_factory(source), look_every=every, shots=a.shots, names_path=names,
                         calib=calib, countdown=max(0.0, a.countdown))
     cam_url = a.camera_url or (camera.DEFAULT_URL if kind == "robot" else None)
-    if cam_url and cam_url.lower() != "none":
+    if kind == "pictures":
+        from .pictures import StaticCamera
+        engine.camera = StaticCamera()
+    elif cam_url and cam_url.lower() != "none":
         engine.camera = camera.CameraFeed(cam_url, every=max(0.1, a.camera_every), log=log)
-    sam_url = a.sam_url or (sam_client.DEFAULT_URL if kind == "robot" else None)
+    sam_url = a.sam_url or (sam_client.DEFAULT_URL if kind in ("robot", "pictures") else None)
     if a.mode == "monitor" and engine.camera is not None and sam_url and sam_url.lower() != "none":
         engine.sam = sam_client.SamClient(sam_url)
         engine.sam_mode = a.sam_mode
     if a.mode == "monitor" and engine.camera is not None:      # dataset: every picture + Eyes (+ SAM when asked)
-        engine.frames = sam_client.FrameLog(os.path.join(a.data, "frames"))
+        engine.frames = sam_client.FrameLog(source.root if kind == "pictures" else os.path.join(a.data, "frames"))
         from .sam_offsets import Offsets
         engine.offsets = Offsets(os.path.join(a.data, "sam_offsets.json"))
         engine.sam_area = sam_area(os.path.join(a.data, "sam_area.json"))
@@ -186,8 +195,11 @@ def main(argv=None):
               if a.sam_mode == "oneshot" else "Eyes | SAM | Both switch"))
     if getattr(engine, "frames", None) is not None:
         print("  frames + Eyes + SAM saved to %s" % engine.frames.root)
-    if engine.camera:
+    if engine.camera and getattr(engine.camera, "url", None):
         print("  camera picture from: %s (read once right after each look, never during LOCATE)" % engine.camera.url)
+    if engine.source.kind == "pictures":
+        print("  OFFLINE: saved pictures from %s - no robot link. Pick a picture at the top, then 'SAM on this"
+              " picture' (start the SAM service first)." % engine.source.root)
     print("  on this PC:        http://localhost:%d" % a.port)
     if a.host == "0.0.0.0":
         for ip in lan_addresses():

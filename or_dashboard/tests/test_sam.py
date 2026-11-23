@@ -428,6 +428,59 @@ class LearnedOffset(unittest.TestCase):
         self.assertEqual(t2, [{"top": "round box", "under": "scissors", "top_i": 0, "under_i": 1}])
 
 
+class OfflinePictures(unittest.TestCase):
+    """--source pictures: saved pictures, the one-shot button, no robot at all."""
+
+    def setUp(self):
+        from or_dashboard.monitor import Monitor
+        from or_dashboard.pictures import PictureSource, StaticCamera
+        from or_dashboard.sources import LookLog
+        from or_dashboard.store import Store
+        self.d = tempfile.mkdtemp()
+        fl = FrameLog(self.d)
+        fl.new_run("run7_20261123_100000")
+        for n in (1, 2):
+            fl.frame(n, JPEG + bytes([n]), [Detection(1, -340, -120, 8, 0), Detection(2, -300, 90, 8, 90)], "eyes")
+        self.log = LookLog(None)
+        self.src = PictureSource(self.d, self.log)
+        store = Store(":memory:")
+        store.save_kit(KIT)
+        self.m = Monitor(self.src, store, z_band=dict(M.Z_BAND), workspace=[])
+        self.m.calib, self.m.camera = Calib(), StaticCamera()
+        self.m.frames = FrameLog(self.d)
+        self.sam = FakeSam(self.m)
+        self.m.sam = self.sam
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_pick_a_picture_and_run_sam(self):
+        P = self.m.snapshot()["pictures"]
+        self.assertEqual([p["key"] for p in P["list"]], ["run7_20261123_100000/look_0001", "run7_20261123_100000/look_0002"])
+        self.assertEqual(P["list"][0]["eyes"], 2)
+        self.assertEqual(self.m.open_picture("run7_20261123_100000/look_0002"), (True, ""))
+        s = self.m.snapshot()
+        self.assertTrue(s["image"].startswith("/camera.jpg"))
+        self.assertEqual(len(s["overlay"]["eyes"]), 2)                    # the saved Eyes items, drawn
+        self.assertFalse(s["can_start"])                                  # no robot: no Start, Grab, AUTO
+        self.assertFalse(s["grab"]["enabled"])
+        self.assertEqual(self.m.sam_shot(), (True, ""))
+        self.m.poll_sam()
+        sh = self.m.snapshot()["shot"]
+        self.assertEqual(sh["state"], "done")
+        self.assertEqual(len(sh["eyes_marks"]), 2)
+        with open(os.path.join(self.d, "run7_20261123_100000", "look_0002.json")) as f:
+            meta = json.load(f)
+        self.assertEqual(len(meta["sam"]["tools"]), 2)                    # saved into THAT picture's json
+        self.assertTrue(self.m.snapshot()["pictures"]["list"][1]["sam"])
+
+    def test_no_robot_and_bad_keys(self):
+        self.assertFalse(self.m.open_picture("../../secret/look_0001")[0])
+        self.assertFalse(self.m.open_picture("run7_20261123_100000/look_0099")[0])
+        self.assertFalse(self.m.start()[0])
+        self.assertRaises(RuntimeError, self.src.arm, "HOME")
+
+
 class Client(unittest.TestCase):
     def test_service_down_is_off(self):
         s = socket.socket()

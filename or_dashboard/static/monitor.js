@@ -215,6 +215,30 @@
     }
     shotView(shot, oneshot);
     poseTable(oneshot && shot && shot.state === "done" ? shot : null);
+    picker();
+  }
+
+  // offline (--source pictures): choose a saved picture
+  var picSig = "";
+  function picker() {
+    var P = S.pictures, sel = $("picSel");
+    sel.hidden = !P;
+    if (!P) return;
+    var sig = P.list.map(function (p) { return p.key + (p.sam ? "*" : ""); }).join("|") + "#" + (P.key || "");
+    if (sig !== picSig) {
+      picSig = sig;
+      sel.textContent = "";
+      var first = el("option", "", P.list.length ? "Choose a saved picture (" + P.list.length + ")" : "No saved pictures");
+      first.value = "";
+      sel.appendChild(first);
+      P.list.forEach(function (p) {
+        var o = el("option", "", p.label);
+        o.value = p.key;
+        sel.appendChild(o);
+      });
+      sel.value = P.key || "";
+    }
+    sel.disabled = sending || !!(S.shot && S.shot.state === "working");
   }
 
   // one-shot: "box on scissors" and x y z Rx Ry Rz per SAM tool, with the difference to Eyes (tools seen alone)
@@ -388,6 +412,7 @@
   $("btnAuto").addEventListener("click", function () { post(S && S.auto && S.auto.on ? "/api/auto/off" : "/api/auto/on"); });
   $("btnNew").addEventListener("click", function () { post("/api/newtray"); });
   $("btnSam").addEventListener("click", function () { post("/api/sam/shot"); });
+  $("picSel").addEventListener("change", function () { if (this.value) post("/api/picture", { key: this.value }); });
   $("shotClose").addEventListener("click", function () { post("/api/sam/close"); });
   Array.prototype.forEach.call(document.querySelectorAll("#srcbar [data-v]"), function (b) {
     b.addEventListener("click", function () { post("/api/source", { source: b.dataset.v }); });

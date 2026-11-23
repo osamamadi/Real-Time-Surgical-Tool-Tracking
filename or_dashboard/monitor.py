@@ -58,7 +58,7 @@ Z_BAND = {"stick": (3.0, 13.0), "scissors": (3.0, 14.0), "round box": (15.0, 35.
 WORKSPACE = [(-508.0, -221.0), (-540.0, 346.0), (-215.0, 336.0), (-186.0, -236.0)]
 WORDS = {"watching": "Watching", "taking": "Taking a picture", "stopped": "Stopped", "notready": "Robot not ready",
          "safety": "Safety stop", "moved": "Arm away - press Start", "away": "Arm away - press Start",
-         "countdown": "Starting", "paused": "Paused"}
+         "countdown": "Starting", "paused": "Paused", "offline": "Offline pictures"}
 VIEWS = ("eyes", "sam", "both")
 SAM_WATCH_ONLY = "SAM mode: watching only"
 NOT_AGREED = "Eyes+SAM not agreed"
@@ -168,6 +168,35 @@ class Monitor:
             self._event("sam", "-", "SAM on the picture of look %s" % self.pic_look)
             return True, ""
 
+    def open_picture(self, key):
+        """Offline (--source pictures): show a saved picture with the Eyes items saved with it."""
+        src = self.source
+        if getattr(src, "kind", "") != "pictures":
+            return False, "Only offline (python -m or_dashboard --source pictures)."
+        with self.lock:
+            if self.shot is not None and self.shot["state"] == "working":
+                return False, "SAM is still working."
+            try:
+                jpeg, eyes, meta = src.load(key)
+                look = int(str(key).rsplit("look_", 1)[1])
+            except (OSError, ValueError, IndexError):
+                return False, "No such picture."
+            self.camera.show(jpeg, (meta.get("time") or "")[11:19])
+            self.look_no = self.pic_look = look
+            self.last_eyes, self.shot, self.picture_key = eyes, None, key
+            if self.frames is not None:                   # the SAM result goes into THIS picture's .json
+                import os
+                self.frames.dir = os.path.join(src.root, str(key).split("/")[0])
+            self._pic_list = None
+            return True, ""
+
+    def _pictures(self):
+        if getattr(self.source, "kind", "") != "pictures":
+            return None
+        if getattr(self, "_pic_list", None) is None:
+            self._pic_list = self.source.pictures()
+        return {"list": self._pic_list, "key": getattr(self, "picture_key", None)}
+
     def sam_close(self):
         with self.lock:
             if self.shot is None:
@@ -197,6 +226,7 @@ class Monitor:
         if self.frames is not None and s["look"] is not None:
             self.frames.sam(s["look"], res, rows, poses=poses, accuracy=acc, on_top=tops)
             self._save_accuracy(s, acc)
+        self._pic_list = None
         self.source.log.add("SAMSHOT look=%s frame=%d run_s=%s %s" % (s["look"], s["fid"], res.get("run_s"), " ".join(
             "%s:%s:%s" % (r["type"], r["verdict"], r["sam"]["score"] if r["sam"] else "-") for r in rows)))
         return True
@@ -941,6 +971,8 @@ class Monitor:
             return self.start()
 
     def _chip(self, st):
+        if self.source.kind == "pictures":
+            return "offline"
         if self.source.kind == "robot":
             word = st.get("word", "")
             if word == "Safety stop":
@@ -1000,13 +1032,14 @@ class Monitor:
             out = [t["name"] for t in self.tools.values() if t["state"] == "out"]
             missing = [{"name": t["name"], "since": t["since"]} for t in self.tools.values() if t["state"] == "missing"]
             unsure = [t["name"] for t in self.tools.values() if t["state"] == "unsure" and t["counted"] is False
-                      and self.look_no > 0]
+                      and self.look_no > 0 and self.source.kind != "pictures"]
             return {"mode": "monitor", "phase": self.phase, "chip": {"state": chip, "word": (self.where.replace("->", "→")
                                                                           if self.where and chip in ("moving", "paused")
                                                                           else WORDS.get(chip, chip))},
                     "image": pic_url,
                     "picture": {"taken": self.camera.taken if self.camera else None},
                     "source": self._source_info(), "who": who, "shot": self._shot_info(),
+                    "pictures": self._pictures(),
                     "overlay": {"eyes": eye_marks, "sam": sam_marks, "size": sam_size},
                     "count": {"on": on, "kit": total, "ok": on == total and all(
                         t["state"] in ("on", "back") for t in self.tools.values())},
