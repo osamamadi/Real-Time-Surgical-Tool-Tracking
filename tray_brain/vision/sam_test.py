@@ -5,6 +5,9 @@
     options: --out DIR (default vision/out/<folder name>)   --modes text,exemplar   --limit N   --dtype bf16
 
 Ground truth comes from the capture.py .json next to each picture (tools on the tray, the top tool of an overlap).
+Pairs: when a picture has a *_clean.jpg copy (Eyes' drawing removed: robot SNAP or eyes_clean.py), SAM runs ONCE, on
+the clean copy, and the same masks are written as the labels of BOTH pictures (same camera frame, same geometry), so
+training gets the clean and the original picture with identical labels ("label_from" in the label json).
 Pictures without one are segmented but left out of the percentages.
 
 Out:  <out>/labels/<name>.json     one per picture: size, detections (tool, score, box, polygons, source)
@@ -31,8 +34,15 @@ def name_for(path, root):
     return os.path.splitext(rel)[0].replace("\\", "__").replace("/", "__")
 
 
+def original_of(path):
+    """look_0002_clean.jpg -> look_0002.jpg (the picture with Eyes' drawing), else None."""
+    stem, ext = os.path.splitext(path)
+    return stem[:-len("_clean")] + ext if stem.endswith("_clean") else None
+
+
 def truth_for(path):
     """{'on_tray': set(tool), 'top': tool or None, 'scene': str} from capture.py's json, or None."""
+    path = original_of(path) or path                                  # a *_clean.jpg has its original's truth
     meta = load_json(os.path.splitext(path)[0] + ".json")
     if not meta or "truth" not in meta:
         return None
@@ -109,17 +119,27 @@ def main(argv=None):
     print("%s, loaded in %.1f s; %d pictures; modes %s; exemplars: %s"
           % (seg.name, seg.load_s, len(files), ",".join(modes), ", ".join(ex) or "none (make_exemplars.py)"))
 
+    have = set(os.path.abspath(f) for f in files)
+    # an original whose *_clean.jpg copy is in the folder is labelled together with that copy
+    files = [f for f in files if os.path.abspath(os.path.splitext(f)[0] + "_clean.jpg") not in have]
     rows, times = [], []
     for i, path in enumerate(files, 1):
         img = Image.open(path)
         dets, tm = detect(seg, img, ex, modes)
         times.append(tm["total_s"])
+        targets = [(path, "self")]
+        orig = original_of(path)
+        if orig and os.path.abspath(orig) in have:
+            targets.append((orig, "clean copy " + os.path.basename(path)))
+        for tp, src in targets:
+            timg = img if tp == path else Image.open(tp)
+            nm_t = name_for(tp, a.folder)
+            save_json(os.path.join(out, "labels", nm_t + ".json"), {
+                "image": os.path.abspath(tp), "image_rel": os.path.relpath(tp, a.folder).replace("\\", "/"),
+                "width": timg.width, "height": timg.height, "model": seg.name, "time": tm, "label_from": src,
+                "detections": [{k: v for k, v in d.items() if k != "_mask"} for d in dets]})
+            overlay(timg, dets).save(os.path.join(out, "overlays", nm_t + "_overlay.jpg"), quality=88)
         nm = name_for(path, a.folder)
-        save_json(os.path.join(out, "labels", nm + ".json"), {
-            "image": os.path.abspath(path), "image_rel": os.path.relpath(path, a.folder).replace("\\", "/"),
-            "width": img.width, "height": img.height, "model": seg.name, "time": tm,
-            "detections": [{k: v for k, v in d.items() if k != "_mask"} for d in dets]})
-        overlay(img, dets).save(os.path.join(out, "overlays", nm + "_overlay.jpg"), quality=88)
         rows.append({"name": nm, "truth": truth_for(path), "tools": [d["tool"] for d in dets]})
         print("  [%d/%d] %-40s %5.1f s  %s" % (i, len(files), nm[:40], tm["total_s"],
                                               ", ".join("%s %.2f" % (d["tool"], d["score"]) for d in dets) or "-"))

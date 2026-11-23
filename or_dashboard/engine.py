@@ -53,7 +53,7 @@ MAX_PRESS_LOOKS = START_MAX + 1
 # the robot checks again and refuses on its own.
 ARM = {"hover_z": 100.0, "hover_min": 50.0, "tool_clear": 50.0, "min_r": 200.0, "max_r": 400.0,
        "box": 450.0, "z_max": 500.0, "reach": 440.0, "shoulder_z": 152.0, "match_mm": 15.0}
-ARM_VERSIONS = ("v3-armguide", "v4-monitor")
+ARM_VERSIONS = ("v3-armguide", "v4-monitor", "v5-snap")
 
 ROBOT = {"live": "Live", "stopped": "Stopped", "offline": "No robot", "safety": "Safety stop"}
 SHORT_Q = {"lost": "Still on the tray?", "unseen": "Still on the tray?", "double": "Did it leave too?",
@@ -258,7 +258,7 @@ class Engine:
         try:
             if p["kind"] == "hover":
                 return self._arm_move(p["cmd"], p["where"], p["track"])
-            if p["kind"] == "look" and (self.arm or {}).get("step") == "interrupted" and                     getattr(self.source, "version", None) == "v4-monitor":
+            if p["kind"] == "look" and (self.arm or {}).get("step") == "interrupted" and                     getattr(self.source, "version", None) in ("v4-monitor", "v5-snap"):
                 if not self._arm_move("HOME", "Arm -> camera pose", None):   # v4: HOME lifts straight up first
                     return False
             if p["kind"] in ("picked", "home"):

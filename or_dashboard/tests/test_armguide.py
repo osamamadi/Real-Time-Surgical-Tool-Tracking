@@ -54,7 +54,15 @@ class FakeRobotV3(threading.Thread):
             self.got.append(cmd)
             if cmd == "PING":
                 say("OK PING " + self.version)
-            elif cmd in ("LOCATE", "WATCH") and (cmd == "LOCATE" or self.version == "v4-monitor"):
+            elif cmd == "SNAP" and self.version == "v5-snap":
+                if self.hovered:
+                    say("ERR SNAP arm_not_home (send HOME first)")
+                elif not self.at_pose:
+                    say("ERR SNAP not_at_camera_pose")
+                else:
+                    say("STEP Eyes Locate clean")
+                    say("OK SNAP")
+            elif cmd in ("LOCATE", "WATCH") and (cmd == "LOCATE" or self.version in ("v4-monitor", "v5-snap")):
                 if self.hovered:
                     say("ERR %s arm_not_home (send HOME first)" % cmd)
                     continue

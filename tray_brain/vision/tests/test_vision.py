@@ -271,6 +271,28 @@ class TestOverlaps(unittest.TestCase):
         self.assertIsNone(E.directed_axis(m, "round"))
 
 
+class TestEyesClean(Tmp):
+    def test_mask_and_inpaint_never_overwrite(self):
+        import cv2
+        import eyes_clean
+        img = np.full((120, 200, 3), (150, 130, 100), np.uint8)                      # BGR: the blue-grey table
+        cv2.rectangle(img, (80, 40), (130, 90), (200, 200, 200), -1)                  # a bright solid tool: keep
+        cv2.line(img, (10, 10), (190, 10), (255, 255, 255), 2)                        # white outline: remove
+        cv2.line(img, (10, 100), (100, 100), (50, 35, 170), 2)                        # red axis: remove
+        cv2.line(img, (150, 20), (150, 110), (126, 182, 161), 2)                      # yellow frame: remove
+        p = os.path.join(self.d, "look_0001.jpg")
+        cv2.imwrite(p, img, [cv2.IMWRITE_JPEG_QUALITY, 98])
+        before = open(p, "rb").read()
+        out, px = eyes_clean.clean_one(p)
+        self.assertEqual(open(p, "rb").read(), before)                               # the original is untouched
+        m = eyes_clean.overlay_mask(img)
+        self.assertTrue(m[10, 50] and m[100, 50] and m[60, 150])
+        self.assertFalse(m[65, 105])                                                  # the solid tool stays
+        c = cv2.imread(out).astype(int)
+        self.assertLess(abs(c[10, 50] - np.array([150, 130, 100])).max(), 40)         # filled with table
+        self.assertEqual(eyes_clean.clean_one(p), (out, None))                       # done once, not again
+
+
 class TestVerify(Tmp):
     def test_safetensors_check(self):
         import struct

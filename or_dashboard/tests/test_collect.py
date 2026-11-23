@@ -26,6 +26,7 @@ class Collect(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.c = Collector(self.src, lambda: self.pic, monitor=self.m, root=self.root, countdown=0.0, gap=0.0,
                            rng=random.Random(1))
+        self.c.auto_clean = False                             # no background clean-up process in tests
         self.m.collector = self.c
 
     def tearDown(self):
@@ -158,6 +159,63 @@ class Collect(unittest.TestCase):
         self.assertIn("Arm moved", self.c.message)
         self.assertEqual(self.sent(), ["LOCATE", "WATCH"])    # the robot refused the WATCH: no travel
         self.assertEqual(self.c.scenes, [])
+
+
+class CollectSnapV5(unittest.TestCase):
+    """robot_v5: every shot = WATCH + SNAP; the SNAP picture is saved as shot_k_clean.jpg (no Eyes drawing)."""
+
+    def setUp(self):
+        from or_dashboard.monitor import Monitor
+        from or_dashboard.sources import LookLog, RobotSource
+        from or_dashboard.store import Store
+        from or_dashboard.tests.test_armguide import FakeRobotV3
+        from or_dashboard.tests.test_robot import FakeDashboard, free_port, wait_for
+        self.dash_port, self.robot_port = free_port(), free_port()
+        self.dash = FakeDashboard(self.dash_port)
+        self.dash.start()
+        self.log = LookLog(None)
+        self.src = RobotSource("127.0.0.1", port=self.robot_port, dash_port=self.dash_port, log=self.log,
+                               poll_every=0.1, bind="127.0.0.1")
+        self.robot = FakeRobotV3(self.robot_port, TMS.Camera(), version="v5-snap", move_time=0.02)
+        self.robot.start()
+        self.assertTrue(wait_for(lambda: self.src.state()["ready"] and self.src.version == "v5-snap"))
+        store = Store(":memory:")
+        store.save_kit(TMS.KIT)
+        self.m = Monitor(self.src, store, countdown=0.0, every=0.0, z_band={}, workspace=[])
+        self.pic = Cam()
+        self.root = tempfile.mkdtemp()
+        self.c = Collector(self.src, lambda: self.pic, monitor=self.m, root=self.root, countdown=0.0, gap=0.0,
+                           rng=random.Random(2))
+        self.c.auto_clean = False
+
+    def tearDown(self):
+        self.src.close()
+        self.dash.close()
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_watch_then_snap_and_clean_saved(self):
+        self.c.start()
+        self.c.step()
+        self.c.ready()
+        self.c.step()
+        cmds = [c for c in self.robot.got if c in ("LOCATE", "WATCH", "SNAP")]
+        self.assertEqual(cmds, ["LOCATE", "WATCH", "SNAP", "WATCH", "SNAP", "WATCH", "SNAP"])
+        day = os.path.join(self.root, self.c.day)
+        d = [x for x in os.listdir(day) if x.startswith("scene_")][0]
+        files = sorted(os.listdir(os.path.join(day, d)))
+        self.assertIn("shot_1_clean.jpg", files)
+        self.assertIn("shot_3_clean.jpg", files)
+        with open(os.path.join(day, d, "shot_1.json")) as f:
+            meta = json.load(f)
+        self.assertEqual((meta["clean_file"], meta["clean_method"]), ("shot_1_clean.jpg", "eyes_snap"))
+        self.assertTrue(self.c.message.startswith("Saved ✓"))
+
+    def test_guard_snap_only_in_watch_mode(self):
+        from robot_guard import is_allowed
+        self.assertTrue(is_allowed("SNAP", allow_watch=True))
+        self.assertFalse(is_allowed("SNAP"))
+        self.assertFalse(is_allowed("SNAP", allow_arm=True))
+        self.assertFalse(is_allowed("snap", allow_watch=True))
 
 
 if __name__ == "__main__":

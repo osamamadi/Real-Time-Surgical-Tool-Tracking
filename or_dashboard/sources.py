@@ -29,7 +29,9 @@ VALID_LOCATE = ("OK", "ERR LOCATE no_object", "ERR LOCATE no_reachable_tool", "E
                 "ERR WATCH no_reachable_tool")
 EV_REMOVED = re.compile(r"^EV look=\d+ removed=(#\d+|none)$")
 REPLY_TIMEOUT = 90.0
-ARM_VERSIONS = ("v3-armguide", "v4-monitor")
+ARM_VERSIONS = ("v3-armguide", "v4-monitor", "v5-snap")
+WATCH_VERSIONS = ("v4-monitor", "v5-snap")     # the robot script knows WATCH
+SNAP_VERSIONS = ("v5-snap",)                   # ... and SNAP (a clean picture, tray_brain/robot_v5)
 PICK_KINDS = ("pick", "extract", "push", "human")
 
 
@@ -370,7 +372,7 @@ class RobotSource:
                     continue
             self.log.add("<- %s" % hello)
             self.log.add("robot connected from %s" % addr[0])
-            for v in ("v4-monitor", "v3-armguide"):
+            for v in ("v5-snap", "v4-monitor", "v3-armguide"):
                 if v in hello:
                     self.version = v
                     break
@@ -475,7 +477,7 @@ class RobotSource:
             raise NotReady("robot is %s (%s)" % (word.lower(), detail))
         out = []
         for s in range(first, first + k):
-            if watch and self.version != "v4-monitor":
+            if watch and self.version not in WATCH_VERSIONS:
                 raise NotReady("the robot script does not know WATCH (deploy v4 first)")
             final, items = self.command("WATCH" if watch else "LOCATE", allow_watch=watch)
             if final.startswith("ERR WATCH not_at_camera_pose"):
@@ -495,6 +497,23 @@ class RobotSource:
                 raise LookFailed("camera answered: %s" % final)
             out.append(dets)
         return out
+
+    def snap(self):
+        """v5: SNAP = the camera takes a picture with Eyes task "clean" (nothing drawn on it). The robot refuses it
+        unless the arm is already at the camera pose; the tool list is not touched. Through robot_guard (watch)."""
+        if self.version not in SNAP_VERSIONS:
+            raise NotReady("the robot script does not know SNAP (robot_v5 not deployed)")
+        st = query_dashboard(self.robot_ip, self.dash_port)
+        self.status = st
+        word, detail = robot_word(st, self.conn is not None)
+        if word != "Working":
+            raise NotReady("robot is %s (%s)" % (word.lower(), detail))
+        final, _ = self.command("SNAP", allow_watch=True)
+        if final.startswith("ERR SNAP not_at_camera_pose"):
+            raise NotAtPose("the arm is not at the camera pose")
+        if not final.startswith("OK SNAP"):
+            raise LookFailed("camera answered: %s" % final)
+        return final
 
     def close(self):
         self.stop.set()

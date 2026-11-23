@@ -43,7 +43,7 @@ class PictureSource:
             if not os.path.isdir(d):
                 continue
             for f in sorted(os.listdir(d)):
-                if not f.endswith(".jpg"):
+                if not f.endswith(".jpg") or f.endswith("_clean.jpg"):
                     continue
                 stem = f[:-4]
                 meta = self.meta(run + "/" + stem) or {}

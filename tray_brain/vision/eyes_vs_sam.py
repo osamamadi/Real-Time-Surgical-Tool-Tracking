@@ -102,7 +102,8 @@ def main(argv=None):
     rows = []
     for run in runs:
         d = os.path.join(a.frames, run)
-        looks = sorted(f for f in os.listdir(d) if f.startswith("look_") and f.endswith(".jpg"))
+        looks = sorted(f for f in os.listdir(d) if f.startswith("look_") and f.endswith(".jpg")
+                       and not f.endswith("_clean.jpg"))
         for i, f in enumerate(looks, 1):
             jp, js = os.path.join(d, f), os.path.join(d, f[:-4] + ".json")
             meta = json.load(open(js, encoding="utf-8")) if os.path.exists(js) else {"eyes": []}
