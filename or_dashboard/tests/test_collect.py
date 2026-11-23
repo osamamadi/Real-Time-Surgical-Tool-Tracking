@@ -1,0 +1,127 @@
+"""/collect against the fake v4 robot over a real socket: LOCATE once, then WATCH only; scenes saved with truth;
+same-scene check; undo; targets; and the main screen and /collect never look at the same time."""
+import json
+import os
+import random
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+
+import or_dashboard                                          # noqa: E402,F401
+from or_dashboard.collect import CATEGORIES, Collector       # noqa: E402
+from or_dashboard.tests import test_main_screen as TMS       # noqa: E402
+from or_dashboard.tests.test_sam import Cam                  # noqa: E402
+
+
+class Collect(unittest.TestCase):
+    tearDown_ = TMS.MainScreen.tearDown
+
+    def setUp(self):
+        TMS.MainScreen.setUp(self)
+        self.eyes = self.cam                                  # what the fake robot's Eyes sees (tools dict)
+        self.pic = Cam()                                      # the camera picture feed
+        self.root = tempfile.mkdtemp()
+        self.c = Collector(self.src, lambda: self.pic, monitor=self.m, root=self.root, countdown=0.0, gap=0.0,
+                           rng=random.Random(1))
+        self.m.collector = self.c
+
+    def tearDown(self):
+        self.tearDown_()
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def sent(self):
+        return [c for c in self.robot.got if c in ("LOCATE", "WATCH") or c.startswith(("HOVER", "HOME", "PLACE"))]
+
+    def scene(self):
+        self.assertEqual(self.c.ready(), (True, ""))
+        self.c.step()
+
+    def test_locate_once_then_watch_only_and_saved_with_truth(self):
+        self.assertEqual(self.c.start(), (True, ""))
+        self.c.step()                                        # countdown over: the first look
+        self.assertEqual(self.sent(), ["LOCATE"])
+        self.assertEqual(self.c.state, "ready")
+        card = self.c.card
+        self.scene()
+        self.assertEqual(self.sent(), ["LOCATE", "WATCH", "WATCH", "WATCH"])
+        day = os.path.join(self.root, self.c.day)
+        d = os.listdir(day)
+        self.assertEqual(len(d), 1)
+        self.assertTrue(d[0].startswith("scene_001_" + card["category"]))
+        files = sorted(os.listdir(os.path.join(day, d[0])))
+        self.assertEqual(files, ["scene.json", "shot_1.jpg", "shot_1.json", "shot_2.jpg", "shot_2.json",
+                                 "shot_3.jpg", "shot_3.json"])
+        with open(os.path.join(day, d[0], "shot_2.json")) as f:
+            meta = json.load(f)
+        self.assertEqual(meta["card"], card["title"])
+        self.assertEqual(sorted(t["tool"] for t in meta["truth"]["on_tray"]), sorted(card["tools"]))
+        self.assertIn(meta["picture"], ("clean", "eyes_drawing"))
+        self.assertEqual(len(meta["eyes"]["items"]), 3)      # the fake tray: 3 tools seen
+        self.assertIn(meta["scene"], ("overlap", "touching", "apart"))
+        s = self.c.snapshot()
+        self.assertEqual((s["scenes"], s["pictures"], s["saved_n"]), (1, 3, 1))
+        self.assertTrue(s["picture"].startswith("/collect/pic?scene=scene_001_"))
+        self.assertIsNotNone(self.c.picture(d[0], "shot_1.jpg"))
+        self.assertIsNone(self.c.picture("../x", "shot_1.jpg"))
+
+    def test_same_scene_is_caught_then_keep_or_discard(self):
+        self.c.start()
+        self.c.step()
+        self.scene()
+        self.scene()                                          # nothing moved on the fake tray
+        self.assertEqual(self.c.state, "same")
+        self.assertEqual(self.c.keep_same(False), (True, ""))
+        self.assertEqual(len(self.c.scenes), 1)
+        self.scene()
+        self.assertEqual(self.c.keep_same(True), (True, ""))
+        self.assertEqual(len(self.c.scenes), 2)
+        del self.eyes.tools[1]                                # now really rearranged
+        self.scene()
+        self.assertEqual((self.c.state, len(self.c.scenes)), ("ready", 3))
+
+    def test_undo_deletes_the_last_scene(self):
+        self.c.start()
+        self.c.step()
+        self.scene()
+        self.assertEqual(self.c.undo(), (True, ""))
+        self.assertEqual(os.listdir(os.path.join(self.root, self.c.day)), [])
+        self.assertEqual(self.c.snapshot()["scenes"], 0)
+        self.assertFalse(self.c.undo()[0])
+
+    def test_targets_and_balanced_cards(self):
+        self.assertEqual({k: t for k, _, t, _ in CATEGORIES}["empty"], 5)
+        self.assertIn("Stick ON round box", [c[0] for k, _, _, cards in CATEGORIES for c in cards])
+        for k in self.c.targets:
+            self.c.set_target(k, 0)
+        self.assertIsNone(self.c.next_card())
+        self.c.set_target("alone", 2)
+        self.assertEqual(self.c.next_card()["category"], "alone")
+
+    def test_main_screen_and_collect_exclude_each_other(self):
+        self.assertEqual(self.c.start(), (True, ""))
+        ok, why = self.m.start()
+        self.assertFalse(ok)
+        self.assertIn("/collect", why)
+        self.assertFalse(self.m.snapshot()["can_start"])
+        self.c.stop()
+        self.assertTrue(self.m.start()[0])
+        ok, why = self.c.start()
+        self.assertFalse(ok)
+        self.assertIn("main screen", why)
+
+    def test_arm_moved_stops_with_nothing_moved(self):
+        self.c.start()
+        self.c.step()
+        self.robot.at_pose = False                            # someone moved the arm
+        self.scene()
+        self.assertEqual(self.c.state, "stopped")
+        self.assertIn("Arm moved", self.c.message)
+        self.assertEqual(self.sent(), ["LOCATE", "WATCH"])    # the robot refused the WATCH: no travel
+        self.assertEqual(self.c.scenes, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

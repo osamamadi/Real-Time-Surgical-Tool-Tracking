@@ -157,6 +157,9 @@ def build(argv=None):
         from .sam_offsets import Offsets
         engine.offsets = Offsets(os.path.join(a.data, "sam_offsets.json"))
         engine.sam_area = sam_area(os.path.join(a.data, "sam_area.json"))
+    if a.mode == "monitor" and kind == "robot":               # /collect: same robot link, never at the same time
+        from .collect import Collector
+        engine.collector = Collector(source, lambda: engine.camera, monitor=engine)
     from ports import PortBusy, busy_message, is_busy_error
     try:
         httpd = serve(engine, a.host, a.port)
@@ -184,6 +187,8 @@ def main(argv=None):
         print("Cannot start: %s" % e)
         sys.exit(1)
     engine.run_forever()
+    if getattr(engine, "collector", None) is not None:
+        engine.collector.run_forever()
     if engine.camera:
         engine.camera.start()
     sam = getattr(engine, "sam", None)
@@ -205,6 +210,8 @@ def main(argv=None):
         for ip in lan_addresses():
             print("  from another screen: http://%s:%d" % (ip, a.port))
     print("  engineer page:     http://localhost:%d/engineer" % a.port)
+    if getattr(engine, "collector", None) is not None:
+        print("  collect data:      http://localhost:%d/collect" % a.port)
     if engine.source.kind == "robot":
         print("  waiting for the robot on port %d - press Play on test.urp" % a.robot_port)
         if a.mode == "monitor":
@@ -226,6 +233,8 @@ def main(argv=None):
             engine.camera.close()
         if sam is not None:
             sam.close()
+        if getattr(engine, "collector", None) is not None:
+            engine.collector.shutdown()
         engine.shutdown()
         engine.source.close()
         engine.source.log.close()

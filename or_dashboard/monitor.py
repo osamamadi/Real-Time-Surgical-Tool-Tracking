@@ -552,6 +552,9 @@ class Monitor:
         with self.lock:
             if self.phase != "stopped":
                 return False, "Already watching."
+            col = getattr(self, "collector", None)
+            if col is not None and col.active:           # /collect owns the robot looks right now
+                return False, "Collect data is running (/collect): press STOP there first."
             st = self.source.state()
             if not st.get("ready"):
                 return False, "Robot not ready."
@@ -1054,7 +1057,8 @@ class Monitor:
                              and self.view != "sam" and (self.view == "eyes" or self.sam_drives())},
                     "take": take, "allout": allout,
                     "H": self.calib.H if self.calib is not None and self.calib.valid else None,
-                    "can_start": self.phase == "stopped" and bool(st.get("ready")),
+                    "can_start": self.phase == "stopped" and bool(st.get("ready")) and not (
+                        getattr(self, "collector", None) is not None and self.collector.active),
                     "can_stop": self.phase != "stopped" or self.press is not None}
 
     def _map(self):

@@ -75,6 +75,16 @@ Switch at the top of the main screen: **Eyes | SAM | Both**
 - Dataset: every picture + Eyes items, and the SAM result + fusion when it comes:
   `or_dashboard/data/frames/run<id>_<time>/look_NNNN.jpg` + `.json`.
 
+## Collect data (/collect, robot only)
+
+`http://localhost:8080/collect` - many varied training pictures, no file handling. Start = 3 s "Hands out", one
+LOCATE (the arm may go to its camera pose); after that WATCH only. A card says what to arrange (balanced over the
+categories, with a random angle / place; targets 15 each, empty tray 5, editable). READY (or Space) = 3 s "Hands
+out", 3 WATCH looks, beep, saved in `tray_brain/vision/dataset/raw/<date>/scene_<nnn>_<category>/` (pictures, Eyes
+items, the card = the truth, clean / eyes_drawing). Skip card, Pause, Undo last scene, a warning when Eyes sees the
+tools exactly where they were in the last scene. The main screen and /collect never look at the same time.
+At STOP: a summary and the SAM 3 labelling command for the day's folder.
+
 ## The pages
 
 | Address | Who it is for |

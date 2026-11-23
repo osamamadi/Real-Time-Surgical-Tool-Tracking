@@ -1,0 +1,69 @@
+/* /collect: tokens, the picture, the status chip, the countdown and the Start / STOP buttons come from
+   live.css + monitor.css (the main screen). Only what is new here. */
+.col .side { gap: clamp(10px, 1.4vh, 18px); overflow-y: auto; }
+.ctop { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ctot { font-weight: 700; font-size: clamp(22px, min(5cqi, 3.2vh), 34px); font-variant-numeric: tabular-nums; }
+.clink { color: var(--muted); font-weight: 600; font-size: clamp(15px, min(3.4cqi, 2.1vh), 20px); }
+.clink:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.card { flex: none; display: flex; flex-direction: column; gap: 6px; padding: clamp(14px, 2vh, 24px) clamp(16px, 4cqi, 28px);
+  border-radius: var(--r-panel); background: color-mix(in srgb, var(--blue) 10%, var(--surface));
+  box-shadow: inset 0 0 0 3px var(--blue); }
+.card-k { color: var(--muted); font-weight: 600; font-size: clamp(16px, min(3.6cqi, 2.2vh), 22px); }
+.card-t { font-weight: 800; line-height: 1.05; font-size: clamp(34px, min(8.6cqi, 5.6vh), 64px); color: var(--ink); }
+.card-h { font-weight: 600; color: var(--blue); font-size: clamp(20px, min(4.6cqi, 2.9vh), 32px); }
+.card-h:empty { display: none; }
+.card[data-s="done"] { box-shadow: inset 0 0 0 3px var(--green); background: color-mix(in srgb, var(--green) 10%, var(--surface)); }
+
+.ready { flex: none; min-height: clamp(96px, 13vh, 150px); border: 0; border-radius: var(--r-ctl); cursor: pointer;
+  font: inherit; font-weight: 800; font-size: clamp(44px, min(11cqi, 7vh), 80px); letter-spacing: .04em;
+  background: var(--green); color: var(--ground); }
+.ready small { font-size: .32em; font-weight: 700; opacity: .7; letter-spacing: 0; vertical-align: middle; margin-left: .4em; }
+.ready:disabled { background: var(--surface); color: var(--dim); box-shadow: inset 0 0 0 2px var(--line); cursor: default; }
+.ready:focus-visible, .cbtn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.cbtns { flex: none; display: flex; gap: 10px; flex-wrap: wrap; }
+.cbtn { flex: 1 1 0; min-height: 56px; padding: 0 14px; border: 0; border-radius: var(--r-ctl); cursor: pointer; font: inherit;
+  font-weight: 700; font-size: clamp(17px, min(3.8cqi, 2.4vh), 24px); color: var(--ink); background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--line); }
+.cbtn:disabled { color: var(--dim); cursor: default; }
+.cbtn[aria-pressed="true"] { color: var(--orange); box-shadow: inset 0 0 0 2px var(--orange); }
+
+.same { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-ctl);
+  color: var(--orange); font-weight: 700; font-size: clamp(18px, min(4cqi, 2.5vh), 26px);
+  background: color-mix(in srgb, var(--orange) 10%, var(--surface)); box-shadow: inset 0 0 0 2px var(--orange); }
+.same[hidden] { display: none; }
+
+.cats { flex: none; list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cat { display: grid; grid-template-columns: minmax(7.5em, auto) minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  font-weight: 600; font-size: clamp(17px, min(3.8cqi, 2.4vh), 24px); }
+.cat-bar { height: 14px; border-radius: 7px; background: var(--line); overflow: hidden; }
+.cat-bar i { display: block; height: 100%; background: var(--blue); border-radius: inherit; }
+.cat[data-done="1"] .cat-bar i { background: var(--green); }
+.cat[data-next="1"] .cat-l { color: var(--blue); }
+.cat-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cat-n input { width: 3.2em; min-height: 36px; font: inherit; color: var(--ink); background: var(--surface); text-align: center;
+  border: 2px solid var(--line); border-radius: 8px; }
+.cat-n input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+.summary { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-ctl);
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--green); }
+.summary[hidden] { display: none; }
+.sum-h { font-weight: 700; font-size: clamp(18px, min(4cqi, 2.5vh), 26px); }
+.sum-cmd { display: block; padding: 10px 12px; border-radius: 8px; background: var(--ground); color: var(--green);
+  font-size: clamp(13px, min(2.9cqi, 1.8vh), 17px); overflow-wrap: anywhere; }
+
+.strip { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 2; margin: 0; padding: 0; list-style: none;
+  display: flex; gap: 8px; overflow: hidden; }
+.strip li { flex: none; width: clamp(80px, 9vw, 140px); border-radius: 8px; overflow: hidden; background: var(--black);
+  box-shadow: 0 0 0 2px var(--line); position: relative; }
+.strip li:first-child { box-shadow: 0 0 0 3px var(--green); }
+.strip img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.strip span { position: absolute; left: 4px; top: 3px; padding: 0 5px; border-radius: 4px; background: var(--ground);
+  color: var(--ink); font-weight: 700; font-size: 13px; }
+.mon .status[data-s="shooting"] { color: var(--blue); }
+.mon .status[data-s="shooting"] .status-mark { border-style: dashed; animation: spin 1.6s linear infinite; }
+.mon .status[data-s="ready"] .status-mark { background: var(--green); border-color: var(--green); }
+.mon .status[data-s="paused"] { color: var(--orange); }
+.ready[hidden], .cbtn[hidden] { display: none; }
+.mon .notice.is-ok { color: var(--green); }

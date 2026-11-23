@@ -15,10 +15,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import HERE
 
 STATIC = os.path.join(HERE, "static")
-PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html"}
+PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html",
+         "/collect": "collect.html"}
 FILES = {"or.css": "text/css", "live.css": "text/css", "live.js": "application/javascript", "kit.js": "application/javascript",
          "engineer.js": "application/javascript", "draw.js": "application/javascript",
-         "map.js": "application/javascript", "monitor.js": "application/javascript", "monitor.css": "text/css"}
+         "map.js": "application/javascript", "monitor.js": "application/javascript", "monitor.css": "text/css",
+         "collect.js": "application/javascript", "collect.css": "text/css"}
 MAX_BODY = 64 * 1024
 
 
@@ -56,6 +58,17 @@ def make_handler(engine):
                 return self._file(path[8:], FILES[path[8:]])
             if path == "/api/state":
                 return self._json(engine.snapshot())
+            col = getattr(engine, "collector", None)
+            if path == "/collect" and col is None:
+                return self._send(404, "Collect data needs the main screen with the robot (--source robot)", "text/plain")
+            if path == "/api/collect/state" and col is not None:
+                return self._json(col.snapshot())
+            if path == "/collect/pic" and col is not None:
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[-1].split("&") if "=" in kv)
+                jpeg = col.picture(q.get("scene", ""), q.get("shot", ""))
+                if jpeg is None:
+                    return self._send(404, "no such picture", "text/plain")
+                return self._send(200, jpeg, "image/jpeg")
             if path == "/api/engineer":
                 return self._json(engine.engineer())
             if path == "/camera.jpg":                # the newest camera frame; the screens never reach the camera
@@ -115,6 +128,19 @@ def make_handler(engine):
                 "/api/calib/clear": lambda: engine.calib_clear(),
                 "/api/shape": lambda: engine.set_shape(body.get("type"), body.get("shape") or {}),
             }
+            col = getattr(engine, "collector", None)
+            if path.startswith("/api/collect/") and col is not None:
+                acts = {"start": col.start, "stop": col.stop, "ready": col.ready, "skip": col.skip, "pause": col.pause,
+                        "undo": col.undo, "keep": lambda: col.keep_same(True), "discard": lambda: col.keep_same(False),
+                        "target": lambda: col.set_target(str(body.get("category", "")), body.get("n"))}
+                f = acts.get(path[len("/api/collect/"):])
+                if f is None:
+                    return self._send(404, "not found", "text/plain")
+                try:
+                    ok, err = f()
+                except (TypeError, ValueError):
+                    ok, err = False, "bad request"
+                return self._json({"ok": ok, "error": err})
             fn = actions.get(path)
             needs = {"/api/start": "start", "/api/stop": "stop", "/api/grab": "grab", "/api/auto/on": "auto_on", "/api/auto/off": "auto_off_",
                      "/api/newtray": "new_tray", "/api/source": "set_source", "/api/press": "press",
