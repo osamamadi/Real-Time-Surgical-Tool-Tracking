@@ -29,3 +29,6 @@ tray_brain/vision/runs/
 tray_brain/vision/vision_colab.zip
 tray_brain/vision/freeze_all.txt
 tray_brain/vision/*.pt
+
+# Data archived before a reset (moved, never deleted)
+archive/
