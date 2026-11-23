@@ -17,9 +17,9 @@ EXEMPLAR_DIR = os.path.join(HERE, "exemplars")
 # Class ids follow the Eyes camera types in tools.json (type 1 = stick, 2 = scissors, 3 = round box),
 # YOLO class = type - 1. Text prompts are tried in order; SAM 3 takes short noun phrases.
 TOOLS = {
-    "stick":     {"type": 1, "yolo": 0, "prompts": ["metal stick", "surgical forceps", "tweezers"]},
-    "scissors":  {"type": 2, "yolo": 1, "prompts": ["surgical scissors", "scissors", "clamp"]},
-    "round box": {"type": 3, "yolo": 2, "prompts": ["round box", "round container", "small round lid"]},
+    "stick":     {"type": 1, "yolo": 0, "prompts": ["stick", "tweezers"]},
+    "scissors":  {"type": 2, "yolo": 1, "prompts": ["scissors"]},
+    "round box": {"type": 3, "yolo": 2, "prompts": ["round box"]},
 }
 TYPE_TO_TOOL = {v["type"]: k for k, v in TOOLS.items()}
 YOLO_NAMES = [k for k, _ in sorted(TOOLS.items(), key=lambda kv: kv[1]["yolo"])]
@@ -56,6 +56,33 @@ def free_ram_gb():
     except Exception:
         return None
     return None
+
+
+def process_ram_gb():
+    """(current, peak) memory of THIS process in GB (Windows working set / Linux RSS), or (None, None)."""
+    try:
+        if platform.system() == "Windows":
+            import ctypes
+            from ctypes import wintypes
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+            c = PMC()
+            c.cb = ctypes.sizeof(PMC)
+            h = ctypes.windll.kernel32.GetCurrentProcess()
+            ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(c), c.cb)
+            return c.WorkingSetSize / 1024 ** 3, c.PeakWorkingSetSize / 1024 ** 3
+        import resource
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 ** 2
+        with open("/proc/self/statm") as f:
+            cur = int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1024 ** 3
+        return cur, peak
+    except Exception:
+        return None, None
 
 
 def load_json(path, default=None):

@@ -1,3 +1,41 @@
+/* SAM 3 next to Eyes: source switch, SAM chip, "Who sees what". Eyes = solid amber dot + "E";
+   SAM = magenta outline + "SAM 0.87". Different shape AND colour. */
+:root { --eyes: #ffc53a; --sam: #ff5fd2; }
+.srcbar { flex: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.srcbar[hidden] { display: none; }
+.srcsw { display: inline-flex; padding: 4px; gap: 4px; border-radius: var(--r-ctl); background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--line); }
+.srcsw button { min-height: 52px; min-width: 96px; padding: 0 18px; border: 0; border-radius: 10px; cursor: pointer;
+  background: transparent; color: var(--muted); font: inherit; font-weight: 700; font-size: clamp(20px, min(4.6cqi, 2.9vh), 30px); }
+.srcsw button[aria-checked="true"] { background: var(--ink); color: var(--ground); }
+.srcsw button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.srcsw button:disabled { opacity: .55; cursor: default; }
+.samchip { padding: .3em .8em; border-radius: 999px; font-weight: 700; font-size: clamp(16px, min(3.6cqi, 2.2vh), 22px);
+  color: var(--muted); box-shadow: inset 0 0 0 2px var(--line); white-space: nowrap; }
+.samchip[data-s="ready"] { color: var(--sam); box-shadow: inset 0 0 0 2px var(--sam); }
+.samchip[data-s="loading"] { color: var(--blue); box-shadow: inset 0 0 0 2px var(--blue); }
+.samchip[data-s="off"], .samchip[data-s="error"], .samchip[data-s="slow"] { color: var(--orange); box-shadow: inset 0 0 0 2px var(--orange); }
+.srcnote { flex: none; margin: 0; font-weight: 700; color: var(--orange); font-size: clamp(18px, min(4cqi, 2.6vh), 28px); }
+.srcnote[hidden] { display: none; }
+.who { flex: none; background: var(--surface); border-radius: var(--r-ctl); padding: 8px 12px; box-shadow: inset 0 0 0 2px var(--line); }
+.who[hidden] { display: none; }
+.who table { width: 100%; border-collapse: collapse; font-size: clamp(16px, min(3.6cqi, 2.2vh), 22px); }
+.who th { text-align: left; color: var(--muted); font-weight: 600; padding: 2px 6px; white-space: nowrap; }
+.who td { padding: 4px 6px; border-top: 1px solid var(--line); font-weight: 600; }
+.who .yes-e { color: var(--eyes); }
+.who .yes-s { color: var(--sam); }
+.who .no { color: var(--dim); }
+.who td[data-v="agree"] { color: var(--green); }
+.who td[data-v="conflict"] { color: var(--orange); }
+.who td[data-v="sam_only"] { color: var(--sam); }
+.who td[data-v="eyes_only"] { color: var(--eyes); }
+.who td[data-v="none"] { color: var(--dim); }
+.key-e, .key-s { display: inline-block; width: .7em; height: .7em; margin-right: .3em; vertical-align: middle; }
+.key-e { border-radius: 50%; background: var(--eyes); }
+.key-s { border: 2px solid var(--sam); border-radius: 2px; }
+.who-time { margin: 4px 6px 0; color: var(--muted); font-size: clamp(14px, min(3.2cqi, 2vh), 19px); }
+.who-time:empty { display: none; }
+
 /* Monitor mode: watches and counts. The picture is big; the count and the kit list are readable from 2 m.
    Tokens and the picture / chip / countdown styles come from live.css. */
 .app.mon { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); }

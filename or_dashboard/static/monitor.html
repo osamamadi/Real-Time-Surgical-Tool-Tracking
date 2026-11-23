@@ -33,6 +33,16 @@
   </section>
 
   <section class="side">
+    <!-- source switch: what the count and the plan come from. SAM only = watching only (no Grab / AUTO) -->
+    <div class="srcbar" id="srcbar" hidden>
+      <div class="srcsw" role="radiogroup" aria-label="Detection source">
+        <button type="button" role="radio" data-v="eyes" aria-checked="true">Eyes</button>
+        <button type="button" role="radio" data-v="sam" aria-checked="false">SAM</button>
+        <button type="button" role="radio" data-v="both" aria-checked="false">Both</button>
+      </div>
+      <span class="samchip" id="samChip" data-s="off">SAM off</span>
+    </div>
+    <p class="srcnote" id="srcNote" hidden></p>
     <!-- AUTO: lit when ON. Works only while watching; STOP / Cancel / any doubt turns it off -->
     <button class="auto" id="btnAuto" type="button" role="switch" aria-checked="false">
       <svg class="auto-mark" aria-hidden="true"><use href="#i-auto"/></svg><span class="auto-k">AUTO</span>
@@ -46,6 +56,12 @@
     <p class="mline" id="mline"></p>
     <!-- the brain's plan 1 -> 2 -> 3; Grab on step 1 only -->
     <ol class="plan" id="plan" aria-label="Removal plan"></ol>
+    <!-- Eyes vs SAM 3 per kit tool, on the picture SAM used -->
+    <section class="who" id="who" hidden aria-label="Who sees what">
+      <table><thead><tr><th>Who sees what</th><th><i class="key-e"></i>Eyes</th><th><i class="key-s"></i>SAM</th><th>Final</th></tr></thead>
+        <tbody id="whoBody"></tbody></table>
+      <p class="who-time" id="whoTime"></p>
+    </section>
     <!-- end of the tray: every kit tool Out -->
     <section class="end" id="end" hidden aria-live="polite">
       <div class="end-head"><span>All out</span><span class="end-n" id="endN">3 / 3</span></div>

@@ -54,6 +54,27 @@ Other options: `--port 8080` (web page), `--look-every 2` (seconds between looks
   Replay: `python -m or_dashboard --source replay <log> --mode monitor`.
 - **guided**: everything below (the state at git tag `v1-guided`), with the v4 robot fixes.
 
+## SAM 3 next to Eyes (monitor + robot)
+
+SAM 3 runs in its own process (`tray_brain/vision/service.py`, its own venv, `http://127.0.0.1:8090`). The dashboard
+stays standard library: `sam_client.py` sends each camera picture there in a background thread and never waits
+(the service only works on the newest picture). Without the service the screen says **SAM off** and Eyes counts
+as before. `--sam-url none` turns it off.
+
+Switch at the top of the main screen: **Eyes | SAM | Both**
+- **Eyes**: as before.
+- **SAM**: count and plan from the SAM masks (pose through the camera calibration). **Watching only**: Grab and
+  AUTO are off (a SAM pose is not validated for the arm).
+- **Both** (`fusion.py`): Eyes and SAM on the SAME picture. Same tool at the same place -> counted, pose from Eyes;
+  SAM only / Eyes only -> counted and labelled; same place, different tool -> **not sure** (never MISSING).
+  Grab / AUTO only on a tool where Eyes and SAM agree. SAM off or slow -> Eyes counts, Grab only from the Eyes view.
+- With SAM driving (SAM / Both) the count moves at SAM's pace (one result every few seconds on the CPU).
+- Picture: Eyes = small solid amber dot + "E"; SAM = magenta outline + "SAM 0.87". In SAM / Both the picture is
+  the one SAM used (`/sam.jpg?f=<id>`). Panel "Who sees what": Eyes ✓/✗ | SAM ✓/✗ (score) | final, and
+  "SAM: last run 8.2 s, picture 6 s old".
+- Dataset: every picture + Eyes items, and the SAM result + fusion when it comes:
+  `or_dashboard/data/frames/run<id>_<time>/look_NNNN.jpg` + `.json`.
+
 ## The pages
 
 | Address | Who it is for |

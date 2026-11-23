@@ -35,6 +35,8 @@ import priority as P
 from brain.tools import ToolLibrary, world_shape
 
 from . import count as C
+from . import fusion as F
+from .calib import project
 from .engine import ARM, ARM_VERSIONS
 from .sources import ArmInterrupted, LookFailed, NotAtPose, NotReady
 
@@ -57,6 +59,10 @@ WORKSPACE = [(-508.0, -221.0), (-540.0, 346.0), (-215.0, 336.0), (-186.0, -236.0
 WORDS = {"watching": "Watching", "taking": "Taking a picture", "stopped": "Stopped", "notready": "Robot not ready",
          "safety": "Safety stop", "moved": "Arm away - press Start", "away": "Arm away - press Start",
          "countdown": "Starting", "paused": "Paused"}
+VIEWS = ("eyes", "sam", "both")
+SAM_WATCH_ONLY = "SAM mode: watching only"
+NOT_AGREED = "Eyes+SAM not agreed"
+AGREE_MM = 30.0            # Both: the plan's tool and an Eyes+SAM "agree" row this close = the same tool
 
 
 def inside(poly, x, y):
@@ -116,7 +122,142 @@ class Monitor:
         self.auto, self.auto_off, self.auto_n = False, "", 0
         self.waiting = None               # {"key", "name", "since"}: the grabbed tool the person must take now
         self.unsteady_since = None
+        # SAM 3 (optional, robot mode): the source switch Eyes | SAM | Both, see fusion.py
+        self.sam = None                   # sam_client.SamClient
+        self.frames = None                # sam_client.FrameLog (dataset: every picture + Eyes + SAM)
+        self.view = "eyes"
+        self.frame_seq = int(time.time())  # picture ids, unique across runs (the service keeps its last result)
+        self.frame_look = {}              # picture id -> {"look", "eyes": [Detection], "taken"}
+        self.last_eyes = []               # Eyes detections of the latest look (before the phantom guard)
+        self.fusion, self.sam_frame, self.sam_res = [], None, None
         self._reset_tools()
+
+    # ------------------------------------------------------------------ SAM 3 / source switch
+    def _H(self):
+        return self.calib.H if self.calib is not None and self.calib.valid else None
+
+    def sam_drives(self):
+        """SAM results drive the count (views SAM / Both) only while the service answers and a calibration exists;
+        otherwise Eyes counts as before - the count never stops."""
+        return self.view in ("sam", "both") and self.sam is not None and self._H() is not None and self.sam.live()
+
+    def set_source(self, view):
+        view = str(view).lower()
+        if view not in VIEWS:
+            return False, "Source must be eyes, sam or both."
+        with self.lock:
+            if view == self.view:
+                return True, ""
+            self.view = view
+            if view == "sam":
+                if self.press is not None and self.press.get("kind") in ("grab", "auto"):
+                    self.press = None
+                    if self.phase == "grab":
+                        self.phase = "watching"
+                self._auto_stop(SAM_WATCH_ONLY)
+            self._event("source", "-", "Source: %s" % {"eyes": "Eyes", "sam": "SAM", "both": "Both"}[view])
+            return True, ""
+
+    def _z_of(self, typ):
+        """A SAM mask has no height: the tool's learned resting height, else the middle of its band."""
+        try:
+            z = self.brain.mem.nominal_z(typ) if self.brain is not None else None
+        except Exception:                                # noqa: BLE001 - a height guess must not stop the count
+            z = None
+        if z is not None:
+            return z
+        band = self.z_band.get(self._name(typ))
+        return (band[0] + band[1]) / 2.0 if band else 10.0
+
+    def _new_frame(self, n, dets):
+        """A real camera picture of look n: to SAM (never waits) and to the dataset."""
+        jpeg = self.camera.latest()[0] if self.camera is not None else None
+        if not jpeg:
+            return
+        self.frame_seq += 1
+        fid = self.frame_seq
+        self.frame_look[fid] = {"look": n, "eyes": list(dets), "taken": time.time()}
+        for old in sorted(self.frame_look)[:-40]:
+            del self.frame_look[old]
+        if self.sam is not None:
+            self.sam.submit(fid, jpeg)
+        if self.frames is not None:
+            self.frames.frame(n, jpeg, dets, self.view)
+
+    def _count(self, dets, unsure=()):
+        self._update(dets, unsure)
+        self.updated = _now()
+        if self.brain is not None:                   # the brain's plan, recomputed after every counted look
+            self.rep = self.brain.observe([list(self.last_dets)])    # only what passed the phantom guard
+
+    def _on_sam(self, res):
+        """A SAM result arrived (under the lock): fuse it with the Eyes detections of the SAME picture."""
+        info = self.frame_look.get(res.get("frame_id"))
+        if info is None:
+            return False
+        H = self._H()
+        rows = F.fuse(info["eyes"], res.get("tools") or [], H, self.kit)
+        self.fusion, self.sam_frame, self.sam_res = rows, res["frame_id"], res
+        if self.frames is not None:
+            self.frames.sam(info["look"], res, rows)
+        if self.phase != "watching" or not self.sam_drives():
+            return False
+        dets, unsure = F.counted(rows, self.view, F.invert(H), self._z_of)
+        self._count(dets, unsure)
+        self.source.log.add("SAM look=%d frame=%d view=%s %s" % (info["look"], res["frame_id"], self.view, " ".join(
+            "%s:%s" % (r["type"], r["verdict"]) for r in rows)))
+        if self.auto:
+            self._auto_tick(look=True)
+        return True
+
+    def poll_sam(self):
+        """One check for a new SAM result (the monitor thread calls it every tick; never waits)."""
+        if self.sam is None:
+            return False
+        res = self.sam.take_new()
+        if res is None:
+            return False
+        with self.lock:
+            return self._on_sam(res)
+
+    def _agreed(self, r):
+        """Both: the plan's tool is an Eyes+SAM 'agree' row of the newest SAM picture."""
+        return any(row["verdict"] == "agree" and row["eyes"].type == r["type"] and
+                   math.hypot(row["eyes"].x - r["x"], row["eyes"].y - r["y"]) <= AGREE_MM for row in self.fusion)
+
+    def _overlay(self):
+        """(picture url, Eyes marks, SAM marks): the SAM marks are drawn only on the picture SAM used."""
+        H = self._H()
+        cam_url = self.camera.page_url() if self.camera else None
+        f = self.frame_look.get(self.sam_frame) if self.sam_frame is not None else None
+        sam_pic = self.sam is not None and f is not None and self.sam.frame(self.sam_frame) is not None
+        if self.view in ("sam", "both") and sam_pic:
+            url, eyes, show_sam = "/sam.jpg?f=%d" % self.sam_frame, f["eyes"], True
+        else:
+            url, eyes = cam_url, self.last_eyes
+            show_sam = sam_pic and f["look"] == self.pic_look and self.pic_look == self.look_no
+        em = []
+        if H is not None and url:
+            for d in eyes:
+                u, v = project(H, d.x, d.y)
+                em.append({"u": round(u, 1), "v": round(v, 1), "name": self._name(d.type)})
+        sm = []
+        if show_sam and self.sam_res:
+            for s in self.sam_res.get("tools") or []:
+                sm.append({"poly": s["polygon"], "score": s["score"], "name": s["tool"],
+                           "c": s["centroid"]})
+        return url, em, sm, (self.sam_res or {}).get("size") if show_sam else None
+
+    def _source_info(self):
+        st = self.sam.status() if self.sam is not None else {"state": "none", "word": "SAM not connected"}
+        drives = self.sam_drives()
+        note = ""
+        if self.view != "eyes" and not drives:
+            note = ("no camera calibration - counting from Eyes" if self.sam is not None and self._H() is None
+                    else "%s - counting from Eyes" % st["word"])
+        elif self.view == "sam":
+            note = SAM_WATCH_ONLY
+        return {"view": self.view, "sam": st, "drives": drives, "watch_only": self.view == "sam", "note": note}
 
     # ------------------------------------------------------------------ kit state
     def _reset_tools(self):
@@ -141,11 +282,12 @@ class Monitor:
             return "outside the camera workspace"
         return ""
 
-    def _update(self, dets):
+    def _update(self, dets, unsure=()):
         accepted, ignored = [], []
         for d in dets:
             why = self.guard(d)
             (ignored if why else accepted).append((d, why))
+        ignored += [(d, why) for d, why in unsure if d.type in {it["type"] for it in self.kit}]
         self.last_dets, self.ignored = [d for d, _ in accepted], [(d, why) for d, why in ignored]
         t_now = _now()
         for it in self.kit:
@@ -223,7 +365,10 @@ class Monitor:
             self.brain, self.rep, self.message, self.stop_seq = (self.make_brain() if self.make_brain else None), \
                 None, "", False
             self.auto, self.auto_off, self.auto_n, self.waiting, self.unsteady_since = False, "", 0, None, None
+            self.fusion, self.sam_frame, self.sam_res, self.frame_look, self.last_eyes = [], None, None, {}, []
             self.run_id = self.store.start_run("monitor", self.source.kind, self.kit)
+            if self.frames is not None:
+                self.frames.new_run("run%s_%s" % (self.run_id, datetime.datetime.now().strftime("%Y%m%d_%H%M%S")))
             self.source.log.add("==== or_dashboard monitor started %s ====" % datetime.datetime.now().strftime(
                 "%Y-%m-%d %H:%M:%S"))
             self._event("start", "-", "Watching started")
@@ -261,6 +406,7 @@ class Monitor:
     def _loop(self):
         while not self.stop_ev.is_set():
             self.step()
+            self.poll_sam()
             time.sleep(0.05)
 
     def step(self):
@@ -336,14 +482,17 @@ class Monitor:
             with self.lock:
                 self.busy = False
                 self.next_look = time.monotonic() + self.every
-        if self.camera is not None and src.kind == "robot" and self.camera.grab():
+        got_pic = self.camera is not None and src.kind == "robot" and self.camera.grab()
+        if got_pic:
             self.pic_look = n
         with self.lock:
             dets = shots[-1] if shots else []
-            self._update(dets)
-            self.updated = _now()
-            if self.brain is not None:                   # the brain's plan, recomputed after every look
-                self.rep = self.brain.observe([list(self.last_dets)])    # only what passed the phantom guard
+            self.last_eyes = list(dets)
+            if got_pic:
+                self._new_frame(n, dets)
+            drives = self.sam_drives()
+            if not drives:                               # Eyes view, or SAM off / loading: Eyes counts as before
+                self._count(dets)
             if not first:
                 self.away = False                        # a WATCH answered: the arm IS at the camera pose
             elif src.kind == "robot":
@@ -351,12 +500,16 @@ class Monitor:
             if hasattr(src, "after_look"):
                 src.after_look("running", None, [])
             if self.auto and self.phase == "watching":
-                self._auto_tick(look=True)
+                self._auto_tick(look=not drives)         # SAM drives: AUTO moves on with the SAM result
         return True
 
     # ------------------------------------------------------------------ AUTO
     def auto_on(self):
         with self.lock:
+            if self.view == "sam":
+                return False, SAM_WATCH_ONLY
+            if self.view == "both" and not self.sam_drives():
+                return False, "SAM is not running: AUTO only from Eyes."
             if self.phase != "watching":
                 return False, "Press Start first: AUTO works only while watching."
             if getattr(self.source, "version", None) not in ARM_VERSIONS:
@@ -413,7 +566,7 @@ class Monitor:
             self.auto_n += 1
             self._press(rows[0], "auto", "auto step %d (%s)" % (self.auto_n, rows[0]["name"]))
             return
-        if why in ("not steady", "not seen", "not sure"):
+        if why in ("not steady", "not seen", "not sure", NOT_AGREED):
             if self.unsteady_since is None:
                 self.unsteady_since = time.monotonic()
             elif time.monotonic() - self.unsteady_since > self.unsteady_wait:
@@ -482,6 +635,10 @@ class Monitor:
         if not rows:
             return False, "no plan"
         r = rows[0]
+        if self.view == "sam":                            # SAM poses are not validated: never move the arm on them
+            return False, SAM_WATCH_ONLY
+        if self.view == "both" and not self.sam_drives():
+            return False, "SAM off: Grab from Eyes"
         if self.phase != "watching" or self.busy or self.press is not None:
             return False, "busy" if self.phase == "grab" or self.press else "not watching"
         if getattr(self.source, "version", None) not in ARM_VERSIONS:
@@ -497,6 +654,8 @@ class Monitor:
             return False, "not seen"                      # not passing the phantom guard in the last look
         if not tool["steady"]:
             return False, "not steady"
+        if self.view == "both" and not self._agreed(r):
+            return False, NOT_AGREED
         x, y, z = tool["x"], tool["y"], tool.get("z", 10.0)
         rr = math.hypot(x, y)
         hz = max(ARM["hover_z"], z + ARM["tool_clear"], ARM["hover_min"])
@@ -550,6 +709,11 @@ class Monitor:
         """HOVER above the tool (100 mm) -> 2 s -> HOME -> watching resumes. Never automatic: only after grab()."""
         src = self.source
         with self.lock:
+            if self.view == "sam":                        # switched to SAM during the countdown: no motion
+                self.message = "SAM mode: nothing moved."
+                if self.phase == "grab":
+                    self.phase = "watching"
+                return False
             t = self.brain.world.tracks.get(p["track"]) if self.brain else None
             items = getattr(src, "last_items", [])
             k = None
@@ -660,6 +824,13 @@ class Monitor:
                                                                          key=lambda t: t.get("out_at") or "")]}
             rows = self.plan()
             grab_ok, grab_why = self.grab_state(rows[0] if rows else None)
+            pic_url, eye_marks, sam_marks, sam_size = self._overlay()
+            states = {k: t["state"] for k, t in self.tools.items()}
+            who = []
+            if self.sam is not None:                     # SAM off / no SAM picture yet: what Eyes sees, SAM "-"
+                rows_w = self.fusion if self.fusion and self.sam.live() else F.fuse(self.last_eyes, [], self._H(),
+                                                                                    self.kit)
+                who = F.who_sees_what(self.kit, rows_w, states)
             out = [t["name"] for t in self.tools.values() if t["state"] == "out"]
             missing = [{"name": t["name"], "since": t["since"]} for t in self.tools.values() if t["state"] == "missing"]
             unsure = [t["name"] for t in self.tools.values() if t["state"] == "unsure" and t["counted"] is False
@@ -667,8 +838,10 @@ class Monitor:
             return {"mode": "monitor", "phase": self.phase, "chip": {"state": chip, "word": (self.where.replace("->", "→")
                                                                           if self.where and chip in ("moving", "paused")
                                                                           else WORDS.get(chip, chip))},
-                    "image": self.camera.page_url() if self.camera else None,
+                    "image": pic_url,
                     "picture": {"taken": self.camera.taken if self.camera else None},
+                    "source": self._source_info(), "who": who,
+                    "overlay": {"eyes": eye_marks, "sam": sam_marks, "size": sam_size},
                     "count": {"on": on, "kit": total, "ok": on == total and all(
                         t["state"] in ("on", "back") for t in self.tools.values())},
                     "tools": tools, "map": self._map(), "press": press, "updated": self.updated,
@@ -678,7 +851,8 @@ class Monitor:
                     "grab": {"enabled": grab_ok, "why": grab_why, "name": rows[0]["name"] if rows else None},
                     "out": out, "missing": missing, "unsure": unsure, "message": self.message,
                     "auto": {"on": self.auto, "off": self.auto_off,
-                             "can": self.phase == "watching" and getattr(self.source, "version", None) in ARM_VERSIONS},
+                             "can": self.phase == "watching" and getattr(self.source, "version", None) in ARM_VERSIONS
+                             and self.view != "sam" and (self.view == "eyes" or self.sam_drives())},
                     "take": take, "allout": allout,
                     "H": self.calib.H if self.calib is not None and self.calib.valid else None,
                     "can_start": self.phase == "stopped" and bool(st.get("ready")),

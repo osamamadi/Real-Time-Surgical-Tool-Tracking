@@ -29,6 +29,7 @@ Later, on the PC with the RTX 5070 Ti (Blackwell, sm_120 - needs CUDA 12.8+ whee
 | `to_yolo.py` | reviewed SAM 3 masks -> YOLO-seg labels, train/val split, `data.yaml` |
 | `yolo_train.py` | `train` YOLO26n-seg, `bench` ms per picture on this CPU |
 | `make_colab_zip.py` + `colab_sam3_label_and_train.ipynb` | the same chain on the free Colab GPU |
+| `service.py` | SAM 3 live for the OR dashboard: `http://127.0.0.1:8090`, newest picture only (see or_dashboard/README.md) |
 
 Dry run without the model: `--fake` on `capture.py` and `sam_test.py`; tests: `.venv\Scripts\python -m unittest discover -s tests`.
 

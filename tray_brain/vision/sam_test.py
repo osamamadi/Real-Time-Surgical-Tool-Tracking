@@ -20,7 +20,7 @@ import time
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import HERE, TOOLS, TYPE_TO_TOOL, list_images, load_json, save_json
+from common import HERE, TOOLS, TYPE_TO_TOOL, free_ram_gb, list_images, load_json, process_ram_gb, save_json
 from sam3_engine import detect, load_exemplars, load_segmenter
 
 COLORS = {"stick": (255, 80, 40), "scissors": (40, 120, 255), "round box": (255, 210, 0)}
@@ -127,11 +127,15 @@ def main(argv=None):
     rep["_seconds_per_picture"] = round(float(np.mean(times)), 2)
     rep["_seconds_first_picture"] = times[0]
     rep["_model"] = seg.name
+    cur, peak = process_ram_gb()
+    rep["_ram_now_gb"], rep["_ram_peak_gb"], rep["_ram_free_gb"] = cur, peak, free_ram_gb()
     save_json(os.path.join(out, "report.json"), rep)
     lines = ["SAM 3 test on %s (%d pictures, %d with truth) - %s" % (a.folder, len(files),
                                                                      rep["_pictures_with_truth"], seg.name),
              "time per picture: %.1f s (first %.1f s, model load %.1f s)" % (rep["_seconds_per_picture"],
                                                                                times[0], seg.load_s),
+             "RAM of this process: peak %s GB, now %s GB; free on the PC now %s GB" % tuple(
+                 "%.1f" % v if v is not None else "?" for v in (peak, cur, rep["_ram_free_gb"])),
              "%-10s %8s %8s %10s %8s" % ("tool", "pictures", "found", "wrong cls", "dets")]
     for tool in TOOLS:
         r = rep[tool]

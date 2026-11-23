@@ -12,7 +12,7 @@ import os
 import socket
 import sys
 
-from . import DATA, REPO, TRAY_BRAIN, camera
+from . import DATA, REPO, TRAY_BRAIN, camera, sam_client
 from .calib import Calibration
 from .engine import Engine
 from .server import serve
@@ -87,6 +87,9 @@ def build(argv=None):
     ap.add_argument("--mode", choices=("monitor", "guided"), default="monitor",
                     help="monitor (default): Start / Stop, it watches and counts. guided: Look / Removed / Next / Arm guide")
     ap.add_argument("--every", type=float, default=3.0, help="monitor: seconds between pictures while watching (default 3)")
+    ap.add_argument("--sam-url", default=None,
+                    help="monitor + robot: SAM 3 service (default %s, started separately: tray_brain/vision/service.py);"
+                         " 'none' = no SAM" % sam_client.DEFAULT_URL)
     a = ap.parse_args(argv)
 
     kind = a.source[0]
@@ -121,6 +124,10 @@ def build(argv=None):
     cam_url = a.camera_url or (camera.DEFAULT_URL if kind == "robot" else None)
     if cam_url and cam_url.lower() != "none":
         engine.camera = camera.CameraFeed(cam_url, every=max(0.1, a.camera_every), log=log)
+    sam_url = a.sam_url or (sam_client.DEFAULT_URL if kind == "robot" else None)
+    if a.mode == "monitor" and engine.camera is not None and sam_url and sam_url.lower() != "none":
+        engine.sam = sam_client.SamClient(sam_url)
+        engine.frames = sam_client.FrameLog(os.path.join(a.data, "frames"))
     from ports import PortBusy, busy_message, is_busy_error
     try:
         httpd = serve(engine, a.host, a.port)
@@ -150,7 +157,13 @@ def main(argv=None):
     engine.run_forever()
     if engine.camera:
         engine.camera.start()
+    sam = getattr(engine, "sam", None)
+    if sam is not None:
+        sam.start()
     print("OR dashboard running  (source: %s, mode: %s)" % (engine.source.kind, a.mode))
+    if sam is not None:
+        print("  SAM 3 service:     %s (Eyes | SAM | Both switch on the main screen; Eyes works without it)" % sam.url)
+        print("  frames + Eyes + SAM saved to %s" % engine.frames.root)
     if engine.camera:
         print("  camera picture from: %s (read once right after each look, never during LOCATE)" % engine.camera.url)
     print("  on this PC:        http://localhost:%d" % a.port)
@@ -177,6 +190,8 @@ def main(argv=None):
         httpd.server_close()
         if engine.camera:
             engine.camera.close()
+        if sam is not None:
+            sam.close()
         engine.shutdown()
         engine.source.close()
         engine.source.log.close()

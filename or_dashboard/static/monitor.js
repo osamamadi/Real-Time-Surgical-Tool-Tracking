@@ -114,10 +114,47 @@
     });
   }
 
+  function samEyesMarks(m) {
+    var ov = S.overlay || {};
+    if (ov.size && ov.size[0] && ov.size[1]) m.setAttribute("viewBox", "0 0 " + ov.size[0] + " " + ov.size[1]);
+    // SAM 3: magenta outline (no fill) + "SAM 0.87" at its top-left
+    (ov.sam || []).forEach(function (s) {
+      if (!s.poly || s.poly.length < 3) return;
+      m.appendChild(svg("polygon", { points: s.poly.map(function (p) { return p[0] + "," + p[1]; }).join(" "),
+        fill: "none", stroke: "var(--sam)", "stroke-width": 3, "stroke-linejoin": "round" }));
+      var x = Math.min.apply(null, s.poly.map(function (p) { return p[0]; }));
+      var y = Math.min.apply(null, s.poly.map(function (p) { return p[1]; }));
+      var label = "SAM " + Number(s.score).toFixed(2);
+      m.appendChild(svg("rect", { x: x, y: Math.max(0, y - 24), width: 9.5 * label.length + 8, height: 22, rx: 4,
+        fill: "var(--ground)", stroke: "var(--sam)", "stroke-width": 1.5 }));
+      var t = svg("text", { x: x + 4, y: Math.max(0, y - 24) + 16, "font-size": 16, "font-weight": 700, fill: "var(--sam)" });
+      t.textContent = label;
+      m.appendChild(t);
+    });
+  }
+
+  function eyesMarks(m) {
+    // Eyes: small SOLID amber dot + "E" (drawn last: on top of the plan numbers, the "E" outside them)
+    ((S.overlay || {}).eyes || []).forEach(function (e) {
+      m.appendChild(svg("circle", { cx: e.u, cy: e.v, r: 7, fill: "var(--eyes)", stroke: "var(--black)", "stroke-width": 2 }));
+      var t = svg("text", { x: e.u + 24, y: e.v + 30, "font-size": 20, "font-weight": 800, fill: "var(--eyes)",
+        stroke: "var(--black)", "stroke-width": 4, "paint-order": "stroke" });
+      t.textContent = "E";
+      m.appendChild(t);
+    });
+  }
+
   function marks(hasCam) {
     var m = $("marks");
     m.textContent = "";
-    if (!hasCam || !S.H) return;
+    m.setAttribute("viewBox", "0 0 853 480");
+    if (!hasCam) return;
+    samEyesMarks(m);
+    if (S.H) planMarks(m);
+    eyesMarks(m);
+  }
+
+  function planMarks(m) {
     (S.plan || []).forEach(function (r, i) {
       var p = proj(S.H, r.x, r.y), first = i === 0;
       var g = svg("g", {});
@@ -131,9 +168,46 @@
     });
   }
 
+  function sourceBar() {
+    var src = S.source || null, bar = $("srcbar");
+    bar.hidden = !src || src.sam.state === "none";
+    if (bar.hidden) { $("who").hidden = true; $("srcNote").hidden = true; return; }
+    Array.prototype.forEach.call(bar.querySelectorAll("[data-v]"), function (b) {
+      b.setAttribute("aria-checked", b.dataset.v === src.view ? "true" : "false");
+      b.disabled = sending;
+    });
+    var chip = $("samChip");
+    chip.dataset.s = src.sam.state;
+    chip.textContent = src.sam.word;
+    var note = $("srcNote");
+    note.hidden = !src.note;
+    note.textContent = src.note || "";
+    var who = S.who || [];
+    $("who").hidden = !who.length;
+    var tb = $("whoBody");
+    tb.textContent = "";
+    var samUp = src.sam.state === "ready";
+    who.forEach(function (w) {
+      var tr = el("tr");
+      tr.appendChild(el("td", "", w.name));
+      tr.appendChild(el("td", w.eyes ? "yes-e" : "no", w.eyes ? "✓" : "✗"));
+      tr.appendChild(el("td", w.sam !== null ? "yes-s" : "no",
+        w.sam !== null ? "✓ " + Number(w.sam).toFixed(2) : (samUp ? "✗" : "–")));
+      var f = el("td", "", w.final);
+      f.dataset.v = w.verdict;
+      tr.appendChild(f);
+      tb.appendChild(tr);
+    });
+    var s = src.sam, bits = [];
+    if (s.run_s !== null && s.run_s !== undefined) bits.push("last run " + Number(s.run_s).toFixed(1) + " s");
+    if (s.age_s !== null && s.age_s !== undefined) bits.push("picture " + Math.round(s.age_s) + " s old");
+    $("whoTime").textContent = bits.length ? "SAM: " + bits.join(", ") : "";
+  }
+
   function render() {
     if (!S) return;
     $("app").classList.remove("is-booting");
+    sourceBar();
     var chip = CHIP[S.chip.state] || "stopped", moving = chip === "moving";
     $("app").classList.toggle("is-moving", moving);
     $("status").dataset.s = chip;
@@ -216,10 +290,10 @@
     node.parentNode.replaceChild(n, node);
   }
 
-  function post(path) {
+  function post(path, body) {
     sending = true;
     $("notice").textContent = "";
-    fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", cache: "no-store" })
+    fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}), cache: "no-store" })
       .then(function (r) { return r.json(); })
       .then(function (r) {
         sending = false;
@@ -233,6 +307,9 @@
   $("btnStop").addEventListener("click", function () { post("/api/stop"); });
   $("btnAuto").addEventListener("click", function () { post(S && S.auto && S.auto.on ? "/api/auto/off" : "/api/auto/on"); });
   $("btnNew").addEventListener("click", function () { post("/api/newtray"); });
+  Array.prototype.forEach.call(document.querySelectorAll("#srcbar [data-v]"), function (b) {
+    b.addEventListener("click", function () { post("/api/source", { source: b.dataset.v }); });
+  });
   $("btnCancel").addEventListener("click", function () { post(S && S.press && S.press.kind === "grab" ? "/api/cancel" : "/api/stop"); });
   $("camImg").addEventListener("load", function () { this.hidden = false; });
   $("camImg").addEventListener("error", function () { this.hidden = true; });

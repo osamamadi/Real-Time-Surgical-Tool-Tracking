@@ -82,7 +82,7 @@ class TestEngine(Tmp):
         for d in dets:
             self.assertTrue(d["polygons"])
             self.assertLessEqual(d["box"][2], 400)        # nothing from the exemplar strip
-        self.assertIn(("text", "surgical scissors"), seg.calls)
+        self.assertIn(("text", "scissors"), seg.calls)
         self.assertTrue(any(c[0] == "boxes" for c in seg.calls))
 
 
@@ -145,6 +145,62 @@ class TestExemplars(Tmp):
         out = make_exemplars.cut(p, [130, 60, 150, 120], "stick", folder=self.d)
         self.assertTrue(os.path.exists(out))
         self.assertIn("stick", E.load_exemplars(self.d))
+
+
+class TestService(unittest.TestCase):
+    def jpeg(self):
+        b = io.BytesIO()
+        Image.new("RGB", (320, 180), (120, 200, 190)).save(b, "JPEG")
+        return b.getvalue()
+
+    def test_latest_only_and_result_shape(self):
+        import threading
+        import time
+        import service
+        svc = service.Service(lambda: E.FakeSegmenter(delay=0.3), modes=("text",))
+        threading.Thread(target=svc.run, daemon=True).start()
+        try:
+            for fid in (1, 2, 3, 4):
+                svc.submit(fid, self.jpeg())                 # returns at once
+            t = time.time()
+            while (svc.latest().get("frame_id") != 4) and time.time() - t < 10:
+                time.sleep(0.05)
+            r = svc.latest()
+            self.assertEqual(r["frame_id"], 4)
+            self.assertGreaterEqual(svc.health()["dropped"], 2)  # 2 and 3 never ran
+            self.assertLess(svc.health()["done"], 4)
+            tool = next(x for x in r["tools"] if x["tool"] == "scissors")
+            self.assertEqual(set(tool), {"tool", "type", "score", "polygon", "centroid", "angle", "box", "source"})
+            self.assertEqual(tool["type"], 2)
+            self.assertEqual(r["state"], "ready")
+            svc.submit(5, b"\xff\xd8 not really a jpeg")          # a bad picture: an error result, still running
+            t = time.time()
+            while svc.latest().get("frame_id") != 5 and time.time() - t < 10:
+                time.sleep(0.05)
+            self.assertTrue(svc.latest()["error"])
+            self.assertEqual(svc.health()["state"], "ready")
+        finally:
+            svc.stop = True
+
+    def test_mask_pose_angle(self):
+        import service
+        m = np.zeros((100, 200), bool)
+        m[45:55, 20:180] = True                                  # a horizontal bar
+        c, a = service.mask_pose(m)
+        self.assertAlmostEqual(c[0], 99.5, places=0)
+        self.assertAlmostEqual(abs(a), 0.0, places=0)
+        m = np.eye(100, dtype=bool) | np.eye(100, k=1, dtype=bool)   # down-right in the picture = -45 deg
+        self.assertAlmostEqual(service.mask_pose(m)[1], -45.0, delta=1.0)
+
+    def test_load_error_is_reported(self):
+        import service
+
+        def boom():
+            raise MemoryError("not enough RAM")
+        svc = service.Service(boom)
+        svc.run()
+        self.assertEqual(svc.health()["state"], "error")
+        self.assertIn("RAM", svc.health()["error"])
 
 
 class TestVerify(Tmp):
