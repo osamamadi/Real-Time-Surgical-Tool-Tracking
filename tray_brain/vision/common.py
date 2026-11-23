@@ -1,0 +1,83 @@
+"""Shared settings and helpers for the vision scripts (local and Colab use the same file).
+
+The token lives in config.py (git-ignored). Everything here is safe to commit.
+"""
+import json
+import os
+import platform
+
+from config import HF_TOKEN, HF_USER, SAM3_REPO  # noqa: F401  (re-exported for the other scripts)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODEL_DIR = os.path.join(HERE, "models", "sam3")
+DATASET_DIR = os.path.join(HERE, "dataset")
+RAW_DIR = os.path.join(DATASET_DIR, "raw")
+EXEMPLAR_DIR = os.path.join(HERE, "exemplars")
+
+# Class ids follow the Eyes camera types in tools.json (type 1 = stick, 2 = scissors, 3 = round box),
+# YOLO class = type - 1. Text prompts are tried in order; SAM 3 takes short noun phrases.
+TOOLS = {
+    "stick":     {"type": 1, "yolo": 0, "prompts": ["metal stick", "surgical forceps", "tweezers"]},
+    "scissors":  {"type": 2, "yolo": 1, "prompts": ["surgical scissors", "scissors", "clamp"]},
+    "round box": {"type": 3, "yolo": 2, "prompts": ["round box", "round container", "small round lid"]},
+}
+TYPE_TO_TOOL = {v["type"]: k for k, v in TOOLS.items()}
+YOLO_NAMES = [k for k, _ in sorted(TOOLS.items(), key=lambda kv: kv[1]["yolo"])]
+
+SCENES = {"a": "apart", "t": "touching", "o": "overlap"}
+
+# OnRobot Eyes picture: real frame only ~1 s right after a LOCATE (see or_dashboard/camera.py). Never during one.
+EYES_URL = "http://192.168.1.1:4444/?multipart=0&h=480"
+
+# SAM 3 in F32 is ~3.5 GB of weights; with activations at 1008 px plan for ~6 GB free RAM.
+SAM3_MIN_FREE_GB = 6.0
+
+
+def free_ram_gb():
+    """Free physical RAM in GB (Windows / Linux), or None if unknown. Standard library only."""
+    try:
+        if platform.system() == "Windows":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            m = MS()
+            m.dwLength = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return m.ullAvailPhys / 1024 ** 3
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1024 ** 2
+    except Exception:
+        return None
+    return None
+
+
+def load_json(path, default=None):
+    if not os.path.exists(path):
+        return default
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_json(path, data):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def list_images(folder):
+    """All pictures under folder (recursive), sorted. Overlays written by sam_test are skipped."""
+    out = []
+    for root, _, files in os.walk(folder):
+        for n in files:
+            if n.lower().endswith((".jpg", ".jpeg", ".png")) and not n.endswith("_overlay.jpg"):
+                out.append(os.path.join(root, n))
+    return sorted(out)

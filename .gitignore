@@ -18,3 +18,14 @@ PHASE A/
 PHASE B/
 # Local Claude Code settings and agent notes
 .claude/
+
+# Vision (SAM 3 / YOLO): token, model weights, venv, pictures, outputs
+tray_brain/vision/config.py
+tray_brain/vision/.venv/
+tray_brain/vision/models/
+tray_brain/vision/dataset/
+tray_brain/vision/out/
+tray_brain/vision/runs/
+tray_brain/vision/vision_colab.zip
+tray_brain/vision/freeze_all.txt
+tray_brain/vision/*.pt

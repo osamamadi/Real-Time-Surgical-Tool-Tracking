@@ -1,0 +1,166 @@
+"""Dry-run tests of the whole vision chain with a FAKE model (no SAM 3, no robot, no network).
+
+    cd tray_brain\\vision  &&  .venv\\Scripts\\python -m unittest discover -s tests -v
+"""
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+
+import numpy as np
+from PIL import Image
+
+VISION = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, VISION)
+
+import capture  # noqa: E402
+import hf_access  # noqa: E402
+import make_exemplars  # noqa: E402
+import sam3_engine as E  # noqa: E402
+import sam_test  # noqa: E402
+import to_yolo  # noqa: E402
+import wait_and_download as W  # noqa: E402
+
+
+def make_picture(path, w=320, h=180):
+    a = np.full((h, w, 3), (120, 200, 190), np.uint8)
+    a[60:120, 130:150] = 200
+    Image.fromarray(a).save(path)
+
+
+class Tmp(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def quiet(self, fn, *a, **k):
+        with redirect_stdout(io.StringIO()) as buf:
+            rc = fn(*a, **k)
+        return rc, buf.getvalue()
+
+
+class TestAccess(unittest.TestCase):
+    def test_classify(self):
+        self.assertEqual(hf_access.classify("Your request to access model facebook/sam3 is awaiting a review"),
+                         "pending")
+        self.assertEqual(hf_access.classify("Access to model facebook/sam3 is restricted. You must have access to "
+                                            "it and be authenticated"), "not_requested")
+        self.assertEqual(hf_access.classify("Your request was rejected"), "rejected")
+
+
+class TestEngine(Tmp):
+    def test_exemplar_canvas_and_strip_dropped(self):
+        img = Image.new("RGB", (200, 100))
+        crops = {"stick": Image.new("RGB", (30, 60)), "scissors": Image.new("RGB", (40, 50))}
+        canvas, boxes = E.exemplar_canvas(img, crops)
+        self.assertEqual(canvas.height, 100)
+        self.assertGreater(canvas.width, 200)
+        for b in boxes.values():
+            self.assertGreaterEqual(b[0], 200)            # every exemplar box is in the strip
+            self.assertLessEqual(b[3], 100)
+
+    def test_merge_keeps_best_class(self):
+        m = np.zeros((50, 50), bool)
+        m[10:30, 10:30] = True
+        kept = E.merge([("stick", m, 0.6, "text", "a"), ("scissors", m, 0.9, "text", "b")])
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]["tool"], "scissors")
+        self.assertEqual(kept[0]["also"][0]["tool"], "stick")
+
+    def test_detect_fake_text_and_exemplar(self):
+        seg = E.FakeSegmenter()
+        img = Image.new("RGB", (400, 300))
+        ex = {t: Image.new("RGB", (40, 40)) for t in E.TOOLS}
+        dets, tm = E.detect(seg, img, ex)
+        self.assertEqual(sorted(d["tool"] for d in dets), sorted(E.TOOLS))
+        for d in dets:
+            self.assertTrue(d["polygons"])
+            self.assertLessEqual(d["box"][2], 400)        # nothing from the exemplar strip
+        self.assertIn(("text", "surgical scissors"), seg.calls)
+        self.assertTrue(any(c[0] == "boxes" for c in seg.calls))
+
+
+class TestCaptureToYolo(Tmp):
+    def test_capture_fake_then_sam_test_then_yolo(self):
+        pics = os.path.join(self.d, "pics")
+        os.makedirs(pics)
+        for i in range(5):
+            make_picture(os.path.join(pics, "%d.jpg" % i))
+        raw = os.path.join(self.d, "raw")
+        answers = iter(["o", "1,2", "2", "", "", "", "a", "1", "q"])
+        rc, out = self.quiet(capture.main, ["--fake", pics, "--out", raw], inp=lambda _p: next(answers))
+        self.assertEqual(rc, 0, out)
+        day = os.path.join(raw, os.listdir(raw)[0])
+        metas = sorted(f for f in os.listdir(day) if f.endswith(".json"))
+        self.assertEqual(len(metas), 3)
+        m = json.load(open(os.path.join(day, metas[0])))
+        self.assertEqual(m["scene"], "overlap")
+        self.assertEqual(m["truth"]["top"], 2)
+        self.assertEqual([e["tool"] for e in m["truth"]["on_tray"]], ["stick", "scissors"])
+        self.assertEqual(len(m["eyes"]["items"]), 2)
+        self.assertEqual(json.load(open(os.path.join(day, metas[2])))["truth"]["on_tray"][0]["tool"], "stick")
+
+        out_dir = os.path.join(self.d, "out")
+        rc, txt = self.quiet(sam_test.main, [day, "--fake", "--out", out_dir, "--modes", "text"])
+        self.assertEqual(rc, 0, txt)
+        rep = json.load(open(os.path.join(out_dir, "report.json")))
+        self.assertEqual(rep["_pictures_with_truth"], 3)
+        self.assertEqual(rep["stick"]["found_pct"], 100.0)
+        self.assertEqual(rep["_overlap_top_found_pct"], 100.0)
+        self.assertGreater(rep["round box"]["wrong_class_pct"], 0)   # the fake always "sees" a round box
+        self.assertEqual(len(os.listdir(os.path.join(out_dir, "overlays"))), 3)
+
+        ov = sorted(os.listdir(os.path.join(out_dir, "overlays")))
+        os.remove(os.path.join(out_dir, "overlays", ov[0]))           # the review rejects one picture
+        dest = os.path.join(self.d, "yolo")
+        rc, txt = self.quiet(to_yolo.main, [out_dir, "--dest", dest, "--val", "0.5"])
+        self.assertEqual(rc, 0, txt)
+        labels = [os.path.join(r, f) for r, _, fs in os.walk(os.path.join(dest, "labels")) for f in fs]
+        self.assertEqual(len(labels), 2)
+        for p in labels:
+            for line in open(p).read().split("\n"):
+                if line:
+                    v = line.split()
+                    self.assertIn(int(v[0]), (0, 1, 2))
+                    self.assertEqual(len(v) % 2, 1)
+                    self.assertTrue(all(0 <= float(x) <= 1 for x in v[1:]))
+        self.assertIn("names:", open(os.path.join(dest, "data.yaml")).read())
+
+    def test_capture_sends_only_locate_and_quit(self):
+        robot = capture.FakeRobot()
+        robot.command("LOCATE")
+        self.assertRaises(AssertionError, robot.command, "MOVE")
+
+
+class TestExemplars(Tmp):
+    def test_cut(self):
+        p = os.path.join(self.d, "a.jpg")
+        make_picture(p)
+        out = make_exemplars.cut(p, [130, 60, 150, 120], "stick", folder=self.d)
+        self.assertTrue(os.path.exists(out))
+        self.assertIn("stick", E.load_exemplars(self.d))
+
+
+class TestVerify(Tmp):
+    def test_safetensors_check(self):
+        import struct
+        hdr = json.dumps({"w": {"dtype": "F32", "shape": [4], "data_offsets": [0, 16]}}).encode()
+        good = os.path.join(self.d, "model.safetensors")
+        with open(good, "wb") as f:
+            f.write(struct.pack("<Q", len(hdr)) + hdr + b"\0" * 16)
+        self.assertTrue(W.safetensors_ok(good)[0])
+        with open(good, "r+b") as f:
+            f.truncate(8 + len(hdr) + 8)                                # cut download
+        self.assertFalse(W.safetensors_ok(good)[0])
+        ok, lines = W.verify(self.d)
+        self.assertFalse(ok)
+
+
+if __name__ == "__main__":
+    unittest.main()
