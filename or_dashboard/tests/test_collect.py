@@ -48,8 +48,16 @@ class Collect(unittest.TestCase):
         self.scene()
         self.assertEqual(self.sent(), ["LOCATE", "WATCH", "WATCH", "WATCH"])
         day = os.path.join(self.root, self.c.day)
-        d = os.listdir(day)
+        d = [x for x in os.listdir(day) if x.startswith("scene_")]
         self.assertEqual(len(d), 1)
+        self.assertTrue(self.c.message.startswith("Saved \u2713 scene 1"))
+        with open(os.path.join(day, "index.csv")) as f:
+            rows = f.read().splitlines()
+        self.assertEqual(len(rows), 2)                       # header + this scene
+        self.assertIn(d[0], rows[1])
+        with open(os.path.join(day, d[0], "scene.json")) as f:
+            sk = json.load(f)["card"]["sketch"]
+        self.assertEqual(sorted(t["tool"] for t in sk), sorted(card["tools"]))   # the sketch = the truth
         self.assertTrue(d[0].startswith("scene_001_" + card["category"]))
         files = sorted(os.listdir(os.path.join(day, d[0])))
         self.assertEqual(files, ["scene.json", "shot_1.jpg", "shot_1.json", "shot_2.jpg", "shot_2.json",
@@ -87,13 +95,42 @@ class Collect(unittest.TestCase):
         self.c.step()
         self.scene()
         self.assertEqual(self.c.undo(), (True, ""))
-        self.assertEqual(os.listdir(os.path.join(self.root, self.c.day)), [])
+        self.assertEqual(os.listdir(os.path.join(self.root, self.c.day)), ["index.csv"])
+        with open(os.path.join(self.root, self.c.day, "index.csv")) as f:
+            self.assertEqual(len(f.read().splitlines()), 1)  # only the header left
         self.assertEqual(self.c.snapshot()["scenes"], 0)
         self.assertFalse(self.c.undo()[0])
 
+    def test_save_failure_is_red_and_stops(self):
+        self.c.start()
+        self.c.step()
+
+        def broken(p):
+            raise OSError("disk full")
+        self.c._write = broken
+        self.scene()
+        s = self.c.snapshot()
+        self.assertEqual(s["state"], "stopped")
+        self.assertTrue(s["save_error"])
+        self.assertIn("SAVE FAILED: disk full", s["message"])
+
+    def test_sketch_layouts_are_on_the_tray(self):
+        from or_dashboard.collect import AREA, layout
+        rng = random.Random(7)
+        for k, _, _, cards in CATEGORIES:
+            for title, tools, top, under, rel in cards:
+                for _ in range(20):
+                    sk = layout(rel, list(tools), top, under, rng) if tools else []
+                    self.assertEqual(sorted(t["tool"] for t in sk), sorted(tools), title)
+                    for t in sk:
+                        self.assertTrue(AREA[0] - 120 <= t["u"] <= AREA[2] + 120 and AREA[1] - 120 <= t["v"] <= AREA[3] + 120)
+                    if top:
+                        self.assertGreater(next(t for t in sk if t["tool"] == top)["layer"],
+                                           next(t for t in sk if t["tool"] == under)["layer"])
+
     def test_targets_and_balanced_cards(self):
         self.assertEqual({k: t for k, _, t, _ in CATEGORIES}["empty"], 5)
-        self.assertIn("Stick ON round box", [c[0] for k, _, _, cards in CATEGORIES for c in cards])
+        self.assertIn("STICK ON BOX", [c[0] for k, _, _, cards in CATEGORIES for c in cards])
         for k in self.c.targets:
             self.c.set_target(k, 0)
         self.assertIsNone(self.c.next_card())

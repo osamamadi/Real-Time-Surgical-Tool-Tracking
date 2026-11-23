@@ -12,6 +12,7 @@ Saved in tray_brain/vision/dataset/raw/<YYYYMMDD>/scene_<nnn>_<category>/:
     scene.json                 the card, the truth (which tools, which is on top), the shots
 The shot .json has the capture.py format ("scene", "truth"), so vision/sam_test.py reads the truth directly.
 """
+import csv
 import datetime
 import json
 import math
@@ -36,28 +37,91 @@ PLACES = ("in the middle of the tray", "in the left half", "in the right half", 
 # category key, label, target, cards: (title, tools on the tray, top, under, relation)
 CATEGORIES = [
     ("on_top", "On top", 15, [
-        ("Round box ON scissors", ("round box", "scissors"), "round box", "scissors", "on"),
-        ("Round box ON stick", ("round box", "stick"), "round box", "stick", "on"),
-        ("Stick ON scissors", ("stick", "scissors"), "stick", "scissors", "on"),
-        ("Scissors ON stick", ("scissors", "stick"), "scissors", "stick", "on"),
-        ("Stick ON round box", ("stick", "round box"), "stick", "round box", "on")]),
+        ("BOX ON SCISSORS", ("round box", "scissors"), "round box", "scissors", "on"),
+        ("BOX ON STICK", ("round box", "stick"), "round box", "stick", "on"),
+        ("STICK ON SCISSORS", ("stick", "scissors"), "stick", "scissors", "on"),
+        ("SCISSORS ON STICK", ("scissors", "stick"), "scissors", "stick", "on"),
+        ("STICK ON BOX", ("stick", "round box"), "stick", "round box", "on")]),
     ("through", "Through a ring", 15, [
-        ("Stick THROUGH a scissors ring", ("stick", "scissors"), None, None, "through")]),
+        ("STICK THROUGH RING", ("stick", "scissors"), "stick", "scissors", "through")]),
     ("touching", "Touching", 15, [
-        ("Scissors and stick touching", ("scissors", "stick"), None, None, "touching"),
-        ("Round box touching the scissors", ("round box", "scissors"), None, None, "touching"),
-        ("Round box touching the stick", ("round box", "stick"), None, None, "touching")]),
+        ("SCISSORS TOUCH STICK", ("scissors", "stick"), None, None, "touching"),
+        ("BOX TOUCHES SCISSORS", ("round box", "scissors"), None, None, "touching"),
+        ("BOX TOUCHES STICK", ("round box", "stick"), None, None, "touching")]),
     ("apart", "All apart", 15, [
-        ("All 3 apart", ("scissors", "stick", "round box"), None, None, "apart")]),
+        ("ALL APART", ("scissors", "stick", "round box"), None, None, "apart")]),
     ("alone", "One alone", 15, [
-        ("Scissors alone", ("scissors",), None, None, "alone"),
-        ("Stick alone", ("stick",), None, None, "alone"),
-        ("Round box alone", ("round box",), None, None, "alone")]),
+        ("SCISSORS ALONE", ("scissors",), None, None, "alone"),
+        ("STICK ALONE", ("stick",), None, None, "alone"),
+        ("BOX ALONE", ("round box",), None, None, "alone")]),
     ("empty", "Empty tray", 5, [
-        ("Empty tray", (), None, None, "empty")]),
+        ("EMPTY TRAY", (), None, None, "empty")]),
 ]
 SCENE_WORD = {"on": "overlap", "through": "overlap", "touching": "touching", "apart": "apart", "alone": "apart",
               "empty": "apart"}
+
+
+# ------------------------------------------------------------------ the sketch (camera-picture pixels, 853 x 480)
+PX_MM = 1.45                        # camera_calib: ~1.45 px per mm at the tray
+HALF = {"stick": 75 * PX_MM, "scissors": 70 * PX_MM, "round box": 27.5 * PX_MM}     # half length / radius, px
+SIDE = {"stick": 7.0, "scissors": 36.0, "round box": 27.5 * PX_MM}  # the rings make the scissors wide                   # half width across, px
+AREA = (200.0, 125.0, 600.0, 355.0)  # where tools are placed on the picture (u0, v0, u1, v1): the tray, not the bag
+
+
+def _pt(u, v, ang, d, side=0.0):
+    a = math.radians(ang)
+    return u + d * math.cos(a) - side * math.sin(a), v - d * math.sin(a) - side * math.cos(a)
+
+
+def _inside(t):
+    m = HALF[t["tool"]]
+    return all(AREA[0] - 20 <= x <= AREA[2] + 20 and AREA[1] - 40 <= y <= AREA[3] + 40
+               for x, y in (_pt(t["u"], t["v"], t["angle"], m), _pt(t["u"], t["v"], t["angle"], -m)))
+
+
+def layout(rel, tools, top, under, rng):
+    """Where to put each tool: [{"tool", "u", "v", "angle" (picture degrees, counter-clockwise; scissors: rings ->
+    tip), "layer" (higher = on top)}], in the camera picture's own pixels and orientation."""
+    for _ in range(200):
+        ang = rng.choice((0.0, 45.0, 90.0, 135.0)) + rng.uniform(-12, 12)
+        u = rng.uniform(AREA[0] + 60, AREA[2] - 60)
+        v = rng.uniform(AREA[1] + 50, AREA[3] - 50)
+        out = []
+        if rel == "on":
+            out = [{"tool": under, "u": u, "v": v, "angle": ang, "layer": 0}]
+            cu, cv = _pt(u, v, ang, -15) if under == "scissors" else (u, v)    # across the scissors' shanks
+            out.append({"tool": top, "u": cu, "v": cv, "angle": ang + rng.choice((-1, 1)) * rng.uniform(50, 90),
+                        "layer": 1})
+        elif rel == "through":                            # the stick through one finger ring
+            ring = _pt(u, v, ang, -HALF["scissors"] + 25, rng.choice((-16, 16)))
+            out = [{"tool": "scissors", "u": u, "v": v, "angle": ang, "layer": 0},
+                   {"tool": "stick", "u": ring[0], "v": ring[1],
+                    "angle": ang + rng.choice((-1, 1)) * rng.uniform(60, 85), "layer": 1}]
+        elif rel == "touching":
+            a_, b_ = tools[0], tools[1]
+            gap = SIDE[a_] + SIDE[b_] + 1.0
+            bu, bv = _pt(u, v, ang, rng.uniform(-30, 30), gap * rng.choice((-1, 1)))
+            out = [{"tool": a_, "u": u, "v": v, "angle": ang, "layer": 0},
+                   {"tool": b_, "u": bu, "v": bv, "angle": ang + rng.uniform(-8, 8), "layer": 0}]
+        elif rel == "alone":
+            out = [{"tool": tools[0], "u": u, "v": v, "angle": ang, "layer": 0}]
+        placed = {t["tool"] for t in out}
+        ok = True
+        for t in [t for t in tools if t not in placed]:   # "all apart", or the third tool apart
+            for _ in range(60):
+                p = {"tool": t, "u": rng.uniform(AREA[0], AREA[2]), "v": rng.uniform(AREA[1], AREA[3]),
+                     "angle": rng.choice((0.0, 45.0, 90.0, 135.0)) + rng.uniform(-12, 12), "layer": 0}
+                if _inside(p) and all(math.hypot(p["u"] - q["u"], p["v"] - q["v"]) > HALF[t] + HALF[q["tool"]] + 25
+                                      for q in out):
+                    out.append(p)
+                    break
+            else:
+                ok = False
+        if ok and all(_inside(t) for t in out):
+            for t in out:
+                t["u"], t["v"], t["angle"] = round(t["u"], 1), round(t["v"], 1), round(t["angle"] % 360.0, 1)
+            return out
+    return [{"tool": t, "u": 300.0 + 150 * i, "v": 250.0, "angle": 90.0, "layer": 0} for i, t in enumerate(tools)]
 
 
 def _now():
@@ -81,6 +145,7 @@ class Collector:
         self.shot_no = 0
         self.pending = None           # shots of a scene that looks like the last one: keep / discard
         self.saved_n = 0              # scenes saved this session (the page beeps when it changes)
+        self.save_error = False
         self.session_start = None
         self.last_pic = None          # (scene dir, shot) of the newest saved picture
         self.day = _now().strftime("%Y%m%d")
@@ -127,22 +192,13 @@ class Collector:
         k = self.rng.choice([k for r, _, k in open_cats if r == low])
         cat = next(x for x in CATEGORIES if x[0] == k)
         title, tools, top, under, rel = self.rng.choice(cat[3])
-        hint = []
-        if tools:
-            main = tools[-1] if rel == "on" else tools[0]
-            if main != "round box":
-                hint.append("%s %s" % (main, self.rng.choice(ANGLES)))
-            hint.append(self.rng.choice(PLACES))
-            others = [t for t in TYPES if t not in tools]
-            if others and rel != "alone":
-                o = others[0]
-                if self.rng.random() < 0.5:
-                    hint.append("%s apart, anywhere" % o)
-                    tools = tuple(tools) + (o,)
-                else:
-                    hint.append("%s off the tray" % o)
-        return {"category": k, "label": cat[1], "title": title, "hint": ", ".join(hint), "tools": list(tools),
-                "top": top, "under": under, "relation": rel}
+        tools = list(tools)
+        others = [t for t in TYPES if t not in tools]
+        if others and rel not in ("alone", "empty") and self.rng.random() < 0.5:
+            tools.append(others[0])                       # the third tool apart, somewhere else on the tray
+        sketch = layout(rel, tools, top, under, self.rng) if tools else []
+        return {"category": k, "label": cat[1], "title": title, "hint": "", "tools": tools,
+                "top": top, "under": under, "relation": rel, "sketch": sketch}
 
     # ------------------------------------------------------------------ actions (the page)
     def busy_elsewhere(self):
@@ -220,6 +276,10 @@ class Collector:
             if os.path.isdir(path) and os.path.dirname(os.path.abspath(path)) == os.path.abspath(self.day_dir):
                 shutil.rmtree(path, ignore_errors=True)
             self.scenes.pop()
+            try:
+                self._index_write([r for r in self._index_rows() if len(r) > 2 and r[2] != last["dir"]])
+            except OSError:
+                pass
             self.last_pic = None
             self.message = "Scene %d deleted." % last["n"]
             if self.state == "ready":
@@ -232,11 +292,11 @@ class Collector:
             if self.state != "same" or self.pending is None:
                 return False, "Nothing to decide."
             p, self.pending = self.pending, None
+            self.state = "ready"
             if keep:
                 self._save(p)
             else:
                 self.message = "Not saved: rearrange and press READY."
-            self.state = "ready"
             return True, ""
 
     def set_target(self, cat, n):
@@ -334,8 +394,8 @@ class Collector:
             if self._same_as_last(shots[0]["eyes"]):
                 self.pending, self.state = p, "same"
                 return False
-            self._save(p)
-            self.state = "ready"
+            if self._save(p):
+                self.state = "ready"
             return True
 
     def _same_as_last(self, eyes):
@@ -353,6 +413,56 @@ class Collector:
         return True
 
     def _save(self, p):
+        """Write the scene, then check every file is really on disk (size > 0) and add it to index.csv.
+        Any failure: a red message and collecting stops (nothing more is lost). Returns True if saved."""
+        try:
+            name, recs = self._write(p)
+            d = os.path.join(self.day_dir, name)
+            need = ["scene.json"] + [r["image"] for r in recs] + [r["image"][:-4] + ".json" for r in recs]
+            bad = [f for f in need if not os.path.isfile(os.path.join(d, f)) or os.path.getsize(os.path.join(d, f)) <= 0]
+            if bad:
+                raise OSError("missing or empty on disk: %s" % ", ".join(bad))
+            self._index_add(name, p["card"], recs)
+        except (OSError, ValueError, TypeError) as e:
+            self.state, self.pending = "stopped", None
+            self.message = "SAVE FAILED: %s - collecting stopped. Check the disk / folder %s" % (e, self.day_dir)
+            self.save_error = True
+            self.source.log.add("COLLECT save failed: %s" % e)
+            return False
+        n = self.scenes[-1]["n"]
+        self.save_error = False
+        self.message = "Saved \u2713 scene %d (%d pictures)" % (n, len(recs))
+        self.card = self.next_card()
+        return True
+
+    INDEX_HEAD = ["saved", "scene", "folder", "category", "card", "tools", "top", "under", "pictures", "clean",
+                  "eyes_items_first_shot"]
+
+    def _index_rows(self):
+        path = os.path.join(self.day_dir, "index.csv")
+        if not os.path.exists(path):
+            return []
+        with open(path, "r", newline="", encoding="utf-8") as f:
+            return list(csv.reader(f))[1:]
+
+    def _index_write(self, rows):
+        path = os.path.join(self.day_dir, "index.csv")
+        tmp = path + ".tmp"
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(self.INDEX_HEAD)
+            w.writerows(rows)
+        os.replace(tmp, path)
+
+    def _index_add(self, name, card, recs):
+        s = self.scenes[-1]
+        rows = self._index_rows()
+        rows.append([_now().isoformat(timespec="seconds"), s["n"], name, card["category"], card["title"],
+                     " + ".join(card["tools"]), card["top"] or "", card["under"] or "", len(recs),
+                     sum(1 for r in recs if r["picture"] == "clean"), len(s["eyes"])])
+        self._index_write(rows)
+
+    def _write(self, p):
         card, shots = p["card"], p["shots"]
         n = max([s["n"] for s in self.scenes] + [0]) + 1
         name = "scene_%03d_%s" % (n, card["category"])
@@ -385,9 +495,8 @@ class Collector:
                             "clean": sum(1 for r in recs if r["picture"] == "clean"), "eyes": first})
         self.last_pic = (name, recs[-1]["image"]) if recs else None
         self.saved_n += 1
-        self.message = "Saved scene %d (%s)." % (n, card["title"])
         self.source.log.add("COLLECT scene %d %s shots=%d" % (n, card["title"], len(recs)))
-        self.card = self.next_card()
+        return name, recs
 
     # ------------------------------------------------------------------ the page
     def picture(self, scene_dir, shot):
@@ -432,5 +541,8 @@ class Collector:
                 "day": self.day, "folder": self.day_dir,
                 "command": "cd tray_brain\\vision && .venv\\Scripts\\python sam_test.py dataset\\raw\\%s --dtype bf16 "
                            "--size 672" % self.day,
+                "backup": "Compress-Archive -Path '%s' -DestinationPath \"$env:USERPROFILE\\Desktop\\collect_%s.zip\" "
+                          "-Force" % (self.day_dir, self.day),
+                "save_error": self.save_error,
                 "can_start": not self.active and not self.busy_elsewhere() and bool(st.get("ready")),
             }

@@ -17,7 +17,10 @@
 
 <div class="app mon col is-booting" id="app">
   <section class="cam" id="cam" data-s="never" aria-label="Last picture">
-    <div class="pic" id="pic"><img class="pic-img" id="camImg" alt="The last picture taken" hidden></div>
+    <div class="pic" id="pic"><img class="pic-img" id="camImg" alt="The last picture taken" hidden>
+      <!-- what to arrange, seen from above, in the camera picture's own orientation and scale -->
+      <svg class="sketch" id="sketch" viewBox="105 50 650 366" role="img" aria-label="How to arrange the tools" hidden></svg></div>
+    <figure class="inset" id="inset" hidden><img id="insetImg" alt="The last picture taken"><figcaption>Last picture</figcaption></figure>
     <div class="status" id="status" data-s="stopped" role="status" aria-live="polite">
       <span class="status-mark" aria-hidden="true"></span><span id="statusWord">Stopped</span>
     </div>
@@ -35,12 +38,13 @@
     <div class="card" id="card" aria-live="polite">
       <span class="card-k" id="cardK">Next scene</span>
       <span class="card-t" id="cardT">Press Start</span>
-      <span class="card-h" id="cardH"></span>
     </div>
     <!-- end of the session -->
     <section class="summary" id="summary" hidden>
       <div class="sum-h">Today: <span id="sumLine"></span></div>
-      <code class="sum-cmd" id="sumCmd"></code>
+      <span class="sum-k">Folder</span><code class="sum-cmd" id="sumFolder"></code>
+      <span class="sum-k">Back it up (PowerShell, one zip on the Desktop)</span><code class="sum-cmd" id="sumBackup"></code>
+      <span class="sum-k">SAM 3 labelling</span><code class="sum-cmd" id="sumCmd"></code>
       <button class="cbtn" id="btnCopy" type="button">Copy the SAM 3 labelling command</button>
     </section>
     <button class="ready" id="btnReady" type="button" disabled>READY <small>Space</small></button>
