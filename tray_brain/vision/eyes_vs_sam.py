@@ -12,6 +12,13 @@ the picture was then not taken at the same moment as the list.
 SAM per look: with --sam a new result for every look (current code), kept in the .json as "sam_offline";
 without --sam the saved results are used.
 The SAM column uses the dashboard's own code: area limit (Eyes workspace / data/sam_area.json), fusion, on top.
+
+    --ref run43_20261123_103737/look_0007      "cleaned" columns too: only detections at the REAL tools' places
+The real places = the best SAM detection of each tool in that reference picture whose centre lies inside the tray
+(u < --ref-max-u, default 600 px: the bag at the right edge is out). A detection counts as "at the place" when it has
+the same class and its centre is within --radius px (default 40 px, ~28 mm) of that place; an Eyes item the same
+(its robot point drawn on the picture with the camera calibration). "On top" cleaned: both tools at their places.
+The raw columns stay as they are.
 """
 import argparse
 import csv
@@ -54,6 +61,9 @@ def main(argv=None):
     ap.add_argument("--run", default=None, help="one run folder only")
     ap.add_argument("--sam", action="store_true", help="run SAM on looks without a SAM result")
     ap.add_argument("--csv", default=os.path.join(DATA, "eyes_vs_sam.csv"))
+    ap.add_argument("--ref", default=None, help="run/look_nnnn: the picture that gives the real tools' places")
+    ap.add_argument("--ref-max-u", type=float, default=600.0)
+    ap.add_argument("--radius", type=float, default=40.0)
     a = ap.parse_args(argv)
 
     import or_dashboard  # noqa: F401  (puts tray_brain on the path)
@@ -72,6 +82,20 @@ def main(argv=None):
     area_mm = sam_area(os.path.join(DATA, "sam_area.json")) or WORKSPACE
     area_px = [project(H, x, y) for x, y in area_mm] if H else None
     names = {t: s.name for t, s in lib.specs.items()}
+
+    ref = {}                                              # tool -> (u, v) real place
+    if a.ref:
+        with open(os.path.join(a.frames, *a.ref.split("/")) + ".json", encoding="utf-8") as f:
+            rm = json.load(f)
+        rres = rm.get("sam_offline") or rm.get("sam")
+        for t in sorted(rres["tools"], key=lambda t: -t["score"]):
+            if t["centroid"][0] < a.ref_max_u and t["tool"] not in ref:
+                ref[t["tool"]] = tuple(t["centroid"])
+        print("real places from %s: %s" % (a.ref, ", ".join("%s (%.0f, %.0f)" % (k, u, v) for k, (u, v) in ref.items())))
+
+    def at_place(tool, u, v):
+        r = ref.get(tool)
+        return r is not None and ((u - r[0]) ** 2 + (v - r[1]) ** 2) ** 0.5 <= a.radius
 
     runs = [a.run] if a.run else sorted(d for d in os.listdir(a.frames) if os.path.isdir(os.path.join(a.frames, d)))
     seg = ex = None
@@ -110,13 +134,33 @@ def main(argv=None):
                                     for k, s in enumerate(tools))
                 n_sam = len(tools)
                 tops_txt = "; ".join("%s on %s" % (t["top"], t["under"]) for t in tops)
+            clean_cols = []
+            if ref:
+                eyes_ok = []
+                for e in eyes:
+                    nm = names.get(e["type"], "type%d" % e["type"])
+                    if H is not None and at_place(nm, *project(H, e["x"], e["y"])):
+                        eyes_ok.append(nm)
+                sam_ok, ok_i = [], set()
+                if res is not None:
+                    for k, t in enumerate(res.get("tools") or []):
+                        if at_place(t["tool"], *t["centroid"]):
+                            sam_ok.append("%s %.2f" % (t["tool"], t["score"]))
+                            ok_i.add(k)
+                    tops_ok = ["%s on %s" % (t["top"], t["under"]) for t in res.get("on_top") or []
+                               if t.get("top_i") in ok_i and t.get("under_i") in ok_i]
+                else:
+                    tops_ok = []
+                clean_cols = ["; ".join(eyes_ok), len(sam_ok), "; ".join(sam_ok), "; ".join(tops_ok)]
             rows.append([run, i, (meta.get("time") or "")[11:19], meta["picture"], meta["picture_matches_eyes"],
                          len(eyes), "; ".join(names.get(e["type"], "type%d" % e["type"]) for e in eyes),
-                         n_sam, sam_txt, tops_txt, (res or {}).get("run_s", "")])
+                         n_sam, sam_txt, tops_txt, (res or {}).get("run_s", "")] + clean_cols)
     with open(a.csv, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["run", "look", "time", "picture", "picture_matches_eyes", "eyes_n", "eyes_saw",
-                    "sam_n_in_area", "sam_saw", "sam_on_top", "sam_run_s"])
+                    "sam_n_in_area", "sam_saw", "sam_on_top", "sam_run_s"] +
+                   (["eyes_at_real_place", "sam_n_at_real_place", "sam_at_real_place", "sam_on_top_at_real_place"]
+                    if ref else []))
         w.writerows(rows)
 
     print("\n%d looks -> %s" % (len(rows), a.csv))
@@ -133,6 +177,24 @@ def main(argv=None):
         with_sam = [x for x in r if x[8] != ""]
         if with_sam:
             print("   SAM on %d looks: tools in the area per look %s" % (len(with_sam), sorted({x[7] for x in with_sam})))
+        if ref:
+            def has(txt, tool):
+                return any(p.strip().startswith(tool + " ") for p in txt.split(";"))
+            n = len(r)
+            print("\n   %-10s %-22s %-22s %-22s %-22s" % ("tool", "Eyes raw", "Eyes at real place", "SAM raw",
+                                                     "SAM at real place"))
+            for tool in ref:
+                print("   %-10s %-22s %-22s %-22s %-22s" % (
+                    tool, "%d / %d" % (sum(1 for x in r if tool in x[6].split("; ")), n),
+                    "%d / %d" % (sum(1 for x in r if tool in x[11].split("; ")), n),
+                    "%d / %d" % (sum(1 for x in r if has(x[8], tool)), n),
+                    "%d / %d" % (sum(1 for x in r if has(x[13], tool)), n)))
+            print("   %-10s %-22s %-22s %-22s %-22s" % ("box on sc.", "-", "-",
+                  "%d / %d" % (sum(1 for x in r if "round box on scissors" in x[9]), n),
+                  "%d / %d" % (sum(1 for x in r if "round box on scissors" in x[14]), n)))
+            extra = [x[12] for x in r]
+            print("   SAM detections per look: in the area %s, at the real places %s" % (
+                sorted({x[7] for x in r}), sorted(set(extra))))
     return 0
 
 
