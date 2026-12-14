@@ -112,7 +112,7 @@ def robot_ready(ip):
 
 
 class Robot:
-    """The same line protocol pc_controller.py uses. The robot is the client; it connects when you press Play."""
+    """The line protocol the robot scripts speak (see robot/README.md). The robot is the client; it connects when you press Play."""
 
     def __init__(self, ip, port):
         self.ip = ip

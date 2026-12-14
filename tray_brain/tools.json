@@ -36,6 +36,72 @@
       "axis_deg": 0.0,
       "calibrated": true,
       "estimated": true
+    },
+    "4": {
+      "name": "scissors_large",
+      "kind": "ring_handle",
+      "length": 250.0,
+      "width": 8.0,
+      "ring_d": 30.0,
+      "thickness": 6.0,
+      "axis_deg": 0.0,
+      "symmetry": 360.0,
+      "calibrated": false,
+      "estimated": true
+    },
+    "5": {
+      "name": "scissors_small",
+      "kind": "ring_handle",
+      "length": 100.0,
+      "width": 8.0,
+      "ring_d": 20.0,
+      "thickness": 5.0,
+      "axis_deg": 0.0,
+      "symmetry": 360.0,
+      "calibrated": false,
+      "estimated": true
+    },
+    "6": {
+      "name": "tweezers",
+      "kind": "straight",
+      "length": 130.0,
+      "width": 8.0,
+      "thickness": 4.0,
+      "axis_deg": 0.0,
+      "symmetry": 180.0,
+      "calibrated": false,
+      "estimated": true
+    },
+    "7": {
+      "name": "gauze_ball",
+      "kind": "round",
+      "diameter": 38.0,
+      "thickness": 38.0,
+      "axis_deg": 0.0,
+      "calibrated": false,
+      "estimated": true
+    },
+    "8": {
+      "name": "dressing_pack",
+      "kind": "straight",
+      "length": 110.0,
+      "width": 70.0,
+      "thickness": 15.0,
+      "axis_deg": 0.0,
+      "symmetry": 180.0,
+      "calibrated": false,
+      "estimated": true
+    },
+    "9": {
+      "name": "sterile_wrap_blue",
+      "kind": "straight",
+      "length": 160.0,
+      "width": 120.0,
+      "thickness": 8.0,
+      "axis_deg": 0.0,
+      "symmetry": 180.0,
+      "calibrated": false,
+      "estimated": true
     }
   }
 }

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>/collect 9 tools - MOCKUP (not the real page)</title>
+<style>
+:root{--ground:#0f1a1d;--surface:#15252a;--line:#24393f;--ink:#ebf3f2;--muted:#8ea6a8;--dim:#566f73;--blue:#5aaaff;--green:#3fd28b;--orange:#ffa23a;--red:#ff5f5f}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.35 "Segoe UI",system-ui,sans-serif}
+.bar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:#0a1114;border-bottom:1px solid var(--line)}
+.bar b{color:var(--orange)}.bar button{font:inherit;font-weight:700;color:var(--ink);background:var(--surface);border:2px solid var(--line);border-radius:10px;padding:6px 14px;cursor:pointer}
+.bar button.on{border-color:var(--blue);color:var(--blue)}
+.app{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:14px;max-width:1500px;margin:auto}
+.cam{background:#000;border-radius:22px;padding:10px;position:relative}.cam svg{display:block;width:100%;height:auto;border-radius:14px}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{padding:16px 20px;border-radius:22px;background:color-mix(in srgb,var(--blue) 10%,var(--surface));box-shadow:inset 0 0 0 3px var(--blue)}
+.k{color:var(--muted);font-weight:600}.t{font-weight:800;font-size:46px;line-height:1.05;letter-spacing:.01em}
+.layers{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:5px;font-weight:700;font-size:19px}
+.layers li{display:flex;gap:10px;align-items:center}.layers i{font-style:normal;min-width:5.2em;color:var(--muted);font-weight:600;font-size:15px}
+.chip{display:inline-block;padding:2px 10px;border-radius:8px;font-weight:800;font-size:16px;background:var(--orange);color:#1a1000}
+.ready{border:0;border-radius:14px;min-height:92px;font:inherit;font-weight:800;font-size:52px;letter-spacing:.04em;background:var(--green);color:var(--ground)}
+.row{display:flex;gap:10px}.cb{flex:1;min-height:50px;border:0;border-radius:14px;font:inherit;font-weight:700;color:var(--ink);background:var(--surface);box-shadow:inset 0 0 0 2px var(--line)}
+.panel{background:var(--surface);border-radius:18px;padding:12px 14px;box-shadow:inset 0 0 0 2px var(--line)}
+.panel h3{margin:0 0 8px;font-size:17px;color:var(--muted);font-weight:700;display:flex;justify-content:space-between}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14.5px}
+th{color:var(--muted);font-weight:600;text-align:left;padding:2px 6px}td{padding:3px 6px;white-space:nowrap}
+.m{display:inline-block;width:100%;min-width:74px;height:15px;border-radius:5px;background:var(--line);position:relative;vertical-align:middle;overflow:hidden}
+.m i{position:absolute;inset:0 auto 0 0;background:var(--blue);border-radius:5px}.m.ok i{background:var(--green)}
+.m span{position:absolute;inset:0;font-size:11.5px;font-weight:800;text-align:center;line-height:15px;color:#fff;mix-blend-mode:difference}
+.gapRow td:first-child{color:var(--blue);font-weight:800}
+.hm{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;font-size:11px;text-align:center}
+.hm div{aspect-ratio:1.6;display:grid;place-items:center;border-radius:3px;font-weight:700}
+.est{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}.est b{display:block;font-size:26px}.est span{color:var(--muted);font-size:13px}
+.note{color:var(--muted);font-size:14px}.hide{display:none}.warn{color:var(--orange)}
+.cats{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 14px;font-size:14.5px}
+</style></head><body>
+<div class="bar"><b>MOCKUP</b> only a picture of the plan, nothing here talks to the robot.
+ <button id="b1" class="on">1 · Scene card</button><button id="b2">2 · Step 0: photograph each tool alone</button><button id="b3">3 · Coverage (full)</button></div>
+
+<!-- shared SVG shapes: +x = tip. Real silhouettes will REPLACE these after step 0 -->
+<svg width="0" height="0" style="position:absolute"><defs>
+ <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f8f9"/><stop offset=".55" stop-color="#b9c6cb"/><stop offset="1" stop-color="#7f9096"/></linearGradient>
+ <pattern id="mesh" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#fafafa"/><path d="M0 0H6M0 0V6" stroke="#c9ced1" stroke-width="1"/></pattern>
+ <pattern id="gauzeA" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="9" height="9" fill="#efe3c4"/><path d="M0 4.5H9" stroke="#cdb98b" stroke-width="2"/></pattern>
+ <pattern id="gauzeB" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#f4ecd6"/><path d="M0 0H8M0 0V8" stroke="#d9c9a2" stroke-width="1.2"/></pattern>
+ <filter id="lift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="6" dy="9" stdDeviation="5" flood-opacity=".75"/></filter>
+ <g id="s_scissors"><circle cx="-84" cy="-18" r="16" fill="none" stroke="url(#metal)" stroke-width="8"/><circle cx="-84" cy="18" r="16" fill="none" stroke="url(#metal)" stroke-width="8"/><path d="M-70 -12L-12 -3M-70 12L-12 3" stroke="url(#metal)" stroke-width="9" stroke-linecap="round"/><path d="M-14 -6L100 -1.4V1.4L-14 6Z" fill="url(#metal)"/></g>
+ <g id="s_large"><circle cx="-96" cy="-24" r="21" fill="none" stroke="url(#metal)" stroke-width="10"/><circle cx="-96" cy="24" r="21" fill="none" stroke="url(#metal)" stroke-width="10"/><path d="M-78 -16L-14 -4M-78 16L-14 4" stroke="url(#metal)" stroke-width="12" stroke-linecap="round"/><path d="M-16 -10L110 -9Q132 0 110 9L-16 10Z" fill="url(#metal)" stroke="#5d6d72" stroke-width="1.2"/><circle cx="-10" cy="0" r="7" fill="#5d6d72"/></g>
+ <g id="s_small"><circle cx="-58" cy="-8" r="10" fill="none" stroke="url(#metal)" stroke-width="6"/><circle cx="-58" cy="8" r="10" fill="none" stroke="url(#metal)" stroke-width="6"/><path d="M-48 -5L-8 -2M-48 5L-8 2" stroke="url(#metal)" stroke-width="7" stroke-linecap="round"/><path d="M-10 -5L62 -.8V.8L-10 5Z" fill="url(#metal)"/><circle cx="-8" cy="0" r="4" fill="#5d6d72"/></g>
+ <g id="s_stick"><path d="M-109 -6.5L109 -1.8V1.8L-109 6.5Z" fill="url(#metal)" stroke="#1b2a30"/></g>
+ <g id="s_box"><circle r="40" fill="#2fa9a8"/><circle r="40" fill="none" stroke="#e8f6f6" stroke-width="2" opacity=".6"/></g>
+ <g id="s_tweezers"><path d="M-80 -4L82 -.6V.6L-80 4Z" fill="url(#metal)" stroke="#5d6d72"/><path d="M-80 4L82 .6" stroke="#5d6d72" stroke-width="1"/><path d="M-80 -4Q-86 0 -80 4" fill="#9aa8ad"/><path d="M-80 -9L40 -2M-80 9L40 2" stroke="url(#metal)" stroke-width="5" stroke-linecap="round" opacity=".0"/></g>
+ <g id="s_disc"><circle r="17" fill="url(#mesh)" stroke="#b9bfc2" stroke-width="2"/></g>
+ <g id="s_wrap"><path d="M-70 -48Q-20 -58 40 -50Q74 -44 72 -6Q78 40 36 50Q-20 58 -66 46Q-80 0 -70 -48Z" fill="#3b87d9" stroke="#2468b4" stroke-width="3"/><path d="M-50 -30Q-10 -20 30 -34M-56 6Q-10 18 50 2M-40 30Q0 24 40 36" fill="none" stroke="#2468b4" stroke-width="2.5" opacity=".7"/></g>
+ <g id="s_packA"><rect x="-48" y="-27" width="96" height="54" rx="10" fill="url(#gauzeA)" stroke="#a8946a" stroke-width="3"/><path d="M-48 -9H48M-48 9H48" stroke="#a8946a" stroke-width="2"/></g>
+ <g id="s_packB"><rect x="-48" y="-27" width="96" height="54" rx="10" fill="url(#gauzeB)" stroke="#a8946a" stroke-width="3"/><rect x="-30" y="-14" width="60" height="28" rx="4" fill="#fff" stroke="#8aa" /><path d="M-22 -4H22M-22 4H12" stroke="#7aa" stroke-width="3"/></g>
+</defs></svg>
+
+<!-- ============ screen 1: a scene card ============ -->
+<div class="app" id="p1">
+ <section class="cam"><svg viewBox="105 50 650 366" role="img" aria-label="how to arrange: wrap bottom, dressing middle, mesh disc top">
+  <rect x="105" y="50" width="650" height="366" fill="#3e5862"/><rect x="120" y="70" width="560" height="350" rx="18" fill="#47636e"/>
+  <!-- layer 1 (bottom): blue wrap -->
+  <g transform="translate(330 215) rotate(-20)"><use href="#s_wrap"/><text y="75" text-anchor="middle" fill="#fff" font-size="14" font-weight="700" transform="rotate(20)">1</text></g>
+  <!-- layer 2: dressing, face B up -->
+  <g transform="translate(345 225) rotate(35)" filter="url(#lift)"><g stroke="#fff" stroke-width="5"><use href="#s_packB"/></g><use href="#s_packB"/></g>
+  <!-- layer 3 (top): mesh disc -->
+  <g transform="translate(355 222)" filter="url(#lift)"><circle r="21" fill="#fff"/><use href="#s_disc"/></g>
+  <!-- loose tools, apart -->
+  <g transform="translate(560 140) rotate(-35)"><use href="#s_large" transform="scale(.9)"/></g>
+  <g transform="translate(540 330) rotate(8)"><use href="#s_tweezers"/></g>
+  <g transform="translate(205 130)"><use href="#s_box" transform="scale(.8)"/></g>
+  <g font-weight="800" font-size="20" fill="#fff"><text x="310" y="160">STACK</text></g>
+ </svg></section>
+ <section class="side">
+  <div class="row" style="justify-content:space-between;align-items:baseline"><span style="font-weight:700;font-size:26px">Scene 37 · 111 pictures</span><span class="k">Session 2 of ~3</span></div>
+  <div class="card"><span class="k">Next scene · Stacked (3 levels) · 6 tools</span>
+   <span class="t" style="display:block">STACK OF THREE</span>
+   <ul class="layers">
+    <li><i>3 · top</i>mesh disc</li>
+    <li><i>2 · middle</i>wrapped dressing <span class="chip">face B up</span></li>
+    <li><i>1 · bottom</i>blue sterile wrap</li>
+    <li><i>apart</i><span style="font-weight:600;color:var(--muted)">large scissors, tweezers, round box</span></li>
+   </ul></div>
+  <button class="ready">READY <small style="font-size:.3em;opacity:.7">Space</small></button>
+  <div class="row"><button class="cb">Skip card</button><button class="cb">Undo last scene</button><button class="cb">Pause</button></div>
+  <div class="panel"><h3>Coverage now <span style="color:var(--blue)">full table → tab 3</span></h3>
+   <table><tr><th>Tool</th><th>seen /60</th><th>on top /12</th><th>under /12</th><th>alone /6</th></tr>
+   <tbody id="miniCov"></tbody></table>
+   <div class="note" style="margin-top:6px">Blue name = the biggest gap: the next cards are picked to fill it.</div></div>
+ </section>
+</div>
+
+<!-- ============ screen 2: step 0, silhouettes ============ -->
+<div class="app hide" id="p2">
+ <section class="cam"><svg viewBox="105 50 650 366">
+  <rect x="105" y="50" width="650" height="366" fill="#3e5862"/><rect x="120" y="70" width="560" height="350" rx="18" fill="#47636e"/>
+  <g transform="translate(400 235) rotate(-15)"><use href="#s_small" transform="scale(1.6)"/></g>
+  <text x="430" y="105" text-anchor="middle" fill="#cfe3e6" font-size="22" font-weight="700">put it flat in the middle, nothing else on the tray</text></svg></section>
+ <section class="side">
+  <div class="row" style="justify-content:space-between;align-items:baseline"><span style="font-weight:700;font-size:26px">Step 0 · tool 5 of 10</span><span class="k">once, ~15 min</span></div>
+  <div class="card"><span class="k">Photograph alone · 3 pictures each</span><span class="t" style="display:block">SMALL SCISSORS</span>
+   <div style="margin-top:8px"><span class="chip">alone, middle</span> <span class="k">same camera pose as the scene shots</span></div></div>
+  <button class="ready">READY <small style="font-size:.3em;opacity:.7">Space</small></button>
+  <div class="panel"><h3>The 10 cards of step 0</h3>
+   <div class="cats" id="step0"></div>
+   <div class="note" style="margin-top:8px">After the 3 pictures: SAM cuts the silhouette (outline), you confirm it in one click. The sketch then draws the tool from <b>its own outline</b>, same direction as the camera. Mesh disc / wrap on a bright tray: step 0 also shows if the contrast is too low → <span class="warn">use the dark matte sheet for those scenes</span>.</div></div>
+ </section>
+</div>
+
+<!-- ============ screen 3: coverage ============ -->
+<div class="app hide" id="p3" style="grid-template-columns:1fr 1fr">
+ <section class="panel"><h3>Per tool (targets editable)</h3>
+  <table><tr><th>Tool</th><th>class</th><th>seen /60</th><th>on top /12</th><th>under /12</th><th>alone /6</th></tr><tbody id="fullCov"></tbody></table>
+  <div class="note" style="margin-top:6px">Dressing alone: face A <b>5/6</b>, face B <b>3/6</b> · empty tray <b>2/5</b></div></section>
+ <section class="side">
+  <div class="panel"><h3>Pairs that overlapped (stack / through / cluttered)</h3><div class="hm" id="hm"></div>
+   <div class="note" style="margin-top:6px">Dark = never, green = ≥ 3. Gaps here pull the next cards.</div></div>
+  <div class="panel"><h3>Categories (this plan, editable)</h3><div class="cats" id="catsP"></div></div>
+  <div class="panel"><h3>Estimate before starting</h3><div class="est">
+   <div><b>~200</b><span>scenes</span></div><div><b>~600</b><span>pictures (3 each)</span></div><div><b>~4.5 h</b><span>incl. arranging</span></div><div><b>3</b><span>sessions (resume any day)</span></div></div></div>
+ </section>
+</div>
+
+<script>
+var T=[["scissors",0],["stick",1],["round box",2],["large scissors",3],["small scissors",4],["tweezers",5],["mesh disc",6],["wrapped dressing",7],["blue wrap",8]];
+// sample numbers only (a session half way)
+var seen=[34,41,29,22,18,25,12,20,16],top=[5,3,7,2,1,4,6,3,2],und=[4,6,2,5,3,2,1,4,6],alone=[6,6,6,4,3,5,2,"A5·B3",1];
+function bar(n,t){var d=document.createElement("span");d.className="m"+(typeof n=="number"&&n>=t?" ok":"");var i=document.createElement("i");i.style.width=Math.min(100,100*(typeof n=="number"?n:4)/t)+"%";var s=document.createElement("span");s.textContent=n+"/"+t;d.append(i,s);return d}
+function fill(id,full){var tb=document.getElementById(id);T.forEach(function(t,k){var tr=document.createElement("tr");if(k==6)tr.className="gapRow";var c=[t[0]];if(full)c.push(t[1]);c.forEach(function(x){var td=document.createElement("td");td.textContent=x;tr.appendChild(td)});
+ [[seen[k],60],[top[k],12],[und[k],12],[alone[k],6]].forEach(function(p,j){var td=document.createElement("td");if(j==3&&typeof p[0]=="string"){td.textContent=p[0]}else td.appendChild(bar(p[0],p[1]));tr.appendChild(td)});tb.appendChild(tr)})}
+fill("miniCov",false);fill("fullCov",true);
+var hm=document.getElementById("hm"),r=7;function rnd(){r=(r*9301+49297)%233280;return r/233280}
+hm.appendChild(document.createElement("div"));T.forEach(function(t,i){var d=document.createElement("div");d.textContent=i+1;d.style.color="#8ea6a8";hm.appendChild(d)});
+T.forEach(function(t,i){var d=document.createElement("div");d.textContent=i+1;d.style.color="#8ea6a8";hm.appendChild(d);T.forEach(function(u,j){var e=document.createElement("div");if(j<=i){e.style.background="transparent"}else{var n=Math.floor(rnd()*5);e.textContent=n;e.style.background=n>=3?"#2c7a57":(n>0?"#2d4f66":"#3a2830");}hm.appendChild(e)})});
+document.getElementById("catsP").innerHTML=["Apart 24/35","Touching 22/30","On top 20/40","Stacked ×3 11/25","Through ring 5/12","Cluttered 12/30","One alone 38/60","Empty tray 2/5"].map(function(x){return "<span>"+x+"</span>"}).join("");
+document.getElementById("step0").innerHTML=["1 scissors","2 stick","3 round box","4 large scissors","5 small scissors ◀","6 tweezers","7 mesh disc","8 dressing, face A","8 dressing, face B","9 blue wrap"].map(function(x){return "<span>"+x+"</span>"}).join("");
+[["b1","p1"],["b2","p2"],["b3","p3"]].forEach(function(x){document.getElementById(x[0]).onclick=function(){["p1","p2","p3"].forEach(function(p){document.getElementById(p).classList.toggle("hide",p!=x[1])});["b1","b2","b3"].forEach(function(b){document.getElementById(b).classList.toggle("on",b==x[0])})}});
+</script></body></html>

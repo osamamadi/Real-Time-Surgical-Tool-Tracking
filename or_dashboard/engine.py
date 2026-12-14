@@ -49,7 +49,7 @@ SAVED_SHOW = 6.0       # seconds the "Saved" acknowledgement stays in the snapsh
 COUNTDOWN = 3.0        # seconds of "Hands out of the tray" before a press starts the arm (real robot)
 MAX_PRESS_LOOKS = START_MAX + 1
 
-# Arm guide: the same limits as tray_brain/robot_v3/setup.script (mm). The PC checks first and says why on screen;
+# Arm guide: the same limits as robot/versions/v3/setup.script (mm). The PC checks first and says why on screen;
 # the robot checks again and refuses on its own.
 ARM = {"hover_z": 100.0, "hover_min": 50.0, "tool_clear": 50.0, "min_r": 200.0, "max_r": 400.0,
        "box": 450.0, "z_max": 500.0, "reach": 440.0, "shoulder_z": 152.0, "match_mm": 15.0}

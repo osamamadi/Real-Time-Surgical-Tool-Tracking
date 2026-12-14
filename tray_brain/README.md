@@ -12,7 +12,7 @@ changed, and plans again. Runs on the PC. Python 3.7+, standard library only.
 | `advisor.py` | Older live advisor. Camera only (`p` = pointing is disabled) |
 | `robot_guard.py` | The only code allowed to write to the robot: `PING`, `LOCATE`, `QUIT`, exact match |
 | `tools.json` | Names and estimated sizes per camera type (one file for both programs; no measuring) |
-| `robot_v2/` | Robot scripts with `POINT#k#`. **Not deployed, not to be used now** (safety rule) |
+| (moved to `../robot/versions/v2/`) | Robot scripts with `POINT#k#`. **Not deployed, not to be used now** (safety rule) |
 | `sim/` | A simulated tray, used to test the brain: `demo.py`, `benchmark.py` |
 | `priority.py` | Next tool and why, as data: ranking, reasons, tie, LOW CONFIDENCE, CHECK OK / DISAGREE. Shared by `live_priority.py` and the OR dashboard |
 | `ports.py` | One owner of port 50007; a busy port names the program holding it (PID via netstat) |
@@ -30,7 +30,7 @@ changed, and plans again. Runs on the PC. Python 3.7+, standard library only.
 The gripper does not work yet. The PC programs send the robot only `PING`, `LOCATE`, `QUIT`
 (`robot_guard.py` refuses everything else, before a byte is sent). Each `LOCATE` moves the arm to its saved
 camera capture pose; one look = 3 LOCATEs (up to 6). Keep a hand on the E-stop.
-See the WARNING in `../robot_connection/README.md`: the robot matches commands by substring.
+See the WARNING in `../robot/README.md`: the robot matches commands by substring.
 
 ## Live priority (hand removal)
 
@@ -73,7 +73,7 @@ Other options: `--want 1,3` only fetch tool types 1 and 3 (tools lying on them a
 
 ### Robot pointing (disabled)
 
-`p` is disabled while the gripper does not work (`POINT#k#` is refused by `robot_guard.py`). The `robot_v2/`
+`p` is disabled while the gripper does not work (`POINT#k#` is refused by `robot_guard.py`). The `robot/versions/v2/`
 scripts are kept for later and have never run on the robot.
 
 ## How it decides

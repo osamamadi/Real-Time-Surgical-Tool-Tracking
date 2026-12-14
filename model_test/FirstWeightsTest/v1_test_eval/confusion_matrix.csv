@@ -1,0 +1,5 @@
+,true_stick,true_scissors,true_round box,true_background
+pred_stick,12,0,0,138
+pred_scissors,0,12,0,153
+pred_round box,0,0,10,40
+pred_background,0,0,0,0

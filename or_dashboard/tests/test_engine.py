@@ -18,8 +18,8 @@ from or_dashboard.engine import STALE_AFTER, Engine, robot_status   # noqa: E402
 from or_dashboard.sources import LookLog, NotReady, ReplaySource, SimSource   # noqa: E402
 from or_dashboard.store import Store                         # noqa: E402
 
-SCISSORS = (1, -430.0, 55.0, 13.0, 10.0)
-STICK = (2, -300.0, 70.0, 9.0, 40.0)
+SCISSORS = (2, -430.0, 55.0, 13.0, 10.0)            # camera numbers = tools.json: stick 1, scissors 2, round box 3
+STICK = (1, -300.0, 70.0, 9.0, 40.0)
 BOX = (3, -350.0, -60.0, 8.0, 0.0)
 
 
@@ -187,7 +187,7 @@ class UnsureMoments(unittest.TestCase):
     def test_something_seen_once_asks_and_nothing_was_there(self):
         e, src, store = make()
         looks(e, 2)
-        src.extra = [(0, (2, -470.0, -80.0, 9.0, 120.0))]     # one shot shows a "stick" in an empty corner
+        src.extra = [(0, (1, -470.0, -80.0, 9.0, 120.0))]     # one shot shows a "stick" in an empty corner
         looks(e, 1)
         looks(e, 1)
         s = e.snapshot()
@@ -280,7 +280,7 @@ class UnsureMoments(unittest.TestCase):
     def test_unanswered_check_is_a_problem_at_the_end(self):
         e, src, _ = make()
         looks(e, 2)
-        src.extra = [(0, (2, -470.0, -80.0, 9.0, 120.0))]
+        src.extra = [(0, (1, -470.0, -80.0, 9.0, 120.0))]
         src.tray = []
         looks(e, 3)
         s = e.snapshot()

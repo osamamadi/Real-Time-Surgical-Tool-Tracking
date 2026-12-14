@@ -4,7 +4,7 @@ All three give the engine the same thing: `shots(k, look_no)` -> k lists of brai
 Every shot is written to a look log in the same RAW format advisor.py writes, so any run (also a simulated
 one) can be replayed later with  --source replay <file>.
 
-The robot link is the same line protocol robot_connection/pc_controller.py and tray_brain/advisor.py use:
+The robot link is the same line protocol tray_brain/advisor.py uses:
 the robot is the TCP client and connects to this PC on port 50007 when Play is pressed on the tablet.
 """
 import collections
@@ -31,7 +31,7 @@ EV_REMOVED = re.compile(r"^EV look=\d+ removed=(#\d+|none)$")
 REPLY_TIMEOUT = 90.0
 ARM_VERSIONS = ("v3-armguide", "v4-monitor", "v5-snap")
 WATCH_VERSIONS = ("v4-monitor", "v5-snap")     # the robot script knows WATCH
-SNAP_VERSIONS = ("v5-snap",)                   # ... and SNAP (a clean picture, tray_brain/robot_v5)
+SNAP_VERSIONS = ("v5-snap",)                   # ... and SNAP (a clean picture, robot/versions/v5)
 PICK_KINDS = ("pick", "extract", "push", "human")
 
 
@@ -324,6 +324,7 @@ class RobotSource:
         self.version = None           # "v3-armguide" when the robot script says so in its greeting
         self.look_id = None           # number of the robot's latest LOCATE in this program run (v3)
         self.last_items = []          # the items of that LOCATE, in the robot's order (HOVER#k# = item k)
+        self.last_final = None        # the final OK / ERR line of the last LOCATE / WATCH (saved per shot by /collect)
         self.srv = listen(port, bind)   # exclusive: a second program fails with "Port ... busy (PID ...)"
         self.srv.settimeout(0.5)
         self.log.add("waiting for the robot on port %d - press Play on test.urp" % port, to_file=False)
@@ -490,6 +491,7 @@ class RobotSource:
                 if d is not None:
                     dets.append(d)
             self.log.raw(look_no, s, "END " + final)
+            self.last_final = final
             m = re.search(r"look=(\d+)", final)
             self.look_id = int(m.group(1)) if m else None      # v3 numbers its looks; older scripts do not
             self.last_items = dets
@@ -502,7 +504,7 @@ class RobotSource:
         """v5: SNAP = the camera takes a picture with Eyes task "clean" (nothing drawn on it). The robot refuses it
         unless the arm is already at the camera pose; the tool list is not touched. Through robot_guard (watch)."""
         if self.version not in SNAP_VERSIONS:
-            raise NotReady("the robot script does not know SNAP (robot_v5 not deployed)")
+            raise NotReady("the robot script does not know SNAP (robot/versions/v5 not deployed)")
         st = query_dashboard(self.robot_ip, self.dash_port)
         self.status = st
         word, detail = robot_word(st, self.conn is not None)

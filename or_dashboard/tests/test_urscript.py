@@ -5,13 +5,13 @@ import sys
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(REPO, "robot_connection"))
+sys.path.insert(0, os.path.join(REPO, "robot"))
 from urscript_check import check_files, check_text      # noqa: E402
 
 
 class URScriptCheck(unittest.TestCase):
     def test_our_robot_scripts_pass(self):
-        for folder in ("tray_brain/robot_v3", "tray_brain/robot_v4"):
+        for folder in ("robot/versions/v3", "robot/versions/v4"):
             self.assertEqual(check_files(sorted(glob.glob(os.path.join(REPO, folder, "*.script")))), [], folder)
 
     def test_the_18_nov_bug_is_caught(self):

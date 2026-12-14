@@ -3,6 +3,7 @@
     /            the live OR screen (during the run and, on the same screen, the end count)
     /kit         the kit-list editor
     /engineer    the numbers (not linked from the OR screen)
+    /vision      the live vision feed (annotated video + detections + log from vision_agent/, see vision_hub.py)
 
 The pages ask /api/state about once per second. Answers and Confirm POST to /api/<action>.
 There is no start, pause or auto-look action: the dashboard is always looking while the robot is ready.
@@ -16,12 +17,15 @@ from . import HERE
 
 STATIC = os.path.join(HERE, "static")
 PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html",
-         "/collect": "collect.html"}
+         "/collect": "collect.html", "/vision": "vision.html"}
 FILES = {"or.css": "text/css", "live.css": "text/css", "live.js": "application/javascript", "kit.js": "application/javascript",
          "engineer.js": "application/javascript", "draw.js": "application/javascript",
          "map.js": "application/javascript", "monitor.js": "application/javascript", "monitor.css": "text/css",
-         "collect.js": "application/javascript", "collect.css": "text/css"}
+         "collect.js": "application/javascript", "collect.css": "text/css",
+         "vision.js": "application/javascript", "vision.css": "text/css"}
 MAX_BODY = 64 * 1024
+MAX_FRAME = 8 * 1024 * 1024         # one vision frame: JSON + JPEG
+LOCAL_ONLY = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
 
 def make_handler(engine):
@@ -49,6 +53,67 @@ def make_handler(engine):
             with open(os.path.join(STATIC, name), "rb") as f:
                 self._send(200, f.read(), ctype)
 
+        def _stream(self, vision):
+            """Motion-JPEG: one long response, a new picture each time the agent sends a frame."""
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            seq = -1
+            try:
+                while True:
+                    jpeg, seq2 = vision.wait_next(seq, timeout=2.0)
+                    if seq2 == seq or jpeg is None:
+                        continue                    # nothing new yet; wait again (a closed page ends the write below)
+                    seq = seq2
+                    self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg))
+                    self.wfile.write(jpeg)
+                    self.wfile.write(b"\r\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionError, OSError):
+                pass                                # the page was closed
+
+        def _ingest(self, vision):
+            """Agent -> dashboard. Body = <X-Meta-Length bytes of JSON> + <JPEG>. This PC only."""
+            if self.client_address[0] not in LOCAL_ONLY:
+                return self._json({"ok": False, "error": "vision ingest is for this PC only"}, 403)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                m = int(self.headers.get("X-Meta-Length") or 0)
+            except ValueError:
+                return self._json({"ok": False, "error": "bad request"}, 400)
+            if n <= 0 or n > MAX_FRAME or not 0 <= m <= n:
+                return self._json({"ok": False, "error": "bad size"}, 413 if n > MAX_FRAME else 400)
+            body = self.rfile.read(n)
+            try:
+                meta = json.loads(body[:m] or b"{}")
+            except ValueError:
+                return self._json({"ok": False, "error": "bad json"}, 400)
+            jpeg = body[m:]
+            if jpeg and jpeg[:2] != b"\xff\xd8":
+                return self._json({"ok": False, "error": "not a jpeg"}, 400)
+            vision.ingest(meta, jpeg or None)
+            self._json({"ok": True, "error": "", "conf": vision.conf, "conf_cls": vision.conf_cls})   # the agent applies the page's sliders
+
+        def _vision_conf(self, vision):
+            """Page -> dashboard: {"conf": 0.8} (all tools) or {"class": "stick", "conf": 0.7}. This PC only (the page on a LAN screen can look, not steer)."""
+            if self.client_address[0] not in LOCAL_ONLY:
+                return self._json({"ok": False, "error": "the threshold can be changed from this PC only"}, 403)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if not 0 < n <= MAX_BODY:
+                return self._json({"ok": False, "error": "bad request"}, 400)
+            try:
+                body = json.loads(self.rfile.read(n))
+                body = body if isinstance(body, dict) else {}
+                value = vision.set_conf(body.get("conf"), body.get("class"))
+            except ValueError as e:
+                return self._json({"ok": False, "error": "conf must be a number" if "number" in str(e) else str(e)}, 400)
+            self._json({"ok": True, "error": "", "conf": value, "conf_cls": vision.conf_cls})
+
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path in PAGES:
@@ -69,6 +134,17 @@ def make_handler(engine):
                 if jpeg is None:
                     return self._send(404, "no such picture", "text/plain")
                 return self._send(200, jpeg, "image/jpeg")
+            vision = getattr(engine, "vision", None)
+            if path == "/api/vision/state" and vision is not None:
+                after = self.path.split("after=", 1)[1].split("&", 1)[0] if "after=" in self.path else None
+                return self._json(vision.snapshot(_int(after)))
+            if path == "/vision/frame.jpg" and vision is not None:
+                jpeg = vision.latest()[0]
+                if jpeg is None:
+                    return self._send(503, "no vision frame yet", "text/plain")
+                return self._send(200, jpeg, "image/jpeg")
+            if path == "/vision/stream.mjpg" and vision is not None:
+                return self._stream(vision)
             if path == "/api/engineer":
                 return self._json(engine.engineer())
             if path == "/camera.jpg":                # the newest camera frame; the screens never reach the camera
@@ -87,6 +163,10 @@ def make_handler(engine):
 
         def do_POST(self):
             path = self.path.split("?", 1)[0]
+            if path == "/api/vision/ingest" and getattr(engine, "vision", None) is not None:
+                return self._ingest(engine.vision)
+            if path == "/api/vision/conf" and getattr(engine, "vision", None) is not None:
+                return self._vision_conf(engine.vision)
             try:
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
@@ -131,7 +211,7 @@ def make_handler(engine):
             col = getattr(engine, "collector", None)
             if path.startswith("/api/collect/") and col is not None:
                 acts = {"start": col.start, "stop": col.stop, "ready": col.ready, "skip": col.skip, "pause": col.pause,
-                        "undo": col.undo, "keep": lambda: col.keep_same(True), "discard": lambda: col.keep_same(False),
+                        "undo": col.undo, "redo0": col.redo_step0, "keep": lambda: col.keep_same(True), "discard": lambda: col.keep_same(False),
                         "target": lambda: col.set_target(str(body.get("category", "")), body.get("n"))}
                 f = acts.get(path[len("/api/collect/"):])
                 if f is None:

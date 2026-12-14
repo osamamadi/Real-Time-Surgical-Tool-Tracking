@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Live vision</title>
+<link rel="stylesheet" href="/static/vision.css">
+</head>
+<body>
+<header class="top">
+  <h1>Live vision</h1>
+  <span class="chip" id="chip" data-s="off">Agent not running</span>
+  <span class="meta" id="meta"></span>
+  <a class="back" href="/">OR screen</a>
+</header>
+
+<main class="grid">
+  <section class="video" aria-label="Annotated video">
+    <img id="video" alt="Annotated camera picture" hidden>
+    <div class="empty" id="empty">
+      <b>No video yet</b>
+      <span>Start the vision agent (see vision_agent/README.md):</span>
+      <code>.venv\Scripts\python -m vision_agent --source images</code>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="panel thresh">
+      <h2>Confidence threshold</h2>
+      <div class="row all">
+        <label for="conf">All tools</label><output id="confVal">0.35</output>
+        <input id="conf" type="range" min="0.05" max="0.95" step="0.01" value="0.35" aria-describedby="confHint">
+      </div>
+      <div class="ends"><span>0.05 more tools, more mistakes</span><span>0.95 fewer, surer</span></div>
+      <div id="tools" class="tools" role="group" aria-label="One slider for each tool"></div>
+      <p class="note" id="confHint">Each tool has its own slider. Moving "All tools" sets them all to the same value.</p>
+      <div class="presets" role="group" aria-label="Quick values">
+        <button type="button" data-v="0.35">0.35</button><button type="button" data-v="0.5">0.5</button><button type="button" data-v="0.7">0.7</button><button type="button" data-v="0.8">0.8</button><button type="button" data-v="0.9">0.9</button>
+      </div>
+      <p class="note" id="confNote">Applies to the next picture.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Counts</h2>
+      <p class="big"><span id="total">0</span> <small>tools in view</small></p>
+      <ul class="counts" id="counts"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Detections</h2>
+      <table class="det" id="detTable">
+        <thead><tr><th>Tool</th><th>Conf.</th><th>Distance (depth)</th></tr></thead>
+        <tbody id="det"></tbody>
+      </table>
+      <p class="none" id="detNone">Nothing detected in this frame.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Agent</h2>
+      <dl class="kv" id="kv"></dl>
+    </section>
+  </aside>
+
+  <section class="panel logbox">
+    <h2>Log <small>(also saved as CSV by the agent)</small></h2>
+    <pre id="log" tabindex="0" aria-live="off"></pre>
+  </section>
+</main>
+<script src="/static/vision.js"></script>
+</body>
+</html>

@@ -126,9 +126,13 @@ class OneNameFile(unittest.TestCase):
     def test_the_confirmed_lab_mapping_is_in_tools_json(self):
         with open(os.path.join(TRAY_BRAIN, "tools.json")) as f:
             tools = json.load(f)["tools"]
-        self.assertEqual({k: v["name"] for k, v in tools.items()}, {"2": "scissors", "1": "stick", "3": "round box"})
-        for v in tools.values():                       # typical sizes, marked estimated: nothing to measure
-            self.assertTrue(v["estimated"] and v["calibrated"])
+        self.assertEqual({k: v["name"] for k, v in tools.items()},
+                         {"2": "scissors", "1": "stick", "3": "round box", "4": "scissors_large", "5": "scissors_small",
+                          "6": "tweezers", "7": "gauze_ball", "8": "dressing_pack", "9": "sterile_wrap_blue"})
+        for k in ("1", "2", "3"):                      # typical sizes, marked estimated: nothing to measure
+            self.assertTrue(tools[k]["estimated"] and tools[k]["calibrated"])
+        for k in ("4", "5", "6", "7", "8", "9"):       # the new tools: sizes estimated, axis not calibrated (drawn as circles)
+            self.assertTrue(tools[k]["estimated"] and not tools[k]["calibrated"])
         self.assertEqual((tools["2"]["kind"], tools["1"]["kind"], tools["3"]["kind"]), ("ring_handle", "straight", "round"))
 
     def test_hidden_t_changes_a_size_only_between_runs(self):
@@ -154,7 +158,7 @@ class OnlyConfirmedRemovals(unittest.TestCase):
         looks(e, 4)
         self.assertEqual(commits, [], "a look alone must not tell the brain anything left")
         src.tray = [SCISSORS, BOX]                                    # the stick was taken by hand ...
-        stick = next(t.id for t in e.brain.world.live() if t.type == 2)
+        stick = next(t.id for t in e.brain.world.live() if t.type == 1)
         e._confirm_removed(stick)                                     # ... and the person said so
         self.assertEqual(commits, [("human", stick)])
         looks(e, 1)
@@ -164,7 +168,7 @@ class OnlyConfirmedRemovals(unittest.TestCase):
     def test_a_wrong_answer_is_shown_as_disagreement(self):
         e, src, _ = make()
         looks(e, 2)
-        stick = next(t.id for t in e.brain.world.live() if t.type == 2)
+        stick = next(t.id for t in e.brain.world.live() if t.type == 1)
         e._confirm_removed(stick)                                     # says the stick ...
         src.tray = [SCISSORS, STICK]                                  # ... but took the box
         looks(e, 1)
@@ -293,9 +297,9 @@ class PlainReason(unittest.TestCase):
         self.assertEqual((w["reason"], w["unsure"]), ("free, nothing on it", False))
 
     def test_lies_on(self):
-        e, _ = self.reason(((1, -350.0, 0.0, 13.0, 0.0), (2, -350.0, 0.0, 13.0, 90.0)))   # stick across the scissors
-        stick = next(t.id for t in e.brain.world.live() if t.type == 2)
-        scis = next(t.id for t in e.brain.world.live() if t.type == 1)
+        e, _ = self.reason(((2, -350.0, 0.0, 13.0, 0.0), (1, -350.0, 0.0, 13.0, 90.0)))   # stick across the scissors
+        stick = next(t.id for t in e.brain.world.live() if t.type == 1)
+        scis = next(t.id for t in e.brain.world.live() if t.type == 2)
         self.assertTrue(e.brain.tell_on_top(stick, scis))      # as if the camera were sure the stick is on top
         e.rep = e.brain.replan()
         w = e.snapshot()["why"]
@@ -303,7 +307,7 @@ class PlainReason(unittest.TestCase):
         self.assertEqual((w["reason"], w["unsure"]), ("lies on scissors", False))
 
     def test_order_unclear_is_check_by_eye(self):
-        _, w = self.reason(((1, -350.0, 0.0, 13.0, 0.0), (2, -350.0, 0.0, 13.0, 90.0)))   # crossing, same height
+        _, w = self.reason(((2, -350.0, 0.0, 13.0, 0.0), (1, -350.0, 0.0, 13.0, 90.0)))   # crossing, same height
         self.assertEqual((w["reason"], w["unsure"]), ("Check by eye", True))
 
 

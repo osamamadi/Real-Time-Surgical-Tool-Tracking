@@ -96,7 +96,7 @@ class FakeSegmenter:
 
     DEFAULT = {"stick": [((0.45, 0.30, 0.62, 0.55), 0.81)],
                "scissors": [((0.38, 0.30, 0.50, 0.70), 0.88)],
-               "round box": [((0.60, 0.60, 0.72, 0.80), 0.55)]}
+               "round box": [((0.60, 0.60, 0.72, 0.80), 0.55)]}      # the 3 original tools; tests add the others via plan=
 
     def __init__(self, plan=None, delay=0.0):
         self.plan = plan or self.DEFAULT
@@ -231,6 +231,9 @@ def classify(kept):
         best = max(ok, key=ok.get)
         pair = [scores[t] for t in ("scissors", "stick") if t in scores]
         unsure = len(pair) == 2 and abs(pair[0] - pair[1]) < UNSURE_MARGIN and best in ("scissors", "stick")
+        # the ring tools share "scissors" (family.py tells them apart from the card): tweezers vs stick is a close call too
+        pair2 = [scores[t] for t in ("tweezers", "stick") if t in scores]
+        unsure = unsure or (len(pair2) == 2 and abs(pair2[0] - pair2[1]) < UNSURE_MARGIN and best in ("tweezers", "stick"))
         out.append(dict(k, tool=best, score=ok[best], scores=scores, unsure_class=unsure))
     return out
 

@@ -81,3 +81,65 @@
 .card-t { font-size: clamp(40px, min(10cqi, 6.4vh), 76px); letter-spacing: .01em; }
 .mon .notice.is-bad { color: var(--red); font-weight: 800; }
 .sum-k { color: var(--muted); font-weight: 600; font-size: clamp(14px, min(3.2cqi, 2vh), 18px); margin-bottom: -6px; }
+
+/* the clean guard: red "Picture not clean" */
+.bad { flex: none; display: flex; flex-direction: column; gap: 6px; padding: clamp(14px, 2vh, 24px) clamp(16px, 4cqi, 28px);
+  border-radius: var(--r-panel); color: var(--red); background: color-mix(in srgb, var(--red) 12%, var(--surface));
+  box-shadow: inset 0 0 0 4px var(--red); }
+.bad[hidden] { display: none; }
+.bad-t { font-weight: 800; line-height: 1.05; font-size: clamp(36px, min(9cqi, 6vh), 68px); }
+.bad-w { font-weight: 700; font-size: clamp(18px, min(4cqi, 2.6vh), 28px); }
+.bad-h { color: var(--ink); font-weight: 600; font-size: clamp(16px, min(3.6cqi, 2.2vh), 22px); }
+.cam.is-bad .pic-img { outline: 6px solid var(--red); outline-offset: -6px; }
+
+/* 9 tools: the card list, chips, notes, step 0, coverage */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips:empty { display: none; }
+.chip { padding: 2px 12px; border-radius: 8px; font-weight: 800; font-size: clamp(16px, min(3.4cqi, 2.1vh), 22px);
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); color: var(--ink); }
+.chip.face { background: var(--orange); color: #1a1000; box-shadow: none; }
+.chip.dark { background: #000; color: #fff; box-shadow: inset 0 0 0 2px #fff; }
+.lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.lines:empty, .notes:empty { display: none; }
+.lines li { display: flex; gap: 12px; align-items: baseline; font-weight: 700; font-size: clamp(19px, min(4.2cqi, 2.8vh), 30px); }
+.lines i { font-style: normal; min-width: 5.6em; color: var(--muted); font-weight: 600; font-size: .78em; }
+.notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; color: var(--orange); font-weight: 600;
+  font-size: clamp(15px, min(3.2cqi, 2vh), 20px); }
+.step0 { flex: none; margin: 0; padding: 10px 14px; border-radius: var(--r-ctl); color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, var(--surface)); box-shadow: inset 0 0 0 2px var(--blue);
+  font-size: clamp(16px, min(3.6cqi, 2.2vh), 22px); }
+.step0[hidden], .cf0[hidden] { display: none; }
+.cf0 { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--r-ctl);
+  background: var(--surface); box-shadow: inset 0 0 0 3px var(--green); }
+.cf0[data-ok="0"] { box-shadow: inset 0 0 0 3px var(--red); }
+.cf0-t { font-weight: 800; font-size: clamp(22px, min(5cqi, 3.2vh), 34px); }
+.cf0-s, .cf0-h { color: var(--muted); font-weight: 600; font-size: clamp(15px, min(3.4cqi, 2.1vh), 20px); }
+.cbtn.good { background: var(--green); color: var(--ground); box-shadow: none; }
+
+.cov { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-ctl);
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); }
+.cov h3 { margin: 0; font-size: clamp(17px, min(3.8cqi, 2.4vh), 24px); display: flex; justify-content: space-between; gap: 10px; }
+.cov h3 small { color: var(--muted); font-weight: 600; font-size: .72em; text-align: right; }
+.est { margin: 0; font-weight: 700; color: var(--blue); font-size: clamp(15px, min(3.4cqi, 2.1vh), 20px); }
+.warns { margin: 0; padding: 0 0 0 18px; color: var(--orange); font-weight: 600; font-size: clamp(14px, min(3cqi, 1.9vh), 18px); }
+.covt { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: clamp(14px, min(3cqi, 1.9vh), 18px); }
+.covt th { color: var(--muted); font-weight: 600; text-align: left; padding: 2px 4px; white-space: nowrap; }
+.covt th input { width: 2.8em; min-height: 26px; font: inherit; color: var(--ink); background: var(--ground); text-align: center;
+  border: 2px solid var(--line); border-radius: 6px; }
+.covt td { padding: 3px 4px; white-space: nowrap; }
+.covt td.tn { font-weight: 700; }
+.covt tr[data-next="1"] td.tn { color: var(--blue); }
+.covt tr[data-gap="1"] td.tn::after { content: " \25C0"; color: var(--orange); }
+.covt .m { position: relative; display: block; min-width: 64px; height: 16px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.covt .m i { position: absolute; inset: 0 auto 0 0; background: var(--blue); }
+.covt .m.ok i { background: var(--green); }
+.covt .m b { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 16px; color: #fff; mix-blend-mode: difference; }
+.alone2 { font-weight: 700; }
+.hmk { margin: 2px 0 0; color: var(--muted); font-weight: 600; font-size: clamp(13px, min(2.8cqi, 1.8vh), 17px); }
+.hm { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; font-size: 12px; text-align: center; font-weight: 700; }
+.hm div { aspect-ratio: 1.7; display: grid; place-items: center; border-radius: 3px; }
+.hm .h { color: var(--muted); }
+.hm .p0 { background: color-mix(in srgb, var(--red) 25%, var(--surface)); }
+.hm .p1 { background: color-mix(in srgb, var(--blue) 40%, var(--surface)); }
+.hm .p3 { background: color-mix(in srgb, var(--green) 55%, var(--surface)); }
+.hm .diag { background: var(--ground); }

@@ -21,12 +21,25 @@ PLACEHOLDERS = {"132c4e7266c7979c4f0c9e7f6283f4cdd67755af"}   # sha1 of Eyes' "n
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # the camera is on the robot LAN only
 
 
+def explain(e):
+    """A GET error in plain words: the log and the /collect message say WHY there was no picture."""
+    t = str(e).lower()
+    if "timed out" in t:
+        return "timed out (the Eyes box accepts or ignores the request but does not answer)"
+    if "refused" in t or "10061" in t:
+        return "connection refused (nothing listens on the Eyes box's image port 4444: its image server is down)"
+    if "unreachable" in t or "10051" in t or "10065" in t:
+        return "network unreachable (cable / PC address)"
+    return str(e)
+
+
 class CameraFeed:
     def __init__(self, url=DEFAULT_URL, timeout=1.0, log=None, **_old):
         self.url, self.timeout, self.log = url, timeout, log
         self.lock = threading.Lock()
         self.jpeg, self.n, self.taken = None, 0, None      # last REAL frame, its number, its clock time
         self.placeholders = 0
+        self.last_error = ""                               # why the last GET gave no real frame ("" = it did)
         self.fetches = []                                  # perf_counter time of the last GETs (tests)
 
     def start(self):            # kept for the old call sites: there is no background reading any more
@@ -42,14 +55,18 @@ class CameraFeed:
             with NO_PROXY.open(self.url, timeout=self.timeout) as r:
                 data = r.read(MAX_BYTES + 1)
         except (OSError, ValueError) as e:
+            self.last_error = explain(e)
             if self.log:
                 self.log.add("camera picture not available: %s" % e, to_file=False)
             return False
         if len(data) > MAX_BYTES or not data.startswith(b"\xff\xd8"):
+            self.last_error = "the camera server answered something that is not a picture"
             return False
         if hashlib.sha1(data).hexdigest() in PLACEHOLDERS:
             self.placeholders += 1
+            self.last_error = "the camera server gave its grey placeholder (no real frame)"
             return False
+        self.last_error = ""
         with self.lock:
             self.jpeg, self.n, self.taken = data, self.n + 1, datetime.datetime.now().strftime("%H:%M:%S")
         return True

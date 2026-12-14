@@ -24,7 +24,7 @@ V3 = "v3-armguide"
 
 
 class FakeRobotV3(threading.Thread):
-    """Like tray_brain/robot_v3/wait_cmd.script: frames <WORD>, exact match, look_id, HOVER#k#L<n>#, HOME."""
+    """Like robot/versions/v3/wait_cmd.script: frames <WORD>, exact match, look_id, HOVER#k#L<n>#, HOME."""
 
     def __init__(self, port, sim, version=V3, move_time=0.05):
         super().__init__(daemon=True)
@@ -41,6 +41,7 @@ class FakeRobotV3(threading.Thread):
                 break
             except OSError:
                 time.sleep(0.02)
+        s.settimeout(None)                   # the real robot program waits for the next command as long as it takes
         f = s.makefile("rw", encoding="utf-8", newline="\n")
 
         def say(line):

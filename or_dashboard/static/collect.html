@@ -34,11 +34,31 @@
       <span class="ctot" id="ctot">Scene 0 · 0 pictures</span>
       <a class="clink" href="/">Main screen</a>
     </div>
+    <p class="est" id="est"></p>
+    <!-- the clean guard found Eyes' drawing on a picture: nothing saved, collecting stopped -->
+    <section class="bad" id="bad" hidden role="alert" aria-live="assertive">
+      <span class="bad-t">Picture not clean</span>
+      <span class="bad-w" id="badWhy"></span>
+      <span class="bad-h">Nothing from this scene was saved. Fix the picture (Eyes task / camera pose), then press Start.</span>
+    </section>
     <!-- what to arrange next = the known truth of the scene -->
     <div class="card" id="card" aria-live="polite">
       <span class="card-k" id="cardK">Next scene</span>
       <span class="card-t" id="cardT">Press Start</span>
+      <span class="chips" id="cardChips"></span>
+      <ul class="lines" id="cardLines" aria-label="What to put where"></ul>
+      <ul class="notes" id="cardNotes"></ul>
     </div>
+    <!-- step 0: every tool alone, measured; then the real cards -->
+    <p class="step0" id="step0" hidden><b id="step0T"></b></p>
+    <!-- step 0: the found outline of the tool: right or retake -->
+    <section class="cf0" id="confirm0" hidden role="alertdialog" aria-labelledby="cf0T">
+      <span class="cf0-t" id="cf0T"></span>
+      <span class="cf0-s" id="cf0S"></span>
+      <span class="cf0-h">The green line on the picture must follow the tool.</span>
+      <div class="cbtns"><button class="cbtn good" id="btn0Keep" type="button">Looks right</button>
+        <button class="cbtn" id="btn0Retake" type="button">Retake</button></div>
+    </section>
     <!-- end of the session -->
     <section class="summary" id="summary" hidden>
       <div class="sum-h">Today: <span id="sumLine"></span></div>
@@ -55,18 +75,26 @@
     </div>
     <!-- the last scene looks the same as the one before -->
     <div class="same" id="same" hidden role="alertdialog" aria-labelledby="sameT">
-      <span id="sameT">This looks like the last scene (Eyes sees the tools in the same places).</span>
+      <span id="sameT">This looks like the last scene.</span>
       <div class="cbtns"><button class="cbtn" id="btnKeep" type="button">Save anyway</button>
         <button class="cbtn" id="btnDiscard" type="button">Discard, I will rearrange</button></div>
     </div>
     <p class="notice" id="notice" role="alert"></p>
-    <!-- progress per category; the target can be changed -->
-    <ul class="cats" id="cats" aria-label="Progress per category"></ul>
     <div class="mbtns">
       <button class="mbtn mstart" id="btnStart" type="button">&#9654; Start</button>
       <button class="mbtn mstop" id="btnStop" type="button" hidden>&#9632; STOP</button>
     </div>
     <p class="estop">Real stop: the red E-stop on the robot tablet</p>
+    <!-- coverage: per tool, per pair, per category; every target can be changed -->
+    <section class="cov" aria-label="Coverage">
+      <h3>Coverage <small id="covFaces"></small></h3>
+      <ul class="warns" id="warns" hidden></ul>
+      <table class="covt"><thead><tr id="covHead"></tr></thead><tbody id="covBody"></tbody></table>
+      <p class="hmk">Pairs that overlapped (stack / through a ring): green = 3 or more</p>
+      <div class="hm" id="hm"></div>
+      <ul class="cats" id="cats" aria-label="Progress per category"></ul>
+      <button class="cbtn" id="btnRedo0" type="button" hidden>Redo step 0 (measure the tools again)</button>
+    </section>
   </section>
 
   <section class="countdown" id="countdown" hidden role="alertdialog" aria-labelledby="cdText">

@@ -23,8 +23,8 @@ ROBOT_IP = "192.168.1.2"
 
 
 def robot_ip_from_env():
-    """Only ROBOT_IP is read from robot_connection/.env; nothing else in that file is touched or shown."""
-    path = os.path.join(REPO, "robot_connection", ".env")
+    """Only ROBOT_IP is read from robot/.env; nothing else in that file is touched or shown."""
+    path = os.path.join(REPO, "robot", ".env")
     try:
         with open(path, "r", encoding="utf-8") as f:
             for line in f:
@@ -84,7 +84,7 @@ def build(argv=None):
                     help="sim | replay <log file> | robot | pictures [frames folder]   (default: sim)")
     ap.add_argument("--port", type=int, default=8080, help="web page port (default 8080)")
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = reachable from the LAN; 127.0.0.1 = this PC only")
-    ap.add_argument("--robot-ip", default=None, help="default: ROBOT_IP from robot_connection/.env, else %s" % ROBOT_IP)
+    ap.add_argument("--robot-ip", default=None, help="default: ROBOT_IP from robot/.env, else %s" % ROBOT_IP)
     ap.add_argument("--robot-port", type=int, default=50007, help="port the robot connects to (default 50007)")
     ap.add_argument("--dash-port", type=int, default=29999, help="robot status server port (default 29999)")
     ap.add_argument("--look-every", type=float, default=None, help="seconds between looks (sim 2, replay 1.5, robot 4)")
@@ -165,6 +165,8 @@ def build(argv=None):
     if a.mode == "monitor" and kind == "robot":               # /collect: same robot link, never at the same time
         from .collect import Collector
         engine.collector = Collector(source, lambda: engine.camera, monitor=engine)
+    from .vision_hub import VisionHub
+    engine.vision = VisionHub()                 # the live vision feed (/vision); filled by vision_agent/
     from ports import PortBusy, busy_message, is_busy_error
     try:
         httpd = serve(engine, a.host, a.port)
@@ -215,6 +217,7 @@ def main(argv=None):
         for ip in lan_addresses():
             print("  from another screen: http://%s:%d" % (ip, a.port))
     print("  engineer page:     http://localhost:%d/engineer" % a.port)
+    print("  live vision feed:  http://localhost:%d/vision  (start the agent: vision_agent/README.md)" % a.port)
     if getattr(engine, "collector", None) is not None:
         print("  collect data:      http://localhost:%d/collect" % a.port)
     if engine.source.kind == "robot":

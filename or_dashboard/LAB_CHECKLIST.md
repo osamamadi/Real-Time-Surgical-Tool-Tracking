@@ -11,7 +11,7 @@ the arm moves to its camera pose only after **Look** / **Removed** (or **Look no
 press **Stop** or the red **E-stop** on the teach pendant (tablet). The gripper is never used.
 (Steps below that say "wait for a look" now mean: hands out, press **Look**.)
 
-Only one program can talk to the robot at a time (port 50007): close `pc_controller.py` and `advisor.py`
+Only one program can talk to the robot at a time (port 50007): close `advisor.py`
 before starting the dashboard, and the other way round. (Since 17 Nov a second dashboard refuses to start with
 "port already in use" instead of silently sharing the port.)
 
@@ -29,7 +29,7 @@ Not done yet: steps 3 (beyond Stopped/Live), 4, 6, the unsure cases of 7, 8, 9, 
 
 ## 1. The robot connects and LOCATE items show up
 
-1. Cable plugged in; this PC has `192.168.1.142` (see `robot_connection/README.md`). Tablet: `test.urp` loaded, not playing.
+1. Cable plugged in; this PC has `192.168.1.142` (see `robot/README.md`). Tablet: `test.urp` loaded, not playing.
 2. `python -m or_dashboard --source robot`, open http://localhost:8080 and http://localhost:8080/engineer.
 3. Press **Play** on the tablet.
 
@@ -42,8 +42,8 @@ Look for:
   LOCATE takes ~1 s with tools on the tray, but **~5 s on an empty tray** (camera searches before `ERR no_object`).
 
 If not: "Not connected" with nothing in the log means the robot never reached port 50007. Check the
-firewall rule for TCP 50007 and that `pc_controller.py` works the same way. "refused a connection from ..."
-means the robot's address differs from `ROBOT_IP` in `robot_connection/.env`.
+firewall rule for TCP 50007 and that `python robot/deploy.py --check` works. "refused a connection from ..."
+means the robot's address differs from `ROBOT_IP` in `robot/.env`.
 
 ## 2. Which camera number is scissors, stick and round box
 

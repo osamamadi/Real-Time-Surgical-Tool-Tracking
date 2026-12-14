@@ -3,6 +3,7 @@
     python yolo_train.py train --data dataset\\yolo\\data.yaml --epochs 100          (CPU: slow; Colab: --device 0)
     python yolo_train.py bench --weights runs\\segment\\train\\weights\\best.pt --images dataset\\yolo\\images\\val
     python yolo_train.py bench                                  pretrained yolo26n-seg.pt (speed only)
+    python yolo_train.py overlay --weights best.pt --images dataset\\yolo\\images\\test --imgsz 864    predictions drawn -> out\\test_overlays
 """
 import argparse
 import os
@@ -46,9 +47,34 @@ def bench(a):
     return 0
 
 
+def overlay(a):
+    """Predictions drawn on pictures (one per scene unless --all) -> out/test_overlays/."""
+    import cv2
+    from ultralytics import YOLO
+    model = YOLO(a.weights)
+    files = list_images(a.images)
+    if not a.all:
+        one = {}
+        for f in files:
+            one.setdefault(os.path.basename(f).split("__")[0], f)
+        files = list(one.values())
+    out = a.out or os.path.join(HERE, "out", "test_overlays")
+    os.makedirs(out, exist_ok=True)
+    for f, r in zip(files, model.predict(files, imgsz=a.imgsz, conf=a.conf, device=a.device, stream=True,
+                                         verbose=False, retina_masks=True)):
+        cv2.imwrite(os.path.join(out, os.path.basename(f)), r.plot(line_width=2))
+        print("%-34s %s" % (os.path.basename(f), ", ".join("%s %.2f" % (r.names[int(c)], s) for c, s in
+                                                          zip(r.boxes.cls.tolist(), r.boxes.conf.tolist())) or "nothing found"))
+    print("%d overlays -> %s" % (len(files), out))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["train", "bench"])
+    ap.add_argument("cmd", choices=["train", "bench", "overlay"])
+    ap.add_argument("--conf", type=float, default=0.25)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--all", action="store_true", help="overlay: every picture, not one per scene")
     ap.add_argument("--data")
     ap.add_argument("--weights", default=None)
     ap.add_argument("--epochs", type=int, default=100)
@@ -58,7 +84,7 @@ def main(argv=None):
     ap.add_argument("--images", default=None)
     ap.add_argument("-n", type=int, default=30)
     a = ap.parse_args(argv)
-    return train(a) if a.cmd == "train" else bench(a)
+    return {"train": train, "bench": bench, "overlay": overlay}[a.cmd](a)
 
 
 if __name__ == "__main__":

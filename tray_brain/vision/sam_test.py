@@ -1,7 +1,7 @@
 """Run SAM 3 on a folder of tray pictures: overlays, masks (polygons JSON), scores, time per image, a report.
 
     python sam_test.py dataset\\raw\\20261124                 real SAM 3 (CPU here, CUDA on Colab)
-    python sam_test.py ..\\..\\images --fake                  dry run, no model
+    python sam_test.py ..\\..\\data\\tray_photos--fake                  dry run, no model
     options: --out DIR (default vision/out/<folder name>)   --modes text,exemplar   --limit N   --dtype bf16
 
 Ground truth comes from the capture.py .json next to each picture (tools on the tray, the top tool of an overlap).
@@ -27,7 +27,9 @@ from PIL import Image, ImageDraw
 from common import HERE, TOOLS, TYPE_TO_TOOL, free_ram_gb, list_images, load_json, process_ram_gb, save_json
 from sam3_engine import detect, load_exemplars, load_segmenter
 
-COLORS = {"stick": (255, 80, 40), "scissors": (40, 120, 255), "round box": (255, 210, 0)}
+COLORS = {"stick": (255, 80, 40), "scissors": (40, 120, 255), "round box": (255, 210, 0),
+          "scissors_large": (255, 120, 30), "scissors_small": (200, 60, 200), "tweezers": (40, 220, 220),
+          "gauze_ball": (235, 235, 235), "dressing_pack": (235, 190, 140), "sterile_wrap_blue": (40, 120, 220)}
 
 
 def name_for(path, root):

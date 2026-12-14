@@ -1,6 +1,6 @@
 # First Arm-guide run - stage 1 (HOVER + HOME only)
 
-Stage 1 robot scripts (`tray_brain/robot_v3/`, `N_SLOTS = 0`): the arm can only stop ABOVE a tool (HOVER) and go back
+Stage 1 robot scripts (`robot/versions/v3/`, `N_SLOTS = 0`): the arm can only stop ABOVE a tool (HOVER) and go back
 to the camera pose (HOME). Every PLACE is refused. It never descends to touch, never grips.
 Values: hover 100 mm above the table, never below 50 mm (and never closer than 50 mm above the tool),
 200-400 mm from the base, movej 0.25 rad/s (0.4 rad/s^2), movel 0.05 m/s (0.2 m/s^2).
@@ -47,7 +47,7 @@ Stage 2 (PLACE slots) only after stage 1 is complete.
 
 # v4 (monitor + fixed HOVER): first run, after the v4 deploy
 
-Robot scripts `tray_brain/robot_v4/`: WATCH (no travel), every move checked with get_inverse_kin_has_solution first
+Robot scripts `robot/versions/v4/`: WATCH (no travel), every move checked with get_inverse_kin_has_solution first
 (unreachable = `ERR <cmd> unreachable`, no motion, no program stop), HOVER = one straight line down from the camera
 pose with the camera pose's own orientation (no yaw turn), no lift-up inside LOCATE.
 

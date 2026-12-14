@@ -4,7 +4,7 @@
 
 Runs ONLY when the robot program is STOPPED (asked read-only on the robot's status port 29999: robotmode,
 programState). Then only GETs on the image server already used by the dashboard, http://192.168.1.1:4444/, with
-variants of its query string. No other path, no other port (other Eyes URLs can ACT, see START_HERE.md).
+variants of its query string. No other path, no other port (other Eyes URLs can ACT, see docs/START_HERE.md).
 Nothing is sent to the robot or changed on the camera. Prints, per URL: HTTP status, server / content-type headers,
 size, picture size, and whether it is Eyes' fixed "no image" placeholder.
 Note (18 Nov): with the program stopped the server only has the placeholder; a real frame exists ~1 s after a

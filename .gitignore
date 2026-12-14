@@ -1,10 +1,10 @@
 # Robot credentials - never commit
-robot_connection/.env
+robot/.env
 .env
 
 # Copies of the robot's files downloaded before deploys
-robot_connection/backups/
-robot_connection/known_hosts
+robot/backups/
+robot/known_hosts
 log_*.txt
 
 __pycache__/
@@ -32,3 +32,10 @@ tray_brain/vision/*.pt
 
 # Data archived before a reset (moved, never deleted)
 archive/
+
+# Local Python venv for the test app
+.venv/
+# Vision agent: CSV logs
+vision_agent/logs/
+# Installers (Intel RealSense SDK / Viewer)
+*.exe

@@ -12,7 +12,7 @@ Saves vision/dataset/raw/<YYYYMMDD>/<HHMMSS>_<n>.jpg + .json.
 SAFETY: same as advisor.py. The robot link is advisor.Robot, every command goes through robot_guard.guarded_send
 (PING / LOCATE / QUIT only), and robot_ready() (RUNNING, safety NORMAL, program playing) is checked before each LOCATE.
 
-    python capture.py --fake ..\\..\\images     dry run: no robot, pictures taken from a folder
+    python capture.py --fake ..\\..\\data\\tray_photos    dry run: no robot, pictures taken from a folder
 """
 import argparse
 import datetime

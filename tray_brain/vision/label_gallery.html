@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAM 3 auto-accept gallery</title>
+<style>
+  :root { --green:#1f9d55; --red:#d64545; --ink:#1d2433; --mute:#667085; --bg:#f3f5f8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, Segoe UI, sans-serif; color:var(--ink); background:var(--bg); }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid #d9dee7; padding:10px 18px;
+           display:flex; flex-wrap:wrap; gap:14px 26px; align-items:center; }
+  h1 { font-size:17px; margin:0; }
+  .big { font-size:22px; font-weight:700; }
+  .red { color:var(--red); } .green { color:var(--green); }
+  .ctl { display:flex; align-items:center; gap:8px; }
+  input[type=range] { width:200px; }
+  button { font:inherit; padding:6px 14px; border:1px solid #b9c1cf; border-radius:8px; background:#fff; cursor:pointer; }
+  button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.save { background:var(--green); color:#fff; border-color:var(--green); font-weight:600; }
+  #msg { color:var(--mute); }
+  main { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:14px; padding:16px 18px 60px; }
+  .card { background:#fff; border-radius:10px; border:4px solid var(--green); overflow:hidden; cursor:pointer; position:relative; }
+  .card.review { border-color:var(--red); }
+  .card img { display:block; width:100%; }
+  .cap { padding:7px 10px 9px; font-size:13px; }
+  .cap b { font-size:14px; }
+  .tag { position:absolute; top:8px; left:8px; padding:2px 10px; border-radius:999px; color:#fff; font-weight:700; font-size:13px;
+         background:var(--green); }
+  .card.review .tag { background:var(--red); }
+  .zoom { position:absolute; top:8px; right:8px; background:rgba(255,255,255,.9); border-radius:6px; padding:1px 8px;
+          font-size:13px; text-decoration:none; color:var(--ink); }
+  .why { color:var(--red); }
+  .flip { color:#8a5a00; font-weight:600; }
+  .human { color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SAM 3 auto-accept gallery</h1>
+  <div><span class="big green" id="nGreen">0</span> green &nbsp; <span class="big red" id="nRed">0</span> need review
+       <span id="nTot" class="human"></span></div>
+  <div class="ctl">Every score &ge; <input type="range" id="thr" min="0" max="0.95" step="0.05"> <b id="thrV"></b></div>
+  <div class="ctl">
+    <button data-f="all" class="on">All</button><button data-f="accept">Green</button><button data-f="review">Red</button>
+  </div>
+  <button class="save" id="save">Save green pictures</button>
+  <span id="msg"></span>
+</header>
+<main id="grid"></main>
+<script>
+let S = null, FILTER = "all";
+const $ = id => document.getElementById(id);
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+function render() {
+  const c = S.counts;
+  $("nGreen").textContent = c.green; $("nRed").textContent = c.red;
+  $("nTot").textContent = " of " + c.total + " pictures" + (c.flipped ? " (" + c.flipped + " flipped by you)" : "");
+  $("thr").value = S.threshold; $("thrV").textContent = S.threshold.toFixed(2);
+  const g = $("grid");
+  const list = S.units.filter(u => FILTER === "all" || u.final === FILTER);
+  // keep existing nodes (no image reload) when only the colour changes
+  const have = new Map([...g.children].map(n => [n.dataset.key, n]));
+  const keep = new Set(list.map(u => u.key));
+  have.forEach((n, k) => { if (!keep.has(k)) { n.remove(); have.delete(k); } });
+  list.forEach((u, i) => {
+    let n = have.get(u.key);
+    if (!n) {
+      n = document.createElement("div");
+      n.className = "card"; n.dataset.key = u.key;
+      n.innerHTML = '<span class="tag"></span><a class="zoom" target="_blank">zoom</a><img loading="lazy"><div class="cap"></div>';
+      n.querySelector("img").src = "/thumb?key=" + encodeURIComponent(u.key);
+      n.querySelector("a").href = "/thumb?big=1&key=" + encodeURIComponent(u.key);
+      n.querySelector("a").onclick = e => e.stopPropagation();
+      n.onclick = () => flip(u.key);
+    }
+    n.classList.toggle("review", u.final === "review");
+    n.querySelector(".tag").textContent = u.final === "accept" ? "green - accepted" : "red - needs review";
+    const dets = u.detections.map(d => d.tool + " " + d.score.toFixed(2) + (d.on_top ? "*" : "") + (d.unsure ? "?" : "")).join(", ") || "no tools found";
+    let extra = "";
+    if (u.human_reviewed) extra = '<div class="human">already reviewed by you in the label tool</div>';
+    else if (u.override) extra = '<div class="flip">flipped by you (the rules said ' + (u.auto_ok ? "green" : "red") + ')</div>';
+    if (u.reasons.length && u.final === "review") extra += '<div class="why">' + u.reasons.join(" &middot; ") + '</div>';
+    n.querySelector(".cap").innerHTML = "<b>#" + u.n + " " + u.category.replace("_", " ") + "</b> &middot; shot " + u.shot +
+      (u.covers.length > 1 ? " (+" + (u.covers.length - 1) + " copies)" : "") +
+      "<br>card: " + (u.card_tools.join(", ") || "empty tray") + (u.card_top ? ", " + u.card_top + " on top" : "") +
+      "<br>SAM: " + dets + extra;
+    if (g.children[i] !== n) g.insertBefore(n, g.children[i] || null);
+  });
+}
+async function load() { S = await api("/api/state"); render(); }
+async function flip(key) {
+  try { S = await api("/api/flip", {key}); render(); $("msg").textContent = ""; }
+  catch (e) { $("msg").textContent = e.message; }
+}
+let tmr = null;
+$("thr").oninput = () => { $("thrV").textContent = (+$("thr").value).toFixed(2); clearTimeout(tmr);
+  tmr = setTimeout(async () => { S = await api("/api/threshold", {value: +$("thr").value}); render(); }, 150); };
+document.querySelectorAll("button[data-f]").forEach(b => b.onclick = () => {
+  FILTER = b.dataset.f; document.querySelectorAll("button[data-f]").forEach(x => x.classList.toggle("on", x === b)); render(); });
+$("save").onclick = async () => {
+  $("msg").textContent = "saving...";
+  try {
+    const r = await api("/api/save", {});
+    $("msg").textContent = "saved: " + r.auto_accepted_written + " green pictures written" +
+      (r.auto_accepts_taken_back ? ", " + r.auto_accepts_taken_back + " taken back" : "") + ". " + r.counts.red + " still need review.";
+    await load();
+  } catch (e) { $("msg").textContent = e.message; }
+};
+load();
+</script>
+</body>
+</html>

@@ -22,7 +22,6 @@ import hf_access  # noqa: E402
 import make_exemplars  # noqa: E402
 import sam3_engine as E  # noqa: E402
 import sam_test  # noqa: E402
-import to_yolo  # noqa: E402
 import wait_and_download as W  # noqa: E402
 
 
@@ -78,7 +77,7 @@ class TestEngine(Tmp):
         img = Image.new("RGB", (400, 300))
         ex = {t: Image.new("RGB", (40, 40)) for t in E.TOOLS}
         dets, tm = E.detect(seg, img, ex)
-        self.assertEqual(sorted(d["tool"] for d in dets), sorted(E.TOOLS))
+        self.assertEqual(sorted(d["tool"] for d in dets), sorted(E.FakeSegmenter.DEFAULT))    # the fake plan: 3 tools
         for d in dets:
             self.assertTrue(d["polygons"])
             self.assertLessEqual(d["box"][2], 400)        # nothing from the exemplar strip
@@ -87,7 +86,7 @@ class TestEngine(Tmp):
 
 
 class TestCaptureToYolo(Tmp):
-    def test_capture_fake_then_sam_test_then_yolo(self):
+    def test_capture_fake_then_sam_test(self):                # the YOLO export is tested in test_labelling.py
         pics = os.path.join(self.d, "pics")
         os.makedirs(pics)
         for i in range(5):
@@ -115,22 +114,6 @@ class TestCaptureToYolo(Tmp):
         self.assertEqual(rep["_overlap_top_found_pct"], 100.0)
         self.assertGreater(rep["round box"]["wrong_class_pct"], 0)   # the fake always "sees" a round box
         self.assertEqual(len(os.listdir(os.path.join(out_dir, "overlays"))), 3)
-
-        ov = sorted(os.listdir(os.path.join(out_dir, "overlays")))
-        os.remove(os.path.join(out_dir, "overlays", ov[0]))           # the review rejects one picture
-        dest = os.path.join(self.d, "yolo")
-        rc, txt = self.quiet(to_yolo.main, [out_dir, "--dest", dest, "--val", "0.5"])
-        self.assertEqual(rc, 0, txt)
-        labels = [os.path.join(r, f) for r, _, fs in os.walk(os.path.join(dest, "labels")) for f in fs]
-        self.assertEqual(len(labels), 2)
-        for p in labels:
-            for line in open(p).read().split("\n"):
-                if line:
-                    v = line.split()
-                    self.assertIn(int(v[0]), (0, 1, 2))
-                    self.assertEqual(len(v) % 2, 1)
-                    self.assertTrue(all(0 <= float(x) <= 1 for x in v[1:]))
-        self.assertIn("names:", open(os.path.join(dest, "data.yaml")).read())
 
     def test_capture_sends_only_locate_and_quit(self):
         robot = capture.FakeRobot()

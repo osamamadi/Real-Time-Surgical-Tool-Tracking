@@ -75,7 +75,7 @@ def main(folder=PROBE):
         print("%-34s %s" % (k, ", ".join("%s %d" % (a, b) for a, b in s.most_common())))
         if s["CLEAN (no drawing)"]:
             clean.append(k)
-    print("\nCLEAN URL: %s" % (", ".join(clean) if clean else "none -> do robot_v5/SNAP_SETUP.md step by step"))
+    print("\nCLEAN URL: %s" % (", ".join(clean) if clean else "none -> do robot/versions/v5/SNAP_SETUP.md step by step"))
     return 0
 
 

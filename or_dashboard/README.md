@@ -22,7 +22,7 @@ It prints the addresses to open. On this PC: **http://localhost:8080**. Stop it 
   not there. That is on purpose: it makes the "Please check" box appear, so you can try the buttons.
 - **replay**: every run writes a look log to `or_dashboard/data/looks_*.txt`, in the same format as
   `tray_brain/advisor.py` (`brain_log_*.txt`). Either kind can be replayed.
-- **robot**: the robot's IP is read from `ROBOT_IP` in `robot_connection/.env` (nothing else in that file is
+- **robot**: the robot's IP is read from `ROBOT_IP` in `robot/.env` (nothing else in that file is
   read), or given with `--robot-ip`. **It never looks by itself** (a hand may be in the tray). The arm moves to its
   camera pose only after **Look** or **Removed** on the screen and a 3-second **"Hands out of the tray"** countdown
   that **Cancel** stops (`--countdown`). One press = one look (3 LOCATEs, up to 6; the start count takes its 2 looks
@@ -80,10 +80,61 @@ Switch at the top of the main screen: **Eyes | SAM | Both**
 `http://localhost:8080/collect` - many varied training pictures, no file handling. Start = 3 s "Hands out", one
 LOCATE (the arm may go to its camera pose); after that WATCH only. A card says what to arrange (balanced over the
 categories, with a random angle / place; targets 15 each, empty tray 5, editable). READY (or Space) = 3 s "Hands
-out", 3 WATCH looks, beep, saved in `tray_brain/vision/dataset/raw/<date>/scene_<nnn>_<category>/` (pictures, Eyes
-items, the card = the truth, clean / eyes_drawing). Skip card, Pause, Undo last scene, a warning when Eyes sees the
-tools exactly where they were in the last scene. The main screen and /collect never look at the same time.
+out", 3 WATCH looks, beep, saved in `tray_brain/vision/dataset/raw/<date>/scene_<nnn>_<category>/` (a new folder
+every day: pictures, Eyes items if any, the card = the truth, `"picture": "clean"` + the guard's numbers).
+Skip card, Pause, Undo last scene. The main screen and /collect never look at the same time.
 At STOP: a summary and the SAM 3 labelling command for the day's folder.
+
+**9 tools (Dec 2026).** Tools 1-3 unchanged; YOLO ids 3-8 = `scissors_large` (a sponge forceps with rings),
+`scissors_small`, `tweezers`, `gauze_ball` (a small 3D white ball, can roll), `dressing_pack` (ONE class, faces A and B:
+the card says "face A up / B up" and the truth records it), `sterile_wrap_blue` (Eyes number = YOLO id + 1; `tray_brain/tools.json`).
+Code: `collect_plan.py` (registry, coverage, sampler, layouts, fit study), `collect_profile.py` (step 0 measuring), `collect.py`.
+- **Step 0 comes first** (once; `dataset/tool_profiles.json`, "Redo step 0" on the page measures again): an empty tray, then every
+  tool alone in the middle (the dressing on both faces). The tool is cut out of the empty-tray picture; you see the outline
+  and press **Looks right / Retake**. Measured: the outline (the sketch draws each tool from it), the footprint in the crop
+  (cards must FIT in the crop: the sampler only builds cards that fit; the page warns when a category cannot) and the
+  contrast. A low-contrast tool (white ball / wrapper on a light tray) is measured again on a **dark matte sheet**; then a
+  share of its cards say "DARK MATTE SHEET" (a chip; saved in the truth as `background`).
+- **Cards.** A category (apart, touching, on top, stacked in 3 levels, through a ring - only the ring tools 1, 4, 5 -, cluttered
+  5-6 tools, one alone, empty) and a random SUBSET of 2-6 tools. The sampler always fills the biggest gap: per tool seen /
+  on top / under / alone (dressing: per face) and per pair overlap; counted over EVERY day's folder (resume any day, the old
+  3-tool scenes count too). Targets (editable on the page, kept in the profiles file): every tool seen 60, on top 12, under 12,
+  alone 6, empty 5. The page shows the coverage, a pair map and "still to do: N scenes, ~M min, ~K sessions" (plan: about 200
+  scenes). Two items of the same kind on a card are refused. The blue wrap lies on ONE tool only.
+- **Truth per scene** (`scene.json` / `shot_k.json`): `on_tray` (type, yolo, tool, face), `layers`, `relations`
+  (on / through / touching), `tops` / `unders`, `dressing_face`, `background`, `moved_tiles` (a rolling ball is kept; the same-scene
+  check uses a finer comparison for scenes with a ball). Old fields (`top_tool`, `under_tool`, `relation`) stay.
+- **Labelling chain:** `common.TOOLS` has the 9 classes (prompts of tools 4-9 are first guesses: tune on the step-0 pictures);
+  the three ring tools share the "scissors" prompt and `family.py` gives each its class from the card + the step-0 size.
+
+**Clean collection (Eyes task changed so it draws nothing; robot scripts unchanged, v4).**
+- **Frame + crop.** The picture still shows the yellow search frame (4 corner dots) and the corner numbers 1-4: accepted.
+  The frame is detected once, from the first picture, and saved in `dataset/raw/<day>/frame.json` and
+  `SESSION_NOTES.md` (corners + crop). Every shot is saved twice: `shot_k.jpg` = the original, `shot_k_crop.jpg` = the
+  rectangle just inside the frame (12 px inside the corner dots) = the **training picture**. A live YOLO must cut the
+  same rectangle (`clean_guard.crop(jpeg, rect)`, rect from `frame.json`). A later picture whose frame is not where it was
+  (arm or Eyes view changed) stops collecting ("frame moved"); a different frame than today's `frame.json` is refused.
+- **Clean guard** (`clean_guard.py`, needs numpy + OpenCV = the normal `python`): checked ONLY inside the crop (the
+  corner numbers that reach into its corners are ignored), on the first picture and every shot, by the robot's answer
+  for that look: **0 items** (`ERR LOCATE/WATCH no_object`) = Eyes drew nothing, so only the red / green axis colours
+  are judged (bright light + shiny metal make white glare that is not a drawing); **items > 0** = the full strict check
+  (white outlines, `#n`, red / green axes, yellow). A judged sign: that scene is **not saved** (not even a folder), a
+  red **Picture not clean** shows with the rejected picture, collecting stops. Every shot's `.json` keeps all four
+  numbers, the check mode, what was judged, and the robot's answer (`robot_answer`, `robot_items`). Without numpy /
+  OpenCV Start is refused. Try it: `python -m or_dashboard.clean_guard check <picture.jpg>`.
+- **No camera picture.** After every look it fetches the picture up to 3 times (1 s apart), then does ONE more WATCH
+  (the arm does not move) and fetches again. Every miss is written to the look log with the reason (`timed out`,
+  `connection refused` = the Eyes box's image server on port 4444 is down, placeholder ...). Still nothing: the scene is
+  **not saved** (never a scene with only some pictures) and the message names the reason. No picture after the first
+  look stops at once. Test the server by hand: `http://192.168.1.1:4444/?multipart=0&h=480` in a browser should show a
+  picture right after a look.
+- Eyes may find nothing now (`ERR WATCH no_object` is a valid look; the robot does not need tools to be listed).
+  The "same as the last scene" warning then compares the crops (24 px tiles, shimmer-proof; `clean_guard.py`
+  docstring has the measured rates); the Eyes list is used only when both scenes have one. It is a warning only
+  (Save anyway / Discard). `python -m or_dashboard.clean_guard diff <sceneA_dir> <sceneB_dir>` shows the number.
+- With a Eyes task that finds nothing the main screen cannot count: use /collect for this task, switch the Eyes
+  task back for counting.
+- robot/versions/v5 (SNAP) still works: the SNAP picture becomes the shot (the drawn WATCH picture is not saved).
 
 ## The pages
 
@@ -92,6 +143,14 @@ At STOP: a summary and the SAM 3 labelling command for the day's folder.
 | `/` | The live OR screen, for the wall. Left: the tray from above, drawn from the tools' real coordinates (robot base marked): the planned removal number on every tool, a big arrow on the next one, colours for next / waiting / removed / not sure / lost; the camera picture in the corner. Right: the count (On tray / Out / Kit), **Next** with its one-line reason, **Removed** (the recommended tool) / **Other tool** / **Look** (robot only), **Why** (ranking with costs, on-top %, TIE, LOW CONFIDENCE, data age, CHECK OK / DISAGREE in red), the kit list. "Please check" when needed. When the tray is empty: the result and **Confirm**. |
 | `/kit` | Edit the kit list: tool name, the camera's number for it, how many. Only between runs. |
 | `/engineer` | Everything `live_priority.py` prints: raw robot lines, parsed items, fused tools, world state, the full ranking, the plan, what you said vs the camera, history; plus tray outline, camera calibration (4+ clicks), Look now / Count again / Abandon run. Not linked from the OR screen. |
+
+## Live vision (`/vision`)
+
+`http://localhost:8080/vision` shows what the **vision agent** (`vision_agent/`, its own program, the repo's venv)
+sends: the annotated video from the surgical-tool model, the count per tool, the detections (with distance when a depth
+camera is used) and the log. The dashboard side is `vision_hub.py` + `static/vision.*`; it only receives
+(`POST /api/vision/ingest`, accepted from this PC only) and never touches the robot, the brain or SQLite. Not linked
+from the wall screen. How to start both programs: [`../vision_agent/README.md`](../vision_agent/README.md).
 
 ## Open it from another screen in the room
 

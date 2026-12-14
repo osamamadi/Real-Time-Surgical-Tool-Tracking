@@ -1,0 +1,5 @@
+ultralytics
+opencv-python
+numpy
+# optional, for the Intel RealSense D415 source (install the RealSense SDK 2.0 first):
+# pyrealsense2
