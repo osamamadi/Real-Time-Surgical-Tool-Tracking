@@ -25,6 +25,8 @@ from . import usb_camera as U
 from .collect import MOVED_TILES, SCENE_WORD, Collector, _now
 
 MIN_CROP = (120, 90)             # px: a smaller rectangle cannot hold a tool
+SETTLE_S = 0.3                   # READY / Start -> the first picture: just long enough for the hand to leave the view
+SHOT_GAP_S = 0.3                 # between the 3 shots of a scene (live stream)
 SHIFT_PX = 2.0                   # the picture moved more than this against the saved empty-tray picture: warn
 HEIGHT_MM = 10.0
 TILT_DEG = 1.0
@@ -53,7 +55,8 @@ def mark_eyes_dataset(raw_dir):
 class UsbCollector(Collector):
     def __init__(self, cam, log, monitor=None, root=None, profiles_path=None, **kw):
         source = U.UsbSource(cam, log)
-        kw.setdefault("gap", 0.4)
+        kw.setdefault("countdown", SETTLE_S)          # no "Hands out" countdown with the USB camera: READY = a short settle
+        kw.setdefault("gap", SHOT_GAP_S)
         super().__init__(source, lambda: cam, monitor=monitor, root=root, profiles_path=profiles_path, **kw)
         self.cam = cam
         self.crop_path = os.path.join(self.root, "crop.json")

@@ -238,6 +238,28 @@ class UsbCollect(unittest.TestCase):
         self.c.keep_same(False)
         self.assertEqual(len(self.c.scenes), n)
 
+    def test_no_hands_out_countdown_ready_takes_the_3_shots_after_a_short_settle(self):
+        c = UsbCollector(self.cam, Log(), root=self.root, profiles_path=self.ppath, rng=random.Random(2), plan_enabled=False)
+        self.assertEqual((c.countdown, c.gap), (0.3, 0.3))                      # not the robot's 3 s
+        c.start()
+        t0 = time.monotonic()
+        while c.state != "need_crop" and time.monotonic() - t0 < 3:
+            c.step()
+            time.sleep(0.02)
+        self.assertLess(time.monotonic() - t0, 1.0)                               # the start is not 3 s either
+        c.set_crop(*CROP)
+        self.cam.arrange(c.card)
+        self.assertEqual(c.ready(), (True, ""))
+        self.assertEqual(c.snapshot()["countdown"]["n"], 1)                       # 0.3 s: the page hides it for usb
+        t1 = time.monotonic()
+        while c.state != "ready" or len(c.scenes) < 1:
+            c.step()
+            time.sleep(0.02)
+            self.assertLess(time.monotonic() - t1, 5, c.message)
+        took = time.monotonic() - t1
+        self.assertTrue(0.8 <= took <= 2.0, took)                                 # 0.3 settle + 2 x 0.3 gaps, not 3 s + ...
+        self.assertEqual(len(c.scenes), 1)
+
     # ------------------------------------------------------------------ the camera moved?
     def test_the_camera_moved_warning_compares_with_the_saved_empty_tray_picture(self):
         self.go()

@@ -87,7 +87,7 @@ which has pyrealsense2):
 - `http://localhost:8080/collect` - the same cards, step 0, sampler, truth, Undo, index.csv as before. First start: **drag a
   rectangle on the live picture** (the tray area); it is saved in `dataset/raw_usb/crop.json` and reused ("Draw the tray area
   again" on the page changes it). The clean check is off (no Eyes drawing); the same-scene check stays.
-- Every shot (3 per scene, from the live stream, 0.4 s apart) is saved as `scene_<n>_<category>/shot_<k>/color.png`,
+- No "Hands out" countdown with this camera: READY (or Space) waits 0.3 s (the hand leaves the view), then the 3 shots follow 0.3 s apart. Every shot (from the live stream) is saved as `scene_<n>_<category>/shot_<k>/color.png`,
   `depth_mm.png` (16-bit, millimetres, **aligned to colour**, 0 = no reading), `intrinsics.json` (fx, fy, ppx, ppy, depth scale,
   camera, filters, crop, time, frame number) and `shot.json` (truth). Depth filters: threshold (0.15-1.5 m), spatial, temporal; **no
   hole filling**.

@@ -374,8 +374,8 @@
     $("btnSkip").hidden = $("btnPause").hidden = !run;
 
     var cd = S.countdown;
-    $("countdown").hidden = !cd;
-    if (cd) {
+    $("countdown").hidden = !cd || !!S.usb;                     // the USB camera has no "Hands out" countdown
+    if (cd && !S.usb) {
       $("cdN").textContent = cd.n > 0 ? cd.n : "";
       $("cdWhat").textContent = st === "countdown" ? "then: Arm → camera pose (first look)" : "then: " + 3 + " pictures";
       if (cd.n !== lastBeepN) { if (cd.n > 0) beep(false); lastBeepN = cd.n; }
