@@ -1,14 +1,15 @@
-"""/collect planning for 9 tools (standard library only): the tool registry, the coverage counters, the balanced card
+"""/collect planning for the 6 rigid tools (standard library only): the tool registry, the coverage counters, the balanced card
 sampler, the layouts that FIT in the crop, and the feasibility study ("can this category fit?").
 
-Tools 1-3 keep their names, Eyes numbers and YOLO ids (stick 0, scissors 1, round box 2). New YOLO ids 3..8; the Eyes /
-tools.json number is always yolo + 1.
+Tools 1-3 keep their names, Eyes numbers and YOLO ids (stick 0, scissors 1, round box 2). New YOLO ids 3..5 (scissors_large,
+scissors_small, tweezers); the Eyes / tools.json number is always yolo + 1. (A gauze ball, a wrapped dressing and a blue
+sterile wrap were planned as tools 7-9 and dropped on 2026-12-14: soft or rolling things, out of scope.)
 
 Coverage = counted from EVERY scene.json under dataset/raw/<day>/ (all days: collecting resumes across days). Scenes of the
 old 3-tool format (card top / under / relation) are counted too.
 
-A card = a category + a random SUBSET of tools + the layers + the relations (on / through / touching) + the dressing face
-+ the background (normal tray / dark matte sheet). The sampler always picks the candidate that fills the biggest gap
+A card = a category + a random SUBSET of tools + the layers + the relations (on / through / touching)
++ the background (normal tray / dark matte sheet, only used if step 0 finds a low-contrast tool). The sampler always picks the candidate that fills the biggest gap
 (per tool: seen / on top / under / alone; per pair: overlaps), and a candidate is only used if its layout FITS in the work
 area (the crop) with the footprints measured in step 0 (collect_profile.py).
 """
@@ -21,7 +22,7 @@ import time
 
 # ------------------------------------------------------------------------------------------------ the tools
 # key: yolo id, label (card words), ring (finger rings: a stick can go through them), round, default footprint in camera
-# px (length x width; only until step 0 has measured the real one), rolls, faces, low = low contrast expected (white).
+# px (length x width; only until step 0 has measured the real one), low = low contrast expected (none now: step 0 decides).
 TOOLS = {
     "stick":             dict(yolo=0, label="stick", ring=False, round=False, L=218, W=12),
     "scissors":          dict(yolo=1, label="scissors", ring=True, round=False, L=203, W=60, rxy=(-0.36, 0.085)),
@@ -29,20 +30,15 @@ TOOLS = {
     "scissors_large":    dict(yolo=3, label="large scissors", ring=True, round=False, L=290, W=90, rxy=(-0.36, 0.10)),
     "scissors_small":    dict(yolo=4, label="small scissors", ring=True, round=False, L=150, W=40, rxy=(-0.36, 0.055)),
     "tweezers":          dict(yolo=5, label="tweezers", ring=False, round=False, L=190, W=24),
-    "gauze_ball":        dict(yolo=6, label="gauze ball", ring=False, round=True, L=55, W=55, rolls=True, low=True),
-    "dressing_pack":     dict(yolo=7, label="wrapped dressing", ring=False, round=False, L=160, W=100, faces=("A", "B"),
-                              low=True),
-    "sterile_wrap_blue": dict(yolo=8, label="blue sterile wrap", ring=False, round=False, L=230, W=170),
 }
 for _k, _t in TOOLS.items():
-    _t.setdefault("rolls", False)
-    _t.setdefault("faces", ())
+    _t.setdefault("faces", ())                       # (a tool with two different faces would list them here; none now)
     _t.setdefault("low", False)
     _t["type"] = _t["yolo"] + 1                      # Eyes camera number / tools.json id
 ORDER = list(TOOLS)
 RING_TOOLS = [k for k, t in TOOLS.items() if t["ring"]]
 TYPES = {k: t["type"] for k, t in TOOLS.items()}
-FACES = ("A", "B")
+FACES = ()
 
 CATEGORIES = [   # key, label, default minimum scenes (the tool targets decide the real total), tools per card (min, max)
     ("apart", "All apart", 20, (2, 5)),
@@ -83,11 +79,7 @@ def can_top(a, b):
     """May tool `a` lie ON TOP of tool `b` (a physically stable arrangement)?"""
     if a == b:
         return False
-    if a == "gauze_ball":                              # a ball only rests on something flat
-        return b in ("dressing_pack", "sterile_wrap_blue")
-    if b == "gauze_ball":                              # only a flat thing over the ball (or the wrap draped over it)
-        return a in ("dressing_pack", "sterile_wrap_blue")
-    return True
+    return True                                        # rigid tools: any one can lie on any other
 
 
 def check_card(card):
@@ -108,14 +100,6 @@ def check_card(card):
             return "%s cannot lie on %s" % (r["a"], r["b"])
         if r["kind"] == "through" and not TOOLS[r["b"]]["ring"]:
             return "%s has no ring" % r["b"]
-        if r["a"] == "sterile_wrap_blue" and r["kind"] == "on":
-            if sum(1 for q in card["relations"] if q["a"] == "sterile_wrap_blue" and q["kind"] == "on") > 1:
-                return "the blue wrap may lie on ONE tool only"
-    for t, f in (card.get("faces") or {}).items():
-        if t not in tools or f not in FACES or t != "dressing_pack":
-            return "a face is only for the wrapped dressing"
-    if "dressing_pack" in tools and "dressing_pack" not in (card.get("faces") or {}):
-        return "the wrapped dressing needs a face (A or B)"
     return ""
 
 
@@ -129,8 +113,6 @@ class Coverage:
         self.top = dict.fromkeys(ORDER, 0)
         self.under = dict.fromkeys(ORDER, 0)
         self.alone = dict.fromkeys(ORDER, 0)
-        self.alone_face = {f: 0 for f in FACES}
-        self.face_seen = {f: 0 for f in FACES}
         self.empty = 0
         self.bg = {k: {"light": 0, "dark": 0} for k in ORDER}
         self.pairs = {frozenset(p): [0, 0] for p in itertools.combinations(ORDER, 2)}    # [overlap, touching]
@@ -139,7 +121,7 @@ class Coverage:
     def copy(self):
         c = Coverage()
         c.scenes = self.scenes
-        for n in ("seen", "top", "under", "alone", "alone_face", "face_seen"):
+        for n in ("seen", "top", "under", "alone"):
             getattr(c, n).update(getattr(self, n))
         c.empty = self.empty
         c.bg = {k: dict(v) for k, v in self.bg.items()}
@@ -175,16 +157,11 @@ class Coverage:
             elif card.get("relation") == "touching" and len(tools) >= 2:
                 rels.append({"a": tools[0], "b": tools[1], "kind": "touching"})
         bg = truth.get("background", "light")
-        face = (truth.get("faces") or {}).get("dressing_pack")
         for t in tools:
             self.seen[t] += 1
             self.bg[t][bg if bg in ("light", "dark") else "light"] += 1
-        if "dressing_pack" in tools and face in FACES:
-            self.face_seen[face] += 1
         if cat == "alone" or len(tools) == 1:
             self.alone[tools[0]] += 1
-            if tools[0] == "dressing_pack" and face in FACES:
-                self.alone_face[face] += 1
         tops, unders = set(), set()
         for r in rels:
             a, b = r.get("a"), r.get("b")
@@ -226,15 +203,9 @@ class Coverage:
         """[(tool, face or None, missing)]"""
         out = []
         for t in ORDER:
-            if TOOLS[t]["faces"]:
-                for f in FACES:
-                    m = targets["alone"] - self.alone_face[f]
-                    if m > 0:
-                        out.append((t, f, m))
-            else:
-                m = targets["alone"] - self.alone[t]
-                if m > 0:
-                    out.append((t, None, m))
+            m = targets["alone"] - self.alone[t]
+            if m > 0:
+                out.append((t, None, m))
         return out
 
     def gaps(self, targets):
@@ -255,10 +226,9 @@ class Coverage:
         return {
             "tools": [{"key": t, "label": TOOLS[t]["label"], "yolo": TOOLS[t]["yolo"], "seen": self.seen[t],
                        "top": self.top[t], "under": self.under[t], "alone": self.alone[t],
-                       "alone_faces": dict(self.alone_face) if TOOLS[t]["faces"] else None,
                        "dark": self.bg[t]["dark"], "light": self.bg[t]["light"]} for t in ORDER],
             "pairs": [[(self.pairs[frozenset((a, b))][0] if a != b else None) for b in ORDER] for a in ORDER],
-            "faces": dict(self.face_seen), "empty": self.empty, "scenes": self.scenes, "cats": dict(self.cats)}
+            "empty": self.empty, "scenes": self.scenes, "cats": dict(self.cats)}
 
 
 # ------------------------------------------------------------------------------------------------ geometry
@@ -284,7 +254,7 @@ def hull_poly(key, prof=None, face=None):
 
 
 def footprint(key, prof=None, face=None):
-    """(length, width) in camera px: measured in step 0 (the bigger face for the dressing) or the default."""
+    """(length, width) in camera px: measured in step 0 or the default."""
     t = TOOLS[key]
     if prof:
         faces = [face] if face else (list(t["faces"]) or [None])
@@ -419,9 +389,8 @@ def layout(spec, area, prof=None, rng=None, tries=30, inner=20, deadline=None):
     tools = spec.tools
     if not tools:
         return []
-    face = spec.faces.get("dressing_pack")
-    polys0 = {t: hull_poly(t, prof, face if t == "dressing_pack" else None) for t in tools}
-    foot = {t: footprint(t, prof, face if t == "dressing_pack" else None) for t in tools}
+    polys0 = {t: hull_poly(t, prof) for t in tools}
+    foot = {t: footprint(t, prof) for t in tools}
     aw, ah = area[2] - area[0], area[3] - area[1]
     lv = spec.layers()
     if sum(area_of(polys0[t]) * (0.5 if lv[t] else 1.0) for t in tools) * 1.25 > aw * ah:    # cheap: cannot lie side by side
@@ -464,8 +433,6 @@ def layout(spec, area, prof=None, rng=None, tries=30, inner=20, deadline=None):
                 p = placed[t]
                 item = {"tool": t, "u": round(p["u"], 1), "v": round(p["v"], 1), "angle": round(p["ang"] % 360.0, 1),
                         "layer": lv[t]}
-                if t == "dressing_pack":
-                    item["face"] = face
                 out.append(item)
             return out
     return None
@@ -624,10 +591,10 @@ def _eligible_tops(under):
 
 
 def _chain3(rng, pool):
-    """Three tools bottom, middle, top where each lies on the one below. The blue wrap is never the top of a 3-stack."""
+    """Three tools bottom, middle, top where each lies on the one below."""
     for _ in range(40):
         a, b, c = rng.sample(pool, 3)
-        if can_top(b, a) and can_top(c, b) and c != "sterile_wrap_blue":
+        if can_top(b, a) and can_top(c, b):
             return [a, b, c]
     return None
 
@@ -701,10 +668,7 @@ def make_spec(category, rng, pool=None, size=None):
             placed.append(t)
     else:
         return None
-    faces = {}
-    if "dressing_pack" in tools:
-        faces["dressing_pack"] = rng.choice(FACES)
-    return Spec(category, tools, rel, faces)
+    return Spec(category, tools, rel)
 
 
 def score(spec, cov, targets):
@@ -727,10 +691,6 @@ def score(spec, cov, targets):
         else:
             n = cov.pairs[frozenset((r["a"], r["b"]))][1]
             s += 0.2 if n < 2 else 0.0
-    if "dressing_pack" in spec.tools:                              # keep the two faces balanced
-        f = spec.faces["dressing_pack"]
-        other = "B" if f == "A" else "A"
-        s += 0.5 if cov.face_seen[f] <= cov.face_seen[other] else -0.3
     return s - 0.12 * len(spec.tools)
 
 
@@ -799,8 +759,7 @@ def alone_spec(cov, targets, rng):
     if not need:
         return None
     t, face, _ = rng.choice(need)
-    sp = Spec("alone", [t], faces={"dressing_pack": face} if face else {})
-    return sp
+    return Spec("alone", [t])
 
 
 # ------------------------------------------------------------------------------------------------ fit study
@@ -882,13 +841,10 @@ def _apply(cov, spec):
     if spec.category == "alone":
         t = spec.tools[0]
         cov.alone[t] += 1
-        if t == "dressing_pack":
-            cov.alone_face[spec.faces["dressing_pack"]] += 1
     for t in tops:
         cov.top[t] += 1
     for t in unders:
         cov.under[t] += 1
     for r in spec.relations:
         cov.pairs[frozenset((r["a"], r["b"]))][0 if r["kind"] in ("on", "through") else 1] += 1
-    if "dressing_pack" in spec.tools:
-        cov.face_seen[spec.faces["dressing_pack"]] += 1
+

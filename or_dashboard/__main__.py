@@ -81,7 +81,8 @@ def lan_addresses():
 def build(argv=None):
     ap = argparse.ArgumentParser(prog="python -m or_dashboard", description="Operating-room tray count dashboard")
     ap.add_argument("--source", nargs="+", default=["sim"], metavar="KIND",
-                    help="sim | replay <log file> | robot | pictures [frames folder]   (default: sim)")
+                    help="sim | replay <log file> | robot | pictures [frames folder] | usb   (default: sim). usb = the "
+                         "camera on this PC (RealSense D415), no robot: /collect and /usb")
     ap.add_argument("--port", type=int, default=8080, help="web page port (default 8080)")
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = reachable from the LAN; 127.0.0.1 = this PC only")
     ap.add_argument("--robot-ip", default=None, help="default: ROBOT_IP from robot/.env, else %s" % ROBOT_IP)
@@ -105,14 +106,25 @@ def build(argv=None):
     ap.add_argument("--probe-clean-url", action="store_true",
                     help="robot: after each real camera picture also GET the same image server with other query strings"
                          " (read-only) and save them in data/url_probe/ - then run tray_brain/vision/url_probe_report.py")
+    ap.add_argument("--usb-mode", choices=("color-depth", "color"), default="color-depth",
+                    help="usb: colour + depth (default) or colour only")
+    ap.add_argument("--rs-fps", type=int, default=30, help="usb: wanted camera frame rate (default 30; lower ones failed on this PC's USB 2.1 link)")
+    ap.add_argument("--fw-log-keepalive", action=argparse.BooleanOptionalAction, default=None,
+                    help="usb: firmware-log keepalive (default: on for USB 2, off for USB 3)")
+    ap.add_argument("--depth-min", type=float, default=0.15, help="usb: nearest distance kept, metres (threshold filter)")
+    ap.add_argument("--depth-max", type=float, default=1.5, help="usb: farthest distance kept, metres (threshold filter)")
+    ap.add_argument("--usb-root", default=None, help="usb: dataset folder (default tray_brain/vision/dataset/raw_usb)")
     ap.add_argument("--sam-mode", choices=("oneshot", "live"), default="oneshot",
                     help="oneshot (default, laptop): button 'SAM on this picture', shown only, never counted. "
                          "live (GPU PC): every picture to SAM and the Eyes | SAM | Both switch")
     a = ap.parse_args(argv)
 
     kind = a.source[0]
-    if kind not in ("sim", "replay", "robot", "pictures") or (kind == "replay" and len(a.source) != 2) or             (kind in ("sim", "robot") and len(a.source) != 1) or len(a.source) > 2:
-        ap.error("--source must be: sim | replay <log file> | robot | pictures [frames folder]")
+    if kind not in ("sim", "replay", "robot", "pictures", "usb") or (kind == "replay" and len(a.source) != 2) or \
+            (kind in ("sim", "robot", "usb") and len(a.source) != 1) or len(a.source) > 2:
+        ap.error("--source must be: sim | replay <log file> | robot | pictures [frames folder] | usb")
+    if kind == "usb" and a.mode != "monitor":
+        ap.error("--source usb works with the main screen mode (--mode monitor)")
     if kind == "pictures" and a.mode != "monitor":
         ap.error("--source pictures works with the main screen (--mode monitor)")
     os.makedirs(a.data, exist_ok=True)
@@ -121,6 +133,10 @@ def build(argv=None):
     if kind == "sim":
         source = SimSource(seed=a.seed, log=log)
         every = a.look_every or 2.0
+    elif kind == "usb":                      # the camera on this PC: the engine runs on an offline stand-in, no robot
+        from .pictures import PictureSource
+        source = PictureSource(os.path.join(a.data, "frames"), log)
+        every = 1.0
     elif kind == "pictures":                 # offline: saved pictures, no robot link at all
         from .pictures import PictureSource
         source = PictureSource(a.source[1] if len(a.source) == 2 else os.path.join(a.data, "frames"), log)
@@ -136,7 +152,7 @@ def build(argv=None):
         every = a.look_every or 4.0     # not used: the real robot looks only after a button press
     store = Store(os.path.join(a.data, "or_dashboard.sqlite3"))
     names = None if kind == "sim" else os.path.join(TRAY_BRAIN, "tools.json")   # the one name mapping
-    calib = Calibration(os.path.join(a.data, "camera_calib.json")) if kind in ("robot", "pictures") else None
+    calib = Calibration(os.path.join(a.data, "camera_calib.json")) if kind in ("robot", "pictures") else None   # camera -> robot: later
     if a.mode == "monitor":
         from .monitor import Monitor
         engine = Monitor(source, store, names_path=names, calib=calib, every=max(1.0, a.every),
@@ -165,6 +181,27 @@ def build(argv=None):
     if a.mode == "monitor" and kind == "robot":               # /collect: same robot link, never at the same time
         from .collect import Collector
         engine.collector = Collector(source, lambda: engine.camera, monitor=engine)
+    if kind == "usb":                                          # /collect + /usb on the camera of this PC
+        from .collect import RAW
+        from .collect_usb import UsbCollector, mark_eyes_dataset
+        from .usb_camera import UsbCamera, UsbLive
+        from vision_agent.sources import SourceError
+        cam = UsbCamera(say=lambda s: print("  " + s), mode=a.usb_mode, fps=a.rs_fps, fw_keepalive=a.fw_log_keepalive,
+                        depth_min=a.depth_min, depth_max=a.depth_max)
+        print("opening the USB camera (a few seconds) ...")
+        try:
+            cam.open()
+        except SourceError as e:
+            source.close()
+            raise SystemExit("USB camera: %s" % e)
+        usb_root = a.usb_root or os.path.join(os.path.dirname(RAW), "raw_usb")
+        marked = mark_eyes_dataset(RAW)
+        if marked:
+            print("  marked %d old Eyes day folder(s) in %s as another camera (CAMERA.json)" % (marked, RAW))
+        engine.collector = UsbCollector(cam, log, monitor=engine, root=usb_root,
+                                        profiles_path=os.path.join(os.path.dirname(usb_root), "tool_profiles_usb.json"))
+        engine.usb = UsbLive(cam, crop=lambda: engine.collector.rect)
+        engine.usb_camera = cam
     from .vision_hub import VisionHub
     engine.vision = VisionHub()                 # the live vision feed (/vision); filled by vision_agent/
     from ports import PortBusy, busy_message, is_busy_error
@@ -201,7 +238,8 @@ def main(argv=None):
     sam = getattr(engine, "sam", None)
     if sam is not None:
         sam.start()
-    print("OR dashboard running  (source: %s, mode: %s)" % (engine.source.kind, a.mode))
+    print("OR dashboard running  (source: %s, mode: %s)" % ("usb" if getattr(engine, "usb", None) is not None
+                                                          else engine.source.kind, a.mode))
     if sam is not None:
         print("  SAM 3 service:     %s (%s; Eyes works without it)" % (sam.url, "button 'SAM on this picture'"
               if a.sam_mode == "oneshot" else "Eyes | SAM | Both switch"))
@@ -209,9 +247,13 @@ def main(argv=None):
         print("  frames + Eyes + SAM saved to %s" % engine.frames.root)
     if engine.camera and getattr(engine.camera, "url", None):
         print("  camera picture from: %s (read once right after each look, never during LOCATE)" % engine.camera.url)
-    if engine.source.kind == "pictures":
+    if engine.source.kind == "pictures" and getattr(engine, "usb", None) is None:
         print("  OFFLINE: saved pictures from %s - no robot link. Pick a picture at the top, then 'SAM on this"
               " picture' (start the SAM service first)." % engine.source.root)
+    if engine.source.kind == "pictures" and getattr(engine, "usb", None) is not None:
+        print("  USB camera:        %s" % engine.usb_camera.describe()["camera"])
+        print("  camera check:      http://localhost:%d/usb   (colour + depth side by side)" % a.port)
+        print("  dataset folder:    %s" % engine.collector.root)
     print("  on this PC:        http://localhost:%d" % a.port)
     if a.host == "0.0.0.0":
         for ip in lan_addresses():
@@ -243,6 +285,8 @@ def main(argv=None):
             sam.close()
         if getattr(engine, "collector", None) is not None:
             engine.collector.shutdown()
+        if getattr(engine, "usb_camera", None) is not None:
+            engine.usb_camera.close()
         engine.shutdown()
         engine.source.close()
         engine.source.log.close()

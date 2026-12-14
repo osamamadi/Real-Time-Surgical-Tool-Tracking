@@ -71,37 +71,6 @@
       "symmetry": 180.0,
       "calibrated": false,
       "estimated": true
-    },
-    "7": {
-      "name": "gauze_ball",
-      "kind": "round",
-      "diameter": 38.0,
-      "thickness": 38.0,
-      "axis_deg": 0.0,
-      "calibrated": false,
-      "estimated": true
-    },
-    "8": {
-      "name": "dressing_pack",
-      "kind": "straight",
-      "length": 110.0,
-      "width": 70.0,
-      "thickness": 15.0,
-      "axis_deg": 0.0,
-      "symmetry": 180.0,
-      "calibrated": false,
-      "estimated": true
-    },
-    "9": {
-      "name": "sterile_wrap_blue",
-      "kind": "straight",
-      "length": 160.0,
-      "width": 120.0,
-      "thickness": 8.0,
-      "axis_deg": 0.0,
-      "symmetry": 180.0,
-      "calibrated": false,
-      "estimated": true
     }
   }
 }

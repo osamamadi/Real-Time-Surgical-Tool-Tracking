@@ -3,7 +3,7 @@
 Start: 3 s "Hands out" countdown, then ONE LOCATE (the arm may go to its camera pose, like the main screen).
 Every look after that is a WATCH (the robot refuses it if the arm is not at the camera pose: nothing moves).
 Per scene: a card says what to arrange -> READY (or Space) -> 3 s "Hands out" -> 3 WATCH looks -> beep -> saved
--> the next card. 9 tools (collect_plan.py): STEP 0 first (collect_profile.py: an empty tray, then every tool alone, measured:
+-> the next card. 6 tools (collect_plan.py): STEP 0 first (collect_profile.py: an empty tray, then every tool alone, measured:
 outline, footprint in the crop, contrast; saved in dataset/tool_profiles.json), then balanced cards: a category + a random
 subset of tools, always the one that fills the biggest gap (coverage counted over ALL days), laid out so it FITS in the crop.
 Same robot link, robot_guard and status checks as the main screen; the main screen and /collect never look at the
@@ -47,17 +47,14 @@ SHOTS = 3
 PIC_TRIES = 3              # fetches of the camera picture after a look before it counts as "no picture"
 PIC_PAUSE = 1.0            # s between those fetches (a stalled Eyes image server is not hammered)
 SAME_MM = 5.0              # every Eyes item within this of the last scene's: "looks like the last scene"
-MOVED_TILES = 1            # a tile = 24 px: more tiles changed between shot 1 and shot 3 = something moved (a rolling ball)
+MOVED_TILES = 1            # a tile = 24 px: more tiles changed between shot 1 and shot 3 = something moved
 TYPES = P.TYPES            # tools.json / the Eyes task numbering: stick 1, scissors 2, round box 3, then 4..9
 CATEGORIES = P.CATEGORIES
 SCENE_WORD = P.SCENE_WORD
 DEFAULT_CROP = (55, 36, 798, 439)      # only until the first picture has shown the real frame
 SHORT = {"stick": "STICK", "scissors": "SCISSORS", "round box": "BOX", "scissors_large": "FORCEPS",
-         "scissors_small": "MINI-SCISSORS", "tweezers": "TWEEZERS", "gauze_ball": "BALL", "dressing_pack": "DRESSING",
-         "sterile_wrap_blue": "WRAP"}
-NOTES = {"gauze_ball": "The gauze ball can roll: wedge it, or wait until it stops, before READY.",
-         "dressing_pack": "Wrapped dressing: lay it with the face shown (A or B) UP.",
-         "sterile_wrap_blue": "The blue wrap may cover ONE tool only, never more."}
+         "scissors_small": "MINI-SCISSORS", "tweezers": "TWEEZERS"}
+NOTES = {}                 # a note per tool, shown on the card (none needed for the 6 rigid tools)
 
 
 def _title(spec):
@@ -86,7 +83,7 @@ def _title(spec):
 def _lines(spec):
     """The plain-words list on the card: what to put where. [{"k", "text"}]"""
     def nm(t):
-        return P.label(t) + (" (face %s up)" % spec.faces[t] if t == "dressing_pack" and t in spec.faces else "")
+        return P.label(t)
     c, rel, tools = spec.category, spec.relations, spec.tools
     out = []
     if c == "empty":
@@ -185,8 +182,7 @@ class Collector:
                                     "shots": len(s.get("shots", [])),
                                     "clean": sum(1 for x in s.get("shots", []) if x.get("picture") == "clean"),
                                     "eyes": s.get("first_eyes", []), "sig": None,
-                                    "rolls": any(P.TOOLS[t]["rolls"] for t in (s.get("card") or {}).get("tools", [])
-                                                 if t in P.TOOLS)})
+                                    })
 
     def counts(self):
         """Scenes per category over ALL days (the old 3-tool scenes count too)."""
@@ -683,7 +679,7 @@ class Collector:
         with self.lock:
             if self.state != "shooting":
                 return False
-            p = {"card": card, "shots": shots, "moved": self._moved(shots, any(P.TOOLS[t]["rolls"] for t in card["tools"]))}
+            p = {"card": card, "shots": shots, "moved": self._moved(shots)}
             if card["category"] == "step0":
                 return self._step0_done(p)
             why = self._same_as_last(shots, card)
@@ -695,13 +691,13 @@ class Collector:
                 self.card = self.next_card()
             return True
 
-    def _moved(self, shots, rolls=False):
-        """How many 24-px tiles differ between the first and the last picture of a scene (0 = nothing moved). A gauze ball
-        that rolls a little shows here; it never stops or discards the scene."""
+    def _moved(self, shots):
+        """How many 24-px tiles differ between the first and the last picture of a scene (0 = nothing moved). It only
+        informs; it never stops or discards the scene."""
         sig = self.guard.signature([s["crop"] for s in (shots[0], shots[-1])]) if len(shots) > 1 else None
         if not sig or len(sig) < 2:
             return 0
-        return (self.guard.changed_tiles_rolling if rolls else self.guard.changed_tiles)([sig[0]], [sig[1]])
+        return self.guard.changed_tiles([sig[0]], [sig[1]])
 
     def _ref_crops(self, bg):
         """The three crops of today's (or an earlier day's) empty-tray reference for this background, from disk."""
@@ -777,8 +773,7 @@ class Collector:
                 left.remove(m)
             return "eyes"
         now = self.guard.signature([s["crop"] for s in shots])
-        rolling = bool(last.get("rolls")) or any(P.TOOLS[t]["rolls"] for t in (card or {}).get("tools", []))
-        same, _ = self.guard.same_picture(self._sig_of(last), now, rolling=rolling)
+        same, _ = self.guard.same_picture(self._sig_of(last), now)
         return "picture" if same else ""
 
     def _sig_of(self, scene):
@@ -821,7 +816,7 @@ class Collector:
         return True
 
     INDEX_HEAD = ["saved", "scene", "folder", "category", "card", "tools", "top", "under", "pictures", "clean",
-                  "eyes_items_first_shot", "relations", "dressing_face", "background", "moved_tiles"]
+                  "eyes_items_first_shot", "relations", "background", "moved_tiles"]
 
     def _index_rows(self):
         path = os.path.join(self.day_dir, "index.csv")
@@ -846,9 +841,28 @@ class Collector:
         rows.append([_now().isoformat(timespec="seconds"), s["n"], name, card["category"], card["title"],
                      " + ".join(card["tools"]), card["top"] or "", card["under"] or "", len(recs),
                      sum(1 for r in recs if r["picture"] == "clean"), len(s["eyes"]), rels,
-                     (card.get("faces") or {}).get("dressing_pack", ""), card.get("background", "light"),
+                     card.get("background", "light"),
                      s.get("moved", "")])
         self._index_write(rows)
+
+    def _truth(self, card, p):
+        """The truth of a scene from its card (what is on the tray, the layers, every relation, the sheet)."""
+        tops = sorted({r["a"] for r in card["relations"] if r["kind"] in ("on", "through")},
+                      key=lambda t: -card["layers"][t])
+        unders = sorted({r["b"] for r in card["relations"] if r["kind"] in ("on", "through")})
+        truth = {"on_tray": [dict({"type": TYPES[t], "yolo": P.TOOLS[t]["yolo"], "tool": t},
+                                  **({"face": card["faces"][t]} if t in card["faces"] else {})) for t in card["tools"]],
+                 "top": TYPES[card["top"]] if card["top"] else None,
+                 "top_tool": card["top"], "under_tool": card["under"], "relation": card["relation"],
+                 # 6-tool truth: every relation, the level of every tool (0 = on the tray), the sheet
+                 "relations": [dict(r) for r in card["relations"]], "layers": dict(card["layers"]),
+                 "tops": tops, "unders": unders, "faces": dict(card["faces"]),
+                 "background": card.get("background", "light"),
+                 "stack_order": sorted(card["layers"], key=lambda t: card["layers"][t]) if any(card["layers"].values()) else [],
+                 "moved_tiles": p.get("moved", 0)}
+        if card.get("step0"):
+            truth["step0"] = {k: v for k, v in card["step0"].items() if k in ("tool", "face", "bg", "ref")}
+        return truth
 
     def _write(self, p):
         card, shots = p["card"], p["shots"]
@@ -859,21 +873,7 @@ class Collector:
         if bad:
             raise ValueError("card refused: %s" % bad)
         os.makedirs(d, exist_ok=True)
-        tops = sorted({r["a"] for r in card["relations"] if r["kind"] in ("on", "through")},
-                      key=lambda t: -card["layers"][t])
-        unders = sorted({r["b"] for r in card["relations"] if r["kind"] in ("on", "through")})
-        truth = {"on_tray": [dict({"type": TYPES[t], "yolo": P.TOOLS[t]["yolo"], "tool": t},
-                                  **({"face": card["faces"][t]} if t in card["faces"] else {})) for t in card["tools"]],
-                 "top": TYPES[card["top"]] if card["top"] else None,
-                 "top_tool": card["top"], "under_tool": card["under"], "relation": card["relation"],
-                 # 9-tool truth: every relation, the level of every tool (0 = on the tray), the dressing face, the sheet
-                 "relations": [dict(r) for r in card["relations"]], "layers": dict(card["layers"]),
-                 "tops": tops, "unders": unders, "faces": dict(card["faces"]),
-                 "dressing_face": card["faces"].get("dressing_pack"), "background": card.get("background", "light"),
-                 "stack_order": sorted(card["layers"], key=lambda t: card["layers"][t]) if any(card["layers"].values()) else [],
-                 "moved_tiles": p.get("moved", 0)}
-        if card.get("step0"):
-            truth["step0"] = {k: v for k, v in card["step0"].items() if k in ("tool", "face", "bg", "ref")}
+        truth = self._truth(card, p)
         recs = []
         method = "eyes_snap" if self._snap_version() else "eyes_task_clean"
         for k, s in enumerate(shots, 1):
@@ -911,7 +911,7 @@ class Collector:
                        "saved": _now().isoformat(timespec="seconds")}, f, indent=1)
         self.scenes.append({"dir": name, "n": n, "category": card["category"], "shots": len(recs),
                             "clean": sum(1 for r in recs if r["picture"] == "clean"), "eyes": first,
-                            "moved": p.get("moved", 0), "rolls": any(P.TOOLS[t]["rolls"] for t in card["tools"]), "sig": self.guard.signature([s["crop"] for s in shots])})
+                            "moved": p.get("moved", 0), "sig": self.guard.signature([s["crop"] for s in shots])})
         self.cov.add_scene({"n": n, "category": card["category"], "card": card, "truth": truth})
         self.last_pic = (name, recs[-1]["image"]) if recs else None
         self.saved_n += 1

@@ -17,12 +17,13 @@ from . import HERE
 
 STATIC = os.path.join(HERE, "static")
 PAGES = {"/": "or.html", "/index.html": "or.html", "/kit": "kit.html", "/engineer": "engineer.html",
-         "/collect": "collect.html", "/vision": "vision.html"}
+         "/collect": "collect.html", "/vision": "vision.html", "/usb": "usb.html"}
 FILES = {"or.css": "text/css", "live.css": "text/css", "live.js": "application/javascript", "kit.js": "application/javascript",
          "engineer.js": "application/javascript", "draw.js": "application/javascript",
          "map.js": "application/javascript", "monitor.js": "application/javascript", "monitor.css": "text/css",
          "collect.js": "application/javascript", "collect.css": "text/css",
-         "vision.js": "application/javascript", "vision.css": "text/css"}
+         "vision.js": "application/javascript", "vision.css": "text/css", "usb.js": "application/javascript",
+         "usb.css": "text/css"}
 MAX_BODY = 64 * 1024
 MAX_FRAME = 8 * 1024 * 1024         # one vision frame: JSON + JPEG
 LOCAL_ONLY = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
@@ -121,6 +122,18 @@ def make_handler(engine):
                 return self._file(page or PAGES[path], "text/html")
             if path.startswith("/static/") and path[8:] in FILES and os.path.exists(os.path.join(STATIC, path[8:])):
                 return self._file(path[8:], FILES[path[8:]])
+            usb = getattr(engine, "usb", None)
+            if path == "/usb" and usb is None:
+                return self._send(404, "The USB camera page needs  --source usb", "text/plain")
+            if path == "/api/usb/state" and usb is not None:
+                return self._json(usb.state())
+            if path in ("/usb/color.jpg", "/usb/depth.jpg") and usb is not None:
+                q = dict(kv.split("=", 1) for kv in self.path.split("?", 1)[-1].split("&") if "=" in kv)
+                if path == "/usb/color.jpg":
+                    jpeg = usb.color_jpeg()
+                else:
+                    jpeg = usb.depth_jpeg(_int(q.get("lo")) or 300, _int(q.get("hi")) or 700)
+                return self._send(200, jpeg, "image/jpeg") if jpeg else self._send(404, "no picture yet", "text/plain")
             if path == "/api/state":
                 return self._json(engine.snapshot())
             col = getattr(engine, "collector", None)
@@ -213,6 +226,9 @@ def make_handler(engine):
                 acts = {"start": col.start, "stop": col.stop, "ready": col.ready, "skip": col.skip, "pause": col.pause,
                         "undo": col.undo, "redo0": col.redo_step0, "keep": lambda: col.keep_same(True), "discard": lambda: col.keep_same(False),
                         "target": lambda: col.set_target(str(body.get("category", "")), body.get("n"))}
+                if hasattr(col, "set_crop"):                         # the USB camera: the tray area is drawn on the page
+                    acts["crop"] = lambda: col.set_crop(body.get("x0"), body.get("y0"), body.get("x1"), body.get("y1"))
+                    acts["redo_crop"] = col.redo_crop
                 f = acts.get(path[len("/api/collect/"):])
                 if f is None:
                     return self._send(404, "not found", "text/plain")

@@ -80,9 +80,6 @@
       <button class="tool" data-tool="scissors_large" style="background:#ff7a1e">Large scissors</button>
       <button class="tool" data-tool="scissors_small" style="background:#c83cc8;color:#fff">Small scissors</button>
       <button class="tool" data-tool="tweezers" style="background:#28dcdc">Tweezers</button>
-      <button class="tool" data-tool="gauze_ball" style="background:#ebebeb">Gauze ball</button>
-      <button class="tool" data-tool="dressing_pack" style="background:#ebbe8c">Dressing</button>
-      <button class="tool" data-tool="sterile_wrap_blue" style="background:#2878dc;color:#fff">Blue wrap</button>
       <button class="tool eraser" data-tool="eraser">Eraser</button>
       <div style="margin-top:6px">Brush size <span id="bsz"></span></div>
       <input id="brush" type="range" min="2" max="40" value="7">
@@ -105,8 +102,7 @@
 <script>
 "use strict";
 const TOOLS = { "scissors": [47,128,255], "stick": [255,80,40], "round box": [255,210,0], "scissors_large": [255,122,30],
-                "scissors_small": [200,60,200], "tweezers": [40,220,220], "gauze_ball": [235,235,235],
-                "dressing_pack": [235,190,140], "sterile_wrap_blue": [40,120,220] };
+                "scissors_small": [200,60,200], "tweezers": [40,220,220] };
 const hex = t => "rgb(" + TOOLS[t].join(",") + ")";
 const $ = id => document.getElementById(id);
 const cv = $("cv"), ctx = cv.getContext("2d");

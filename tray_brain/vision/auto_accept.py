@@ -46,7 +46,7 @@ def save_state(raw, st):
 
 
 def _relation(card, tool):
-    """"through" / "on": how this top tool lies on another, from the card (9-tool cards list every relation)."""
+    """"through" / "on": how this top tool lies on another, from the card (multi-relation cards list every relation)."""
     for r in card.get("relations", []):
         if r.get("a") == tool and r.get("kind") in ("on", "through"):
             return r["kind"]

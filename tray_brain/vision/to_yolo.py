@@ -9,7 +9,7 @@ Split by SCENE: the 3 shots of a scene are near-identical, so a scene is never s
 leak). Scenes are shuffled inside each category (on top / through / touching / alone / empty ...), so every split gets
 every category it can. --primary-only drops the copied shots (keeps one picture per scene).
 YOLO-seg line per object:  <class> x1 y1 x2 y2 ...  (one polygon, normalised 0..1; the pieces of a mask cut apart by
-another tool are joined into one polygon). Class ids = common.TOOLS: stick 0, scissors 1, round box 2, scissors_large 3, scissors_small 4, tweezers 5, gauze_ball 6, dressing_pack 7, sterile_wrap_blue 8.
+another tool are joined into one polygon). Class ids = common.TOOLS: stick 0, scissors 1, round box 2, scissors_large 3, scissors_small 4, tweezers 5.
 Writes <dest>/images/{train,val,test}, <dest>/labels/{train,val,test}, <dest>/data.yaml, <dest>/export_report.json.
 """
 import argparse

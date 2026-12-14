@@ -1,4 +1,4 @@
-"""/collect with 9 tools on the fake robot: step 0 (every tool alone, measured against the empty tray), the balanced sampler,
+"""/collect with the 6 rigid tools on the fake robot: step 0 (every tool alone, measured against the empty tray), the balanced sampler,
 coverage over all days, cards that FIT in the crop, the dark matte sheet for low-contrast tools, the dressing faces, a gauze
 ball that rolls, two items of the same kind refused. The camera draws what the CARD shows (CardCam), so the whole chain
 (sketch -> arrangement -> clean pictures -> measuring -> truth on disk) runs for real."""
@@ -21,8 +21,7 @@ import cv2                                               # noqa: E402
 import numpy as np                                       # noqa: E402
 
 BGR = {"stick": (70, 70, 75), "scissors": (80, 80, 85), "round box": (90, 110, 20), "scissors_large": (60, 60, 70),
-       "scissors_small": (95, 95, 100), "tweezers": (50, 50, 55), "gauze_ball": (197, 197, 197),
-       "dressing_pack": (228, 228, 228), "sterile_wrap_blue": (200, 100, 30)}
+       "scissors_small": (95, 95, 100), "tweezers": (50, 50, 55)}
 
 
 class CardCam(PicCam):
@@ -104,32 +103,26 @@ class Collect9(unittest.TestCase):
         return n
 
     # ------------------------------------------------------------------ step 0
-    def test_step0_measures_every_tool_alone_and_plans_the_dark_sheet_for_the_white_ones(self):
+    def test_step0_measures_every_tool_alone(self):
         n = self.step0()
         prof = self.c.profiles
         self.assertIsNone(prof.next_step0())
-        self.assertTrue(prof.ref("light") and prof.ref("dark"))
+        self.assertTrue(prof.ref("light"))
+        self.assertIsNone(prof.ref("dark"))                          # every tool is easy to see: no dark sheet needed
         for t in P.ORDER:
-            for f in (P.TOOLS[t]["faces"] or (None,)):
-                e = prof.entry(t, f)
-                self.assertTrue(e and not e.get("failed"), (t, f, e))
-                L, W = float(P.TOOLS[t]["L"]), float(P.TOOLS[t]["W"])
-                self.assertAlmostEqual(e["length"], L, delta=0.15 * L, msg=t)
-                self.assertAlmostEqual(e["width"], W, delta=max(5, 0.2 * W), msg=t)
-                self.assertTrue(e["polygon"] and len(e["hull"]) >= 3)
-        self.assertEqual(prof.level("stick"), "good")
-        lows = [t for t in P.ORDER if prof.level(t) in P.LOW_LEVELS]
-        self.assertIn("gauze_ball", lows)                          # white on light grey: low contrast
-        self.assertNotIn("sterile_wrap_blue", lows)
-        d = prof.entry("gauze_ball", None, "dark")
-        self.assertTrue(d and d["dark_helps"] is True and d["contrast"]["dE"] > prof.entry("gauze_ball")["contrast"]["dE"])
-        # 1 empty tray + 10 tool cards (dressing: both faces) + 1 empty dark sheet + the low-contrast tools on dark
-        self.assertEqual(n, 1 + 10 + 1 + sum(len(P.TOOLS[t]["faces"] or (None,)) for t in lows))
+            e = prof.entry(t)
+            self.assertTrue(e and not e.get("failed"), (t, e))
+            L, W = float(P.TOOLS[t]["L"]), float(P.TOOLS[t]["W"])
+            self.assertAlmostEqual(e["length"], L, delta=0.15 * L, msg=t)
+            self.assertAlmostEqual(e["width"], W, delta=max(5, 0.2 * W), msg=t)
+            self.assertTrue(e["polygon"] and len(e["hull"]) >= 3)
+            self.assertIn(prof.level(t), ("good", "ok"))
+        self.assertEqual(n, 1 + 6)                                   # an empty tray + the 6 tools
         self.assertTrue(os.path.isfile(self.ppath))
         s = self.c.snapshot()
         self.assertTrue(s["step0"]["complete"])
-        self.assertTrue(any("gauze ball" in w and "dark matte sheet" in w for w in s["warnings"]), s["warnings"])
-        self.assertEqual(self.c.cov.empty, 2)                       # both empty references count as empty trays
+        self.assertFalse(any("dark matte" in w for w in s["warnings"]), s["warnings"])
+        self.assertEqual(self.c.cov.empty, 1)                       # the empty reference counts as an empty tray
         self.assertEqual(self.c.cov.seen["stick"], 0)               # step 0 pictures are not scenes
         day = os.path.join(self.root, self.c.day)
         d1 = sorted(x for x in os.listdir(day) if x.startswith("scene_"))
@@ -138,6 +131,23 @@ class Collect9(unittest.TestCase):
             sj = json.load(f)
         self.assertEqual(sj["truth"]["step0"]["tool"], "stick")                  # the first tool of step 0
         self.assertEqual([t["tool"] for t in sj["truth"]["on_tray"]], ["stick"])
+
+    def test_step0_a_low_contrast_tool_is_found_and_gets_the_dark_sheet(self):
+        keep = BGR["tweezers"]
+        BGR["tweezers"] = (196, 193, 190)                            # pale tweezers on the light grey tray
+        try:
+            n = self.step0()
+            prof = self.c.profiles
+            self.assertIn(prof.level("tweezers"), P.LOW_LEVELS)
+            self.assertEqual([t for t in P.ORDER if prof.level(t) in P.LOW_LEVELS], ["tweezers"])
+            d = prof.entry("tweezers", None, "dark")
+            self.assertTrue(d and d["dark_helps"] is True)
+            self.assertTrue(prof.ref("dark"))
+            self.assertEqual(n, 1 + 6 + 1 + 1)                       # + the empty dark sheet + the tweezers on it
+            self.assertTrue(any("tweezers" in w and "dark matte sheet" in w for w in self.c.snapshot()["warnings"]))
+            self.assertEqual(self.c.cov.empty, 2)
+        finally:
+            BGR["tweezers"] = keep
 
     def test_step0_retake_keeps_nothing_and_undo_forgets_the_measurement(self):
         self.c.start()
@@ -161,11 +171,11 @@ class Collect9(unittest.TestCase):
         self.assertFalse(self.c.skip()[0])                          # step 0 cannot be skipped
 
     def test_step0_a_tool_that_cannot_be_told_from_the_tray_is_flagged_not_trusted(self):
-        BGR["gauze_ball"], keep = (176, 173, 169), BGR["gauze_ball"]    # exactly the tray colour
+        BGR["tweezers"], keep = (176, 173, 169), BGR["tweezers"]    # exactly the tray colour
         try:
             self.c.start()
             self.c.step()
-            while self.c.card["step0"]["tool"] != "gauze_ball":
+            while self.c.card["step0"]["tool"] != "tweezers":
                 self.shoot()
                 if self.c.state == "confirm0":
                     self.c.keep_same(True)
@@ -175,12 +185,12 @@ class Collect9(unittest.TestCase):
             self.assertFalse(cf["ok"])
             self.assertEqual(cf["level"], "very_low")
             self.c.keep_same(True)                                  # kept: default size, very low contrast
-            e = self.c.profiles.entry("gauze_ball")
+            e = self.c.profiles.entry("tweezers")
             self.assertTrue(e["failed"])
-            self.assertEqual(P.footprint("gauze_ball", self.c.profiles), (55.0, 55.0))
-            self.assertEqual(self.c.profiles.levels()["gauze_ball"], ("very_low", 0.8))
+            self.assertEqual(P.footprint("tweezers", self.c.profiles), (190.0, 24.0))
+            self.assertEqual(self.c.profiles.levels()["tweezers"], ("very_low", 0.8))
         finally:
-            BGR["gauze_ball"] = keep
+            BGR["tweezers"] = keep
 
     def test_redo_step0_keeps_the_old_file(self):
         self.step0()
@@ -211,8 +221,6 @@ class Collect9(unittest.TestCase):
             for i in card["sketch"]:
                 poly = P.place(P.hull_poly(i["tool"], c.profiles, i.get("face")), i["u"], i["v"], i["angle"])
                 self.assertTrue(P._poly_in(poly, area, 0.6), (card["title"], i["tool"]))
-            if "dressing_pack" in card["tools"]:
-                self.assertIn(card["faces"]["dressing_pack"], ("A", "B"))
             seen_cards.append(card)
             self.shoot(c)
             if c.state == "same":
@@ -226,8 +234,6 @@ class Collect9(unittest.TestCase):
         self.assertEqual({k: v[0] for k, v in dict(alone=(1,), empty=(1,)).items()}, {"alone": 1, "empty": 1})
         for tl, face, miss in [(t, f, m) for t, f, m in cov.need_alone(c.targets)]:
             self.fail("alone still missing: %s %s" % (tl, face))
-        self.assertGreaterEqual(cov.alone_face["A"], 1)
-        self.assertGreaterEqual(cov.alone_face["B"], 1)
         self.assertGreaterEqual(cov.empty, 1)
         cats = {x["category"] for x in seen_cards}
         self.assertTrue({"alone", "empty"} <= cats)
@@ -248,8 +254,6 @@ class Collect9(unittest.TestCase):
             for x in tr["on_tray"]:
                 self.assertEqual(x["type"], P.TYPES[x["tool"]])
                 self.assertEqual(x["yolo"], x["type"] - 1)
-                if x["tool"] == "dressing_pack":
-                    self.assertIn(x["face"], ("A", "B"))
             if sj["category"] in ("stacked", "clutter"):
                 stacked = sj
         self.assertIsNotNone(stacked)
@@ -258,7 +262,6 @@ class Collect9(unittest.TestCase):
         with open(os.path.join(day, "index.csv")) as f:
             head = f.readline().strip().split(",")
         self.assertIn("relations", head)
-        self.assertIn("dressing_face", head)
         self.assertIn("background", head)
 
     def test_the_sampler_balances_tops_unders_and_pairs_without_trying_all_combinations(self):
@@ -285,13 +288,9 @@ class Collect9(unittest.TestCase):
             self.assertGreaterEqual(cov.top[t], 12, t)
             self.assertGreaterEqual(cov.under[t], 12, t)
         self.assertEqual(cov.need_alone(targets), [])
-        self.assertTrue(150 <= spec_n <= 260, spec_n)                # the estimate the plan promised: about 200 scenes
-        # the sampler never emits a physically impossible pair
-        self.assertTrue(all(P.can_top(a, b) for a in P.ORDER for b in P.ORDER if a != b and a != "gauze_ball"
-                            and b != "gauze_ball"))
-        self.assertFalse(P.can_top("gauze_ball", "stick"))
-        self.assertFalse(P.can_top("tweezers", "gauze_ball"))
-        self.assertTrue(P.can_top("sterile_wrap_blue", "gauze_ball"))
+        self.assertTrue(120 <= spec_n <= 200, spec_n)                # about 150 scenes for the 6 tools
+        self.assertTrue(all(P.can_top(a, b) for a in P.ORDER for b in P.ORDER if a != b))   # rigid tools: any on any
+        self.assertFalse(P.can_top("stick", "stick"))
 
     def test_two_items_of_the_same_kind_are_refused(self):
         self.assertIn("same kind", P.check_card({"category": "apart", "tools": ["stick", "stick"], "relations": [],
@@ -308,15 +307,11 @@ class Collect9(unittest.TestCase):
         with self.assertRaises(ValueError):                          # and nothing would be written for it either
             c._write({"card": dict(c.card, tools=["stick", "stick"]), "shots": [], "moved": 0})
         self.assertEqual(c.scenes, [])
-        for bad, word in (({"category": "on_top", "tools": ["gauze_ball", "stick"],
-                            "relations": [{"a": "gauze_ball", "b": "stick", "kind": "on"}], "faces": {}}, "cannot lie"),
-                          ({"category": "through", "tools": ["stick", "tweezers"],
+        for bad, word in (({"category": "through", "tools": ["stick", "tweezers"],
                             "relations": [{"a": "stick", "b": "tweezers", "kind": "through"}], "faces": {}}, "no ring"),
-                          ({"category": "apart", "tools": ["dressing_pack"], "relations": [], "faces": {}}, "face"),
-                          ({"category": "on_top", "tools": ["sterile_wrap_blue", "stick", "tweezers"],
-                            "relations": [{"a": "sterile_wrap_blue", "b": "stick", "kind": "on"},
-                                          {"a": "sterile_wrap_blue", "b": "tweezers", "kind": "on"}], "faces": {}},
-                           "ONE tool")):
+                          ({"category": "apart", "tools": ["stick", "nonsense"], "relations": [], "faces": {}}, "unknown tool"),
+                          ({"category": "on_top", "tools": ["stick", "scissors"],
+                            "relations": [{"a": "stick", "b": "round box", "kind": "on"}], "faces": {}}, "not on the card")):
             self.assertIn(word, P.check_card(dict(bad, sketch=bad["tools"])))
 
     # ------------------------------------------------------------------ coverage over all days
@@ -346,26 +341,23 @@ class Collect9(unittest.TestCase):
     # ------------------------------------------------------------------ fit rules
     def test_big_tools_only_get_cards_that_fit_and_a_category_that_cannot_fit_is_warned(self):
         prof = self.make(seeded=True).profiles
-        for f in ("A", "B"):
-            prof.data["tools"]["dressing_pack:" + f]["light"].update(length=640.0, width=420.0, hull=[[-320, -210], [320, -210],
-                                                                                                       [320, 210], [-320, 210]])
+        giant = dict(length=640.0, width=420.0, hull=[[-320, -210], [320, -210], [320, 210], [-320, 210]])
+        prof.data["tools"]["scissors_large"]["light"].update(giant)
         area = (73, 54, 780, 421)
         rng = random.Random(5)
-        sp = P.Spec("apart", ["dressing_pack", "stick"], faces={"dressing_pack": "A"})
+        sp = P.Spec("apart", ["scissors_large", "stick"])
         self.assertIsNone(P.layout(sp, area, prof, rng))             # it does not fit: the card is never used
         c = self.make(seeded=True)
-        for f in ("A", "B"):
-            c.profiles.data["tools"]["dressing_pack:" + f]["light"].update(
-                length=640.0, width=420.0, hull=[[-320, -210], [320, -210], [320, 210], [-320, 210]])
+        c.profiles.data["tools"]["scissors_large"]["light"].update(giant)
         c.start()
         c.step()
         for _ in range(25):
-            self.assertNotIn("dressing_pack", c.next_card()["tools"] if c.next_card() else [])
+            card = c.next_card()
+            self.assertNotIn("scissors_large", card["tools"] if card else [])
         # everything giant: no multi-tool card fits at all -> a warning for every category, not a crash
         for t in P.ORDER:
-            for f in (P.TOOLS[t]["faces"] or (None,)):
-                prof.data["tools"][t if not f else "%s:%s" % (t, f)]["light"].update(
-                    length=500.0, width=300.0, hull=[[-250, -150], [250, -150], [250, 150], [-250, 150]])
+            prof.data["tools"][t]["light"].update(length=500.0, width=300.0,
+                                                  hull=[[-250, -150], [250, -150], [250, 150], [-250, 150]])
         info, warns = P.fit_study(area, prof, random.Random(1), samples=3, tries=6)
         self.assertEqual([w.split(":")[0] for w in warns if "NO card fits" in w][:6],
                          ["All apart", "Touching", "On top", "Stacked (3 levels)", "Through a ring", "Cluttered"])
@@ -381,73 +373,46 @@ class Collect9(unittest.TestCase):
         c.step()
         c.wait_plan(90)
         s = c.snapshot()
-        self.assertTrue(150 <= s["estimate"]["scenes"] <= 260, s["estimate"])
+        self.assertTrue(120 <= s["estimate"]["scenes"] <= 200, s["estimate"])
         self.assertEqual(s["estimate"]["pictures"], 3 * s["estimate"]["scenes"])
         self.assertGreaterEqual(s["estimate"]["sessions"], 2)
         self.assertEqual(set(c.fit_info), set(P.MULTI))
         self.assertEqual([x["key"] for x in s["categories"]], list(P.MULTI) + ["alone", "empty"])
         self.assertEqual(s["coverage"]["tools"][3]["key"], "scissors_large")
-        self.assertEqual(len(s["coverage"]["pairs"]), 9)
+        self.assertEqual(len(s["coverage"]["pairs"]), 6)
         self.assertEqual(s["silhouettes"].keys(), {i["tool"] for i in s["card"]["sketch"]} & set(s["silhouettes"]))
         # stale profiles (another camera view) are said out loud
         c.profiles.data["crop_rect"] = [10, 10, 700, 400]
         self.assertTrue(any("another camera view" in w for w in c.snapshot()["warnings"]))
 
-    # ------------------------------------------------------------------ the gauze ball rolls
-    def test_a_rolling_gauze_ball_never_stops_or_discards_a_scene_and_the_same_scene_check_still_works(self):
-        c = self.make(rng=3, seeded=True)
-        c.start()
-        c.step()
-        c.card = c._card(P.Spec("alone", ["gauze_ball"]), [{"tool": "gauze_ball", "u": 300.0, "v": 240.0, "angle": 0.0,
-                                                             "layer": 0}])
-        self.assertTrue(any("can roll" in n for n in c.card["notes"]))
-        self.pic.roll = 10.0                                         # it rolls 10 px between two pictures
-        self.shoot(c)
-        self.assertEqual((c.state, len(c.scenes)), ("ready", 1), c.message)
-        self.assertIn("moved a little", c.message)
-        with open(os.path.join(c.day_dir, c.scenes[0]["dir"], "scene.json")) as f:
-            self.assertGreater(json.load(f)["moved_tiles"], 0)
-        self.assertEqual(len(os.listdir(os.path.join(c.day_dir, c.scenes[0]["dir"]))), 10)   # all 3 pictures + files
-        # the same arrangement again, rolling the same way: still recognised as the same scene (no crash, no stop)
-        c.card = c._card(P.Spec("alone", ["gauze_ball"]), [{"tool": "gauze_ball", "u": 300.0, "v": 240.0, "angle": 0.0,
-                                                             "layer": 0}])
-        self.shoot(c)
-        self.assertEqual(c.state, "same")
-        c.keep_same(False)
-        # a ball put somewhere else is a new scene even though it rolls
-        c.card = c._card(P.Spec("alone", ["gauze_ball"]), [{"tool": "gauze_ball", "u": 520.0, "v": 300.0, "angle": 0.0,
-                                                             "layer": 0}])
-        self.shoot(c)
-        self.assertEqual((c.state, len(c.scenes)), ("ready", 2))
-        # the ball scene is a normal alone scene for the counters
-        self.assertEqual(c.cov.alone["gauze_ball"], 2)
-
-    def test_dark_sheet_and_dressing_faces_are_balanced_and_written(self):
+    # ------------------------------------------------------------------ the dark sheet (only if step 0 finds a low-contrast tool)
+    def test_dark_sheet_share_follows_the_contrast_level_measured_in_step_0(self):
         c = self.make(rng=6, seeded=True)
-        c.profiles.data["tools"]["gauze_ball"]["light"]["contrast"] = {"dE": 6.0, "level": "very_low", "glare": 0.0}
-        c.profiles.data["refs"]["dark"] = {"day": "x", "scene": "y"}
-        c.profiles.data["tools"]["gauze_ball"]["dark"] = {"contrast": {"dE": 60.0, "level": "good"}, "dark_helps": True}
-        self.assertIsNone(c.profiles.next_step0())
+        self.assertTrue(all(sh == 0.0 for _, sh in c.profiles.levels().values()))          # all good: never a dark sheet
         cov = P.Coverage()
+        self.assertEqual(P.pick_background(["tweezers", "stick"], cov, c.profiles.levels()), "light")
+        c.profiles.data["tools"]["tweezers"]["light"]["contrast"] = {"dE": 6.0, "level": "very_low", "glare": 0.0}
+        c.profiles.data["refs"]["dark"] = {"day": "x", "scene": "y"}
+        c.profiles.data["tools"]["tweezers"]["dark"] = {"contrast": {"dE": 60.0, "level": "good"}, "dark_helps": True}
+        self.assertIsNone(c.profiles.next_step0())
         bgs = []
         for _ in range(40):
-            bg = P.pick_background(["gauze_ball", "stick"], cov, c.profiles.levels())
+            bg = P.pick_background(["tweezers", "stick"], cov, c.profiles.levels())
             bgs.append(bg)
-            cov.seen["gauze_ball"] += 1
-            cov.bg["gauze_ball"][bg] += 1
+            cov.seen["tweezers"] += 1
+            cov.bg["tweezers"][bg] += 1
         self.assertAlmostEqual(bgs.count("dark") / 40.0, 0.8, delta=0.06)      # very low contrast: 80 % on the dark sheet
         self.assertEqual(P.pick_background(["stick", "scissors"], cov, c.profiles.levels()), "light")
         c.start()
         c.step()
-        c.card = c._card(P.Spec("alone", ["dressing_pack"], faces={"dressing_pack": "B"}),
-                         [{"tool": "dressing_pack", "u": 300.0, "v": 240.0, "angle": 30.0, "layer": 0, "face": "B"}])
-        self.assertEqual(c.card["title"], "DRESSING ALONE")
-        self.assertIn("face B up", c.card["lines"][0]["text"])
+        c.card = c._card(P.Spec("alone", ["tweezers"]), [{"tool": "tweezers", "u": 300.0, "v": 240.0, "angle": 30.0, "layer": 0}])
+        self.assertEqual(c.card["title"], "TWEEZERS ALONE")
         self.shoot(c)
         with open(os.path.join(c.day_dir, c.scenes[0]["dir"], "shot_2.json")) as f:
             tr = json.load(f)["truth"]
-        self.assertEqual((tr["dressing_face"], tr["on_tray"][0]["face"], tr["on_tray"][0]["yolo"]), ("B", "B", 7))
-        self.assertEqual(c.cov.alone_face, {"A": 0, "B": 1})
+        self.assertEqual((tr["on_tray"][0]["tool"], tr["on_tray"][0]["yolo"]), ("tweezers", 5))
+        self.assertIn(tr["background"], ("light", "dark"))
+        self.assertEqual(c.cov.alone["tweezers"], 1)
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ def mask_length(mask):
 
 
 def load_lengths(path=PROFILES):
-    """{tool: length px} from the step-0 profiles (the longer face for the dressing); {} if step 0 was not done."""
+    """{tool: length px} from the step-0 profiles ; {} if step 0 was not done."""
     d = load_json(path) or {}
     out = {}
     for key, v in (d.get("tools") or {}).items():

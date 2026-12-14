@@ -27,8 +27,7 @@ from label_common import DEFAULT_RAW, pic_file, prelabel_path
 
 PAGE = os.path.join(HERE, "label_gallery.html")
 COLORS = {"stick": (255, 160, 40), "scissors": (60, 60, 240), "round box": (60, 200, 60),               # BGR
-          "scissors_large": (30, 120, 255), "scissors_small": (200, 60, 200), "tweezers": (230, 230, 40),
-          "gauze_ball": (235, 235, 235), "dressing_pack": (140, 190, 235), "sterile_wrap_blue": (220, 120, 40)}
+          "scissors_large": (30, 120, 255), "scissors_small": (200, 60, 200), "tweezers": (230, 230, 40),}
 THUMB_W = 480
 
 

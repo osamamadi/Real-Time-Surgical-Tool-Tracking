@@ -10,8 +10,8 @@ This assists the manual count; it never replaces it. The count is final only whe
 from collections import Counter
 
 # The camera numbers are tools.json's (stick 1, scissors 2, round box 3). The saved kit of the store, if any, wins over this
-# default. The main screen still works with the first 3 tools; ALL_TOOLS is the 9-tool set of the data collection
-# (YOLO class id + 1 = camera number): the kit page can add the 6 new ones with one button.
+# default. The main screen still works with the first 3 tools; ALL_TOOLS is the 6-tool set of the data collection
+# (YOLO class id + 1 = camera number): the kit page can add the 3 new ones with one button.
 DEFAULT_KIT = [
     {"name": "scissors", "type": 2, "count": 1},
     {"name": "stick", "type": 1, "count": 1},
@@ -21,9 +21,6 @@ ALL_TOOLS = DEFAULT_KIT + [
     {"name": "scissors_large", "type": 4, "count": 1},
     {"name": "scissors_small", "type": 5, "count": 1},
     {"name": "tweezers", "type": 6, "count": 1},
-    {"name": "gauze_ball", "type": 7, "count": 1},
-    {"name": "dressing_pack", "type": 8, "count": 1},
-    {"name": "sterile_wrap_blue", "type": 9, "count": 1},
 ]
 
 

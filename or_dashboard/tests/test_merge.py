@@ -128,10 +128,10 @@ class OneNameFile(unittest.TestCase):
             tools = json.load(f)["tools"]
         self.assertEqual({k: v["name"] for k, v in tools.items()},
                          {"2": "scissors", "1": "stick", "3": "round box", "4": "scissors_large", "5": "scissors_small",
-                          "6": "tweezers", "7": "gauze_ball", "8": "dressing_pack", "9": "sterile_wrap_blue"})
+                          "6": "tweezers"})
         for k in ("1", "2", "3"):                      # typical sizes, marked estimated: nothing to measure
             self.assertTrue(tools[k]["estimated"] and tools[k]["calibrated"])
-        for k in ("4", "5", "6", "7", "8", "9"):       # the new tools: sizes estimated, axis not calibrated (drawn as circles)
+        for k in ("4", "5", "6"):                       # the new tools: sizes estimated, axis not calibrated (drawn as circles)
             self.assertTrue(tools[k]["estimated"] and not tools[k]["calibrated"])
         self.assertEqual((tools["2"]["kind"], tools["1"]["kind"], tools["3"]["kind"]), ("ring_handle", "straight", "round"))
 

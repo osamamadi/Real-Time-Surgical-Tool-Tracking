@@ -50,8 +50,6 @@ TILE = 24
 SAME_TILES = 5
 SAME_FLOOR = 12.0
 SAME_K = 6.0
-ROLL_FLOOR = 6.0          # scenes with a rolling ball: a finer floor and fewer tiles (a 55 px low-contrast ball is small)
-ROLL_TILES = 2
 NAMES = {"white": "white outlines / #n labels", "red": "red axis lines", "green": "green axis lines",
          "yellow": "yellow search frame"}
 
@@ -238,26 +236,12 @@ def changed_tiles(a, b):
     return int((np.abs(d) > np.maximum(SAME_FLOOR, SAME_K * noise)).sum())
 
 
-def changed_tiles_rolling(a, b):
-    """Like changed_tiles, for scenes with a tool that ROLLS a little between the pictures (the gauze ball). The noise
-    allowance of changed_tiles (max - min over the shots) would swallow a rolling low-contrast ball completely, so here a tile
-    counts as changed only if EVERY picture of one scene differs from EVERY picture of the other there (rolling along the
-    same path cannot do that; a ball put somewhere else does)."""
-    _, np = _libs()
-    ds = []
-    for x in a:
-        for y in b:
-            d = x - y
-            ds.append(np.abs(d - np.median(d)))
-    return int((np.min(ds, axis=0) > ROLL_FLOOR).sum())
-
-
-def same_picture(a, b, rolling=False):
+def same_picture(a, b):
     """(same, changed tiles). Unknown (a signature missing / other size) = (False, None): never a false warning."""
     if not a or not b or a[0].shape != b[0].shape:
         return False, None
-    n = changed_tiles_rolling(a, b) if rolling else changed_tiles(a, b)
-    return n <= (ROLL_TILES if rolling else SAME_TILES), n
+    n = changed_tiles(a, b)
+    return n <= SAME_TILES, n
 
 
 # ------------------------------------------------------------------------------------------------ command line

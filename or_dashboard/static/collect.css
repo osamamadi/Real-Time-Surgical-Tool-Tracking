@@ -92,6 +92,15 @@
 .bad-h { color: var(--ink); font-weight: 600; font-size: clamp(16px, min(3.6cqi, 2.2vh), 22px); }
 .cam.is-bad .pic-img { outline: 6px solid var(--red); outline-offset: -6px; }
 
+/* USB camera: drag the tray area */
+.crop-svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; z-index: 2; }
+.crop-svg[hidden], .cropbox[hidden] { display: none; }
+.cropbox { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--r-ctl);
+  background: color-mix(in srgb, var(--orange) 10%, var(--surface)); box-shadow: inset 0 0 0 3px var(--orange);
+  font-size: clamp(16px, min(3.6cqi, 2.2vh), 22px); }
+.cropbox b { font-size: 1.3em; color: var(--orange); }
+.cropbox span { color: var(--muted); font-weight: 600; }
+
 /* 9 tools: the card list, chips, notes, step 0, coverage */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips:empty { display: none; }

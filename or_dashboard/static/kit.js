@@ -51,9 +51,8 @@ async function load() {
   if (locked) { $("err").textContent = "A run is going: the kit list can be changed after it is confirmed and the tray is empty."; $("err").hidden = false; }
 }
 
-// the 9-tool set of the data collection: same names and camera numbers as tray_brain/tools.json (number = YOLO class id + 1)
-const NEW_TOOLS = [["scissors_large", 4], ["scissors_small", 5], ["tweezers", 6], ["gauze_ball", 7], ["dressing_pack", 8],
-                   ["sterile_wrap_blue", 9]];
+// the 6-tool set of the data collection: same names and camera numbers as tray_brain/tools.json (number = YOLO class id + 1)
+const NEW_TOOLS = [["scissors_large", 4], ["scissors_small", 5], ["tweezers", 6]];
 $("addNine").addEventListener("click", () => {
   const have = new Set(read().map((x) => x.type));
   for (const [name, type] of NEW_TOOLS) if (!have.has(type)) addRow({ name, type, count: 1 });

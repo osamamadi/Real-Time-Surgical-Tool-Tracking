@@ -18,14 +18,10 @@ import zipfile
 from label_common import DEFAULT_RAW, load_inventory, pic_file, sam_targets
 
 COLORS = {"stick": "#ff9f28", "scissors": "#f04646", "round box": "#3cc83c", "scissors_large": "#ff7a1e",
-          "scissors_small": "#c83cc8", "tweezers": "#28dcdc", "gauze_ball": "#ebebeb", "dressing_pack": "#ebbe8c",
-          "sterile_wrap_blue": "#2878dc"}
+          "scissors_small": "#c83cc8", "tweezers": "#28dcdc"}
 CLASS_HELP = [("stick", "thin straight metal rod"), ("scissors", "the scissors / clamp with two rings and two blades"),
               ("round box", "the round turquoise dish"), ("scissors_large", "the BIG ring tool (sponge forceps) with a rounded tip"),
-              ("scissors_small", "the SMALL scissors, rings close together at the end"), ("tweezers", "the tweezers"),
-              ("gauze_ball", "the small white gauze ball (3D)"),
-              ("dressing_pack", "the wrapped dressing (white shiny plastic wrapper; looks different on its two sides)"),
-              ("sterile_wrap_blue", "the big blue sterile wrap (soft, can cover other tools)")]
+              ("scissors_small", "the SMALL scissors, rings close together at the end"), ("tweezers", "the tweezers")]
 
 README = """# Annotation task - surgical tool tray ({n} pictures)
 
@@ -37,17 +33,17 @@ Hi! You draw an outline (polygon) around every tool in each picture and save. No
 |---|---|
 | `images/` | the {n} pictures to annotate (666 x 313 px, camera looking straight down at the tray) |
 | `cards.csv` | for each picture: which tools are on the tray and which lies on top (open it in Excel) |
-| `cvat_labels.json` | the 9 classes, ready to paste into CVAT |
+| `cvat_labels.json` | the 6 classes, ready to paste into CVAT |
 | `examples/` | 3 sample pictures (all apart / one tool on another / one through a ring) so you see the tools |
 
-## The 9 classes (write them exactly like this)
+## The 6 classes (write them exactly like this)
 {classes}
 
 ## Step by step (CVAT)
 1. Go to **https://app.cvat.ai** and make a free account (or ask me if we use another CVAT server).
 2. **Tasks -> + -> Create a new task.** Name: `tray_clean_{day}`.
 3. **Constructor -> Raw** (the tab that shows a text box): paste the whole content of `cvat_labels.json`, press **Done**.
-   (If CVAT complains, use Constructor and add the 9 labels by hand, shape type *Polygon*.)
+   (If CVAT complains, use Constructor and add the 6 labels by hand, shape type *Polygon*.)
 4. **Select files -> My computer:** select ALL pictures in `images/` (do NOT rename them, the file name is how I match the labels).
    Press **Submit & Open**, then open the job.
 5. Draw: choose the label, press **N** (polygon), click around the tool, **N** again to close. Make the outline tight.
@@ -65,7 +61,6 @@ Hi! You draw an outline (polygon) around every tool in each picture and save. No
   them afterwards. Do not draw one tool twice.
 * Each tool is there only **once** per picture (a picture never has two sticks, etc.). The three ring tools are different
   classes: `scissors_large` (big), `scissors_small` (small), `scissors` (the normal ones): `cards.csv` says which are on the tray.
-* The wrapped dressing is ONE class `dressing_pack` on both of its sides (`cards.csv` column "dressing face" says which side is up).
 * You do **not** have to mark which tool is on top - I take that from the card.
 * If a picture is unclear (tool hidden, blur), still do your best and write the file name + what was unclear in `notes.txt`.
 
@@ -90,12 +85,12 @@ def build(raw, out):
                 rows.append([key + ".jpg", c["category"], c["title"], "+".join(sorted(c["tools"])) or "empty tray",
                              len(c["tools"]), ",".join(c.get("tops") or ([c["top"]] if c["top"] else [])),
                              ",".join(c.get("unders") or ([c["under"]] if c["under"] else [])),
-                             (c.get("faces") or {}).get("dressing_pack", ""), c.get("background", "")])
+                             c.get("background", "")])
                 n += 1
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["image", "category", "card title", "tools on the tray", "tool count", "on top", "underneath",
-                    "dressing face", "background"])
+                    "background"])
         w.writerows(sorted(rows))
         z.writestr("annotation_pack/cards.csv", "﻿" + buf.getvalue())              # BOM: Excel reads it as UTF-8
         z.writestr("annotation_pack/cvat_labels.json", json.dumps(

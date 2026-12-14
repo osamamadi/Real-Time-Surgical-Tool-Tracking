@@ -75,6 +75,30 @@ Switch at the top of the main screen: **Eyes | SAM | Both**
 - Dataset: every picture + Eyes items, and the SAM result + fusion when it comes:
   `or_dashboard/data/frames/run<id>_<time>/look_NNNN.jpg` + `.json`.
 
+## Collect data with the USB camera (no robot): `--source usb`
+
+The camera is the Intel RealSense D415 on this PC; the robot is not needed. Start (from the repo folder, with the vision venv,
+which has pyrealsense2):
+
+    tray_brain\vision\.venv\Scripts\python -m or_dashboard --source usb --host 127.0.0.1
+
+- `http://localhost:8080/usb` - **camera check**: colour + coloured depth side by side, fps, camera / USB / profile, how many
+  pixels have a distance, the table height and the **tilt from straight down** (is it mounted well), the saved tray area.
+- `http://localhost:8080/collect` - the same cards, step 0, sampler, truth, Undo, index.csv as before. First start: **drag a
+  rectangle on the live picture** (the tray area); it is saved in `dataset/raw_usb/crop.json` and reused ("Draw the tray area
+  again" on the page changes it). The clean check is off (no Eyes drawing); the same-scene check stays.
+- Every shot (3 per scene, from the live stream, 0.4 s apart) is saved as `scene_<n>_<category>/shot_<k>/color.png`,
+  `depth_mm.png` (16-bit, millimetres, **aligned to colour**, 0 = no reading), `intrinsics.json` (fx, fy, ppx, ppy, depth scale,
+  camera, filters, crop, time, frame number) and `shot.json` (truth). Depth filters: threshold (0.15-1.5 m), spatial, temporal; **no
+  hole filling**.
+- New dataset folder `tray_brain/vision/dataset/raw_usb/<day>/`; the old Eyes folders in `dataset/raw/` got a `CAMERA.json`
+  (another camera: 2D only, other view). Coverage and the step-0 profiles (`dataset/tool_profiles_usb.json`) start from zero.
+- **Camera moved?** The first empty-tray picture of step 0 is kept in `raw_usb/camera_reference/`. At every start the live picture
+  is compared with it (the surroundings of the tray area: shift in px; the table height; the tilt) and the page warns.
+- On this PC the D415 is on **USB 2.1** (needs the firmware-log keepalive, started automatically); 640x480 at 30 fps colour + depth
+  works here (lower rates did not). Options: `--usb-mode color`, `--rs-fps`, `--depth-min`, `--depth-max`, `--usb-root`.
+- Camera -> robot calibration (pen TCP touching points) comes later: the intrinsics are saved with every shot for it.
+
 ## Collect data (/collect, robot only)
 
 `http://localhost:8080/collect` - many varied training pictures, no file handling. Start = 3 s "Hands out", one
@@ -85,27 +109,25 @@ every day: pictures, Eyes items if any, the card = the truth, `"picture": "clean
 Skip card, Pause, Undo last scene. The main screen and /collect never look at the same time.
 At STOP: a summary and the SAM 3 labelling command for the day's folder.
 
-**9 tools (Dec 2026).** Tools 1-3 unchanged; YOLO ids 3-8 = `scissors_large` (a sponge forceps with rings),
-`scissors_small`, `tweezers`, `gauze_ball` (a small 3D white ball, can roll), `dressing_pack` (ONE class, faces A and B:
-the card says "face A up / B up" and the truth records it), `sterile_wrap_blue` (Eyes number = YOLO id + 1; `tray_brain/tools.json`).
-Code: `collect_plan.py` (registry, coverage, sampler, layouts, fit study), `collect_profile.py` (step 0 measuring), `collect.py`.
-- **Step 0 comes first** (once; `dataset/tool_profiles.json`, "Redo step 0" on the page measures again): an empty tray, then every
-  tool alone in the middle (the dressing on both faces). The tool is cut out of the empty-tray picture; you see the outline
-  and press **Looks right / Retake**. Measured: the outline (the sketch draws each tool from it), the footprint in the crop
-  (cards must FIT in the crop: the sampler only builds cards that fit; the page warns when a category cannot) and the
-  contrast. A low-contrast tool (white ball / wrapper on a light tray) is measured again on a **dark matte sheet**; then a
-  share of its cards say "DARK MATTE SHEET" (a chip; saved in the truth as `background`).
+**6 rigid tools (Dec 2026).** Tools 1-3 unchanged; YOLO ids 3-5 = `scissors_large` (a sponge forceps with rings),
+`scissors_small`, `tweezers` (Eyes number = YOLO id + 1; `tray_brain/tools.json`). A gauze ball, a wrapped dressing and a blue
+sterile wrap were planned as tools 7-9 and dropped (soft / rolling). Code: `collect_plan.py` (registry, coverage, sampler, layouts,
+fit study), `collect_profile.py` (step 0 measuring), `collect.py`.
+- **Step 0 comes first** (once; `tool_profiles*.json`, "Redo step 0" on the page measures again): an empty tray, then every
+  tool alone in the middle. The tool is cut out of the empty-tray picture; you see the outline and press **Looks right / Retake**.
+  Measured: the outline (the sketch draws each tool from it), the footprint inside the crop (cards must FIT in the crop: the sampler
+  only builds cards that fit; the page warns when a category cannot) and the contrast. Only if a tool shows LOW contrast, it is
+  measured again on a **dark matte sheet** and a share of its cards say "DARK MATTE SHEET" (saved in the truth as `background`).
 - **Cards.** A category (apart, touching, on top, stacked in 3 levels, through a ring - only the ring tools 1, 4, 5 -, cluttered
   5-6 tools, one alone, empty) and a random SUBSET of 2-6 tools. The sampler always fills the biggest gap: per tool seen /
-  on top / under / alone (dressing: per face) and per pair overlap; counted over EVERY day's folder (resume any day, the old
-  3-tool scenes count too). Targets (editable on the page, kept in the profiles file): every tool seen 60, on top 12, under 12,
-  alone 6, empty 5. The page shows the coverage, a pair map and "still to do: N scenes, ~M min, ~K sessions" (plan: about 200
-  scenes). Two items of the same kind on a card are refused. The blue wrap lies on ONE tool only.
-- **Truth per scene** (`scene.json` / `shot_k.json`): `on_tray` (type, yolo, tool, face), `layers`, `relations`
-  (on / through / touching), `tops` / `unders`, `dressing_face`, `background`, `moved_tiles` (a rolling ball is kept; the same-scene
-  check uses a finer comparison for scenes with a ball). Old fields (`top_tool`, `under_tool`, `relation`) stay.
-- **Labelling chain:** `common.TOOLS` has the 9 classes (prompts of tools 4-9 are first guesses: tune on the step-0 pictures);
-  the three ring tools share the "scissors" prompt and `family.py` gives each its class from the card + the step-0 size.
+  on top / under / alone and per pair overlap; counted over EVERY day's folder of the dataset (resume any day). Targets (editable
+  on the page, kept in the profiles file): every tool seen 60, on top 12, under 12, alone 6, empty 5. The page shows the coverage,
+  a pair map and "still to do: N scenes, ~M min, ~K sessions" (plan: about 150 scenes, 2 sessions). Two items of the same kind on a
+  card are refused.
+- **Truth per scene** (`scene.json` / `shot.json`): `on_tray` (type, yolo, tool), `layers`, `relations` (on / through / touching),
+  `tops` / `unders`, `background`, `moved_tiles`. Old fields (`top_tool`, `under_tool`, `relation`) stay.
+- **Labelling chain:** `common.TOOLS` has the 6 classes (prompts of tools 4-6 are first guesses: tune on the step-0 pictures);
+  the ring tools share the "scissors" prompt and `family.py` gives each its class from the card + the step-0 size.
 
 **Clean collection (Eyes task changed so it draws nothing; robot scripts unchanged, v4).**
 - **Frame + crop.** The picture still shows the yellow search frame (4 corner dots) and the corner numbers 1-4: accepted.

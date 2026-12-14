@@ -5,7 +5,7 @@
   var S = null, sending = false, lastSaved = null, lastBeepN = null, editing = false;
   var WORD = { stopped: "Stopped", countdown: "Starting", locate: "Arm → camera pose", ready: "Ready for the next scene",
                paused: "Paused", scene_countdown: "Hands out", shooting: "Taking pictures", same: "Same as last scene?",
-               confirm0: "Is the outline right?" };
+               confirm0: "Is the outline right?", need_crop: "Draw the tray area" };
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -35,11 +35,9 @@
   // After step 0 every tool is drawn from its OWN measured outline (S.silhouettes); before that, from a simple drawing.
   var NS = "http://www.w3.org/2000/svg", sketchKey = "";
   var FILL = { "stick": "url(#metal)", "scissors": "url(#metal)", "scissors_large": "url(#metal)", "scissors_small": "url(#metal)",
-               "tweezers": "url(#metal)", "round box": "url(#boxpat)", "gauze_ball": "#f4f4f1", "dressing_pack": "#efe8d2",
-               "sterile_wrap_blue": "#3b87d9" };
+               "tweezers": "url(#metal)", "round box": "url(#boxpat)" };
   var SHORT = { "stick": "stick", "scissors": "scissors", "round box": "box", "scissors_large": "forceps",
-                "scissors_small": "mini scissors", "tweezers": "tweezers", "gauze_ball": "ball", "dressing_pack": "dressing",
-                "sterile_wrap_blue": "wrap" };
+                "scissors_small": "mini scissors", "tweezers": "tweezers" };
   function sv(tag, attrs, parent) {
     var e = document.createElementNS(NS, tag);
     Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
@@ -94,16 +92,6 @@
     } else if (tool === "tweezers") {
       sv("path", { d: "M-95 -5 L95 -.7 L95 .7 L-95 5 Z", fill: M, stroke: edge, "stroke-width": w, "stroke-linejoin": "round" }, g);
       sv("path", { d: "M-95 0 L95 0", stroke: "#5d6d72", "stroke-width": "1" }, g);
-    } else if (tool === "gauze_ball") {
-      sv("circle", { r: 27, fill: "#f4f4f1", stroke: edge, "stroke-width": 2 + w }, g);
-      sv("path", { d: "M-18 -8 Q0 -22 18 -8 M-22 4 Q0 -10 22 6 M-14 17 Q0 6 14 17", fill: "none", stroke: "#c9c6bb", "stroke-width": 2 }, g);
-    } else if (tool === "sterile_wrap_blue") {
-      sv("path", { d: "M-112 -78 Q-30 -92 60 -80 Q114 -70 112 -10 Q120 66 56 80 Q-30 92 -108 74 Q-124 0 -112 -78 Z", fill: "#3b87d9",
-        stroke: edge === "#ffffff" ? edge : "#2468b4", "stroke-width": 3 + w, "stroke-linejoin": "round" }, g);
-      sv("path", { d: "M-80 -44 Q-20 -30 50 -52 M-90 8 Q-20 26 80 4 M-60 50 Q0 42 60 56", fill: "none", stroke: "#2468b4", "stroke-width": 3, opacity: 0.7 }, g);
-    } else if (tool === "dressing_pack") {
-      sv("rect", { x: -78, y: -48, width: 156, height: 96, rx: 14, fill: "#efe8d2", stroke: edge, "stroke-width": 3 + w }, g);
-      sv("path", { d: "M-78 -16 H78 M-78 16 H78", stroke: "#b9a97d", "stroke-width": 2 }, g);
     } else {                                                      // round box
       sv("circle", { cx: 0, cy: 0, r: 40, fill: "url(#boxpat)", stroke: edge, "stroke-width": 3 + w }, g);
       sv("circle", { cx: 0, cy: 0, r: 40, fill: "none", stroke: "#e8f6f6", "stroke-width": 2, opacity: 0.6 }, g);
@@ -116,7 +104,7 @@
         stroke: edge, "stroke-width": 3 + w, "stroke-linejoin": "round" }, g);
     } else simple(g, tool, edge, w);
   }
-  function drawSketch(card, sil, crop, dark) {
+  function drawSketch(card, sil, crop, dark, image) {
     var svg = $("sketch"), key = JSON.stringify([card ? card.sketch : null, card ? card.background : "", crop, !!sil && Object.keys(sil)]);
     if (key === sketchKey) return;
     sketchKey = key;
@@ -124,7 +112,7 @@
     var c = crop || [55, 36, 798, 439];
     svg.setAttribute("viewBox", [c[0] - 14, c[1] - 14, c[2] - c[0] + 28, c[3] - c[1] + 28].join(" "));
     defs(svg);
-    sv("rect", { x: 0, y: 0, width: 853, height: 480, fill: dark ? "#1b1f22" : "#3e5862" }, svg);          // the table, as the camera sees it
+    sv("rect", { x: 0, y: 0, width: image ? image[0] : 853, height: image ? image[1] : 480, fill: dark ? "#1b1f22" : "#3e5862" }, svg);          // the table, as the camera sees it
     sv("rect", { x: c[0], y: c[1], width: c[2] - c[0], height: c[3] - c[1], rx: 10, fill: dark ? "#23282b" : "#47636e",
       stroke: "#9fb4ba", "stroke-width": 2, "stroke-dasharray": "10 8" }, svg);                         // the crop = the training picture
     if (!card) return;
@@ -213,8 +201,7 @@
         var td = el("td"); td.appendChild(bar(p[0], p[1])); tr.appendChild(td);
       });
       var ta = el("td");
-      if (t.alone_faces) ta.appendChild(el("span", "alone2", "A " + t.alone_faces.A + " · B " + t.alone_faces.B + " /" + S.targets.alone));
-      else ta.appendChild(bar(t.alone, S.targets.alone));
+      ta.appendChild(bar(t.alone, S.targets.alone));
       tr.appendChild(ta);
       if (t.dark) tr.title = t.dark + " of its scenes on the dark sheet";
       tb.appendChild(tr);
@@ -231,7 +218,7 @@
         hm.appendChild(d);
       });
     });
-    $("covFaces").textContent = "Wrapped dressing seen: face A " + cov.faces.A + " · face B " + cov.faces.B + " · empty trays " + cov.empty + "/" + S.targets.empty;
+    $("covFaces").textContent = "empty trays " + cov.empty + "/" + S.targets.empty;
     var ew = $("est"), e = S.estimate;
     ew.textContent = e ? "Still to do: about " + e.scenes + " scenes (" + e.pictures + " pictures), ~" + e.minutes + " min, about " +
       e.sessions + (e.sessions === 1 ? " session" : " sessions") : "Estimating what is left ...";
@@ -240,6 +227,46 @@
     (S.warnings || []).forEach(function (t) { w.appendChild(el("li", "", t)); });
     w.hidden = !w.children.length;
   }
+
+  // ---- USB camera: drag the tray area on the live picture (picture pixels)
+  var drag = null, box = null;
+  function usbCrop(on) {
+    var svg = $("cropSvg");
+    svg.toggleAttribute("hidden", !on);                         // (an <svg> has no .hidden property)
+    $("cropBox").hidden = !on;
+    if (!on) { box = null; return; }
+    var im = S.usb && S.usb.image ? S.usb.image : [640, 480];
+    svg.setAttribute("viewBox", "0 0 " + im[0] + " " + im[1]);
+    svg.textContent = "";
+    if (box) {
+      var r = sv("rect", { x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1], fill: "rgba(255,162,58,.18)",
+        stroke: "#ffa23a", "stroke-width": 3, "stroke-dasharray": "10 6" }, svg);
+      r.setAttribute("vector-effect", "non-scaling-stroke");
+    }
+    var ok = box && box[2] - box[0] >= 120 && box[3] - box[1] >= 90;
+    $("btnCropSave").disabled = !ok;
+    $("cropInfo").textContent = box ? (ok ? "x " + box[0] + "…" + box[2] + ", y " + box[1] + "…" + box[3] + "  (" + (box[2] - box[0]) +
+      " × " + (box[3] - box[1]) + " px)" : "too small: drag a bigger rectangle") : "no rectangle yet";
+  }
+  function svgPoint(e) {
+    var svg = $("cropSvg"), p = svg.createSVGPoint();
+    p.x = e.clientX; p.y = e.clientY;
+    var q = p.matrixTransform(svg.getScreenCTM().inverse());
+    var im = S.usb && S.usb.image ? S.usb.image : [640, 480];
+    return [Math.max(0, Math.min(im[0], Math.round(q.x))), Math.max(0, Math.min(im[1], Math.round(q.y)))];
+  }
+  $("cropSvg").addEventListener("pointerdown", function (e) { drag = svgPoint(e); box = [drag[0], drag[1], drag[0], drag[1]]; this.setPointerCapture(e.pointerId); usbCrop(true); });
+  $("cropSvg").addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var p = svgPoint(e);
+    box = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.max(drag[0], p[0]), Math.max(drag[1], p[1])];
+    usbCrop(true);
+  });
+  $("cropSvg").addEventListener("pointerup", function () { drag = null; });
+  $("btnCropSave").addEventListener("click", function () { if (box) post("/api/collect/crop", { x0: box[0], y0: box[1], x1: box[2], y1: box[3] }); });
+  $("btnRedoCrop").addEventListener("click", function () {
+    if (window.confirm("Draw the tray area again? The step-0 sizes were measured with the old one.")) post("/api/collect/redo_crop");
+  });
 
   function cats() {
     if (editing) return;
@@ -292,7 +319,12 @@
     if (st === "confirm0" && cf) url = cf.url;                  // step 0: the picture with the found outline
     $("cam").classList.toggle("is-sketch", showSketch);
     $("sketch").toggleAttribute("hidden", !showSketch);       // (an <svg> has no .hidden property)
-    if (showSketch) drawSketch(S.card, S.silhouettes, S.frame ? S.frame.crop : null, S.card && S.card.background === "dark");
+    if (showSketch) drawSketch(S.card, S.silhouettes, S.frame ? S.frame.crop : null, S.card && S.card.background === "dark", S.frame ? S.frame.image : null);
+    usbCrop(st === "need_crop");
+    $("usbLink").hidden = !S.usb;
+    $("estop").hidden = !!S.usb;                               // no robot with the USB camera
+    $("btnRedoCrop").hidden = !S.usb || st === "need_crop" || st === "shooting" || st === "scene_countdown";
+    if (S.usb) document.querySelector(".inset figcaption").textContent = "Live camera";
     $("empty").hidden = !!url || showSketch;
     if (url && img.dataset.url !== url) { img.dataset.url = url; img.src = url; }
     $("inset").hidden = !(showSketch && url);
@@ -302,8 +334,8 @@
     card.dataset.s = !c && run ? "done" : "";
     $("cardK").textContent = c ? "Next scene · " + c.label : (run ? "All targets reached" : "Next scene");
     $("cardT").textContent = !run ? (S.busy_elsewhere ? "Main screen is watching" : (S.scenes ? "Press Start to continue" : "Press Start"))
-      : (c ? c.title : (st === "locate" || st === "countdown" ? "Looking ..." : "Raise a target or press STOP"));
-    $("cardK").textContent = run && c ? "Next scene · " + c.label : (run ? "All targets reached" : "Collect data");
+      : (c ? c.title : (st === "need_crop" ? "Draw the tray area" : (st === "locate" || st === "countdown" ? "Looking ..." : "Raise a target or press STOP")));
+    $("cardK").textContent = run && c ? "Next scene · " + c.label : (run ? (st === "need_crop" || st === "locate" || st === "countdown" ? "Starting" : "All targets reached") : "Collect data");
     $("btnReady").hidden = !run;
     cardExtras(c, run);
     var s0 = S.step0;

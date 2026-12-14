@@ -19,7 +19,9 @@
   <section class="cam" id="cam" data-s="never" aria-label="Last picture">
     <div class="pic" id="pic"><img class="pic-img" id="camImg" alt="The last picture taken" hidden>
       <!-- what to arrange, seen from above, in the camera picture's own orientation and scale -->
-      <svg class="sketch" id="sketch" viewBox="105 50 650 366" role="img" aria-label="How to arrange the tools" hidden></svg></div>
+      <svg class="sketch" id="sketch" viewBox="105 50 650 366" role="img" aria-label="How to arrange the tools" hidden></svg>
+      <!-- USB camera: drag the tray area on the live picture -->
+      <svg class="crop-svg" id="cropSvg" viewBox="0 0 640 480" role="img" aria-label="Drag a rectangle around the tray" hidden></svg></div>
     <figure class="inset" id="inset" hidden><img id="insetImg" alt="The last picture taken"><figcaption>Last picture</figcaption></figure>
     <div class="status" id="status" data-s="stopped" role="status" aria-live="polite">
       <span class="status-mark" aria-hidden="true"></span><span id="statusWord">Stopped</span>
@@ -35,6 +37,13 @@
       <a class="clink" href="/">Main screen</a>
     </div>
     <p class="est" id="est"></p>
+    <!-- USB camera: the tray area is drawn once on the live picture -->
+    <section class="cropbox" id="cropBox" hidden>
+      <b>Draw the tray area</b>
+      <span>Drag a rectangle on the picture around the tray (only what is inside is used). It is saved and reused in every session.</span>
+      <span id="cropInfo">no rectangle yet</span>
+      <button class="cbtn good" id="btnCropSave" type="button" disabled>Save tray area</button>
+    </section>
     <!-- the clean guard found Eyes' drawing on a picture: nothing saved, collecting stopped -->
     <section class="bad" id="bad" hidden role="alert" aria-live="assertive">
       <span class="bad-t">Picture not clean</span>
@@ -84,7 +93,7 @@
       <button class="mbtn mstart" id="btnStart" type="button">&#9654; Start</button>
       <button class="mbtn mstop" id="btnStop" type="button" hidden>&#9632; STOP</button>
     </div>
-    <p class="estop">Real stop: the red E-stop on the robot tablet</p>
+    <p class="estop" id="estop">Real stop: the red E-stop on the robot tablet</p>
     <!-- coverage: per tool, per pair, per category; every target can be changed -->
     <section class="cov" aria-label="Coverage">
       <h3>Coverage <small id="covFaces"></small></h3>
@@ -94,6 +103,8 @@
       <div class="hm" id="hm"></div>
       <ul class="cats" id="cats" aria-label="Progress per category"></ul>
       <button class="cbtn" id="btnRedo0" type="button" hidden>Redo step 0 (measure the tools again)</button>
+      <button class="cbtn" id="btnRedoCrop" type="button" hidden>Draw the tray area again</button>
+      <a class="clink" href="/usb" id="usbLink" hidden>Camera check (colour + depth)</a>
     </section>
   </section>
 

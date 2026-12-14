@@ -15,8 +15,8 @@ RAW_DIR = os.path.join(DATASET_DIR, "raw")
 EXEMPLAR_DIR = os.path.join(HERE, "exemplars")
 
 # Class ids follow the Eyes camera types in tools.json (type 1 = stick, 2 = scissors, 3 = round box, 4 = scissors_large,
-# 5 = scissors_small, 6 = tweezers, 7 = gauze_ball, 8 = dressing_pack, 9 = sterile_wrap_blue), YOLO class = type - 1.
-# Tools 4-9 (added Dec 2026): the prompts and min scores are FIRST GUESSES, not yet probed on real pictures: tune them with
+# 5 = scissors_small, 6 = tweezers), YOLO class = type - 1.
+# Tools 4-6 (added Dec 2026): the prompts and min scores are FIRST GUESSES, not yet probed on real pictures: tune them with
 # sam_test.py on the step-0 pictures (every tool alone, clean) before trusting auto-accept. The three ring tools are one SAM
 # "family": SAM sees them all as "scissors"; which one it is comes from the CARD (each card has at most one of each) and
 # the size measured in step 0 (family.py). scissors_large is really a sponge forceps with rings. Prompts and minimum scores from a probe on real Eyes pictures (23 Nov, bf16, 672):
@@ -30,9 +30,6 @@ TOOLS = {
     "scissors_large":    {"type": 4, "yolo": 3, "prompts": [], "min_score": 0.6, "kind": "ring_handle", "family": "scissors"},
     "scissors_small":    {"type": 5, "yolo": 4, "prompts": [], "min_score": 0.6, "kind": "ring_handle", "family": "scissors"},
     "tweezers":          {"type": 6, "yolo": 5, "prompts": ["tweezers"], "min_score": 0.4, "kind": "straight"},
-    "gauze_ball":        {"type": 7, "yolo": 6, "prompts": ["gauze ball"], "min_score": 0.4, "kind": "round"},
-    "dressing_pack":     {"type": 8, "yolo": 7, "prompts": ["gauze pack"], "min_score": 0.4, "kind": "straight"},
-    "sterile_wrap_blue": {"type": 9, "yolo": 8, "prompts": ["blue cloth"], "min_score": 0.4, "kind": "straight"},
 }
 # the ring tools: SAM finds them with the prompt of "scissors"; family.py gives each its own class from the card
 FAMILY = {"scissors": [k for k, v in TOOLS.items() if k == "scissors" or v.get("family") == "scissors"]}

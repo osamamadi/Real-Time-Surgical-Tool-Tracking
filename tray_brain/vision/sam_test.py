@@ -28,8 +28,7 @@ from common import HERE, TOOLS, TYPE_TO_TOOL, free_ram_gb, list_images, load_jso
 from sam3_engine import detect, load_exemplars, load_segmenter
 
 COLORS = {"stick": (255, 80, 40), "scissors": (40, 120, 255), "round box": (255, 210, 0),
-          "scissors_large": (255, 120, 30), "scissors_small": (200, 60, 200), "tweezers": (40, 220, 220),
-          "gauze_ball": (235, 235, 235), "dressing_pack": (235, 190, 140), "sterile_wrap_blue": (40, 120, 220)}
+          "scissors_large": (255, 120, 30), "scissors_small": (200, 60, 200), "tweezers": (40, 220, 220)}
 
 
 def name_for(path, root):

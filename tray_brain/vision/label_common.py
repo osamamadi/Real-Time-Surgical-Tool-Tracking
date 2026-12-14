@@ -81,7 +81,7 @@ def card_of(scene_json):
     out = {"title": card.get("title", ""), "category": scene_json.get("category"),
            "tools": [e["tool"] for e in t.get("on_tray", [])],
            "top": t.get("top_tool"), "under": t.get("under_tool"), "relation": t.get("relation")}
-    if "relations" in t:                       # 9-tool scenes: several tops are possible (stacks, clutter)
+    if "relations" in t:                       # multi-relation scenes: several tops are possible (stacks, clutter)
         out.update(tops=list(t.get("tops", [])), unders=list(t.get("unders", [])), relations=list(t["relations"]),
                    faces=dict(t.get("faces", {})), background=t.get("background", "light"))
     return out
@@ -199,7 +199,7 @@ def load_inventory(raw=DEFAULT_RAW):
 # ------------------------------------------------------------------------------------------------ card vs SAM
 def compare(card, tools_found, sam_top, sam_tops=None):
     """Card truth vs SAM's pre-label of one picture. tools_found: list of classes SAM found; sam_top: its (first) top tool;
-    sam_tops: all the tops it found. 9-tool cards (key "tops"): SAM's tops are a heuristic (it only sees a top tool that cuts
+    sam_tops: all the tops it found. multi-relation cards (key "tops"): SAM's tops are a heuristic (it only sees a top tool that cuts
     another in pieces), so it must not name a top the card does not have, but it may miss some. Old cards: exact match."""
     want, got = Counter(card["tools"]), Counter(tools_found)
     missing, extra = sorted((want - got).elements()), sorted((got - want).elements())
