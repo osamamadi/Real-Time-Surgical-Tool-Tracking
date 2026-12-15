@@ -437,14 +437,18 @@ class WebServer(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=5) as r:
                 return json.loads(r.read())
         try:
-            for page, title in (("/", "Tray Count"), ("/kit", "Kit List"), ("/engineer", "Engineer View")):
-                code, text = get(page)
-                self.assertEqual(code, 200)
-                self.assertIn("<title>%s</title>" % title, text)
-                self.assertNotIn("http://", text.replace("http://www.w3.org", ""))   # nothing from the internet
-            self.assertNotIn("/engineer", get("/")[1])                     # not linked from the OR screen
-            for f in ("or.css", "live.css", "live.js", "draw.js", "kit.js", "engineer.js"):
+            code, text = get("/")                                        # the control page (the old main screen is gone)
+            self.assertEqual(code, 200)
+            self.assertIn("<title>Control</title>", text)
+            self.assertNotIn("http://", text.replace("http://www.w3.org", ""))   # nothing from the internet
+            for gone in ("/kit", "/engineer", "/vision"):
+                with self.assertRaises(urllib.error.HTTPError):
+                    get(gone)
+            for f in ("live.css", "control.css", "control.js"):
                 self.assertEqual(get("/static/" + f)[0], 200)
+            for f in ("or.css", "draw.js", "kit.js", "engineer.js", "live.js"):
+                with self.assertRaises(urllib.error.HTTPError):
+                    get("/static/" + f)
             with self.assertRaises(urllib.error.HTTPError):
                 get("/static/../store.py")
             st = json.loads(get("/api/state")[1])

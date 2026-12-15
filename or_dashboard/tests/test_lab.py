@@ -19,10 +19,10 @@ from http.server import BaseHTTPRequestHandler           # noqa: E402
 
 
 class StartsInRobotMode(unittest.TestCase):
-    def test_main_starts_and_prints_the_banner_in_robot_mode(self):
+    def test_legacy_robot_collect_starts_and_prints_the_banner(self):
         import io
         import socket as _s
-        from or_dashboard import __main__ as M
+        from or_dashboard import legacy_robot_collect as M
         ports = []
         for _ in range(2):
             x = _s.socket(); x.bind(("127.0.0.1", 0)); ports.append(x.getsockname()[1]); x.close()
@@ -40,14 +40,13 @@ class StartsInRobotMode(unittest.TestCase):
         M.serve = serve
         sys.stdout = out
         try:
-            M.main(["--source", "robot", "--robot-ip", "127.0.0.1", "--host", "127.0.0.1", "--port", str(ports[0]),
+            M.main(["--robot-ip", "127.0.0.1", "--host", "127.0.0.1", "--port", str(ports[0]),
                     "--robot-port", str(ports[1]), "--dash-port", "1", "--data", tmp])
         finally:
             sys.stdout, M.serve = old, real_serve
         text = out.getvalue()
-        self.assertIn("OR dashboard running  (source: robot, mode: monitor)", text)
-        self.assertIn("camera picture from:", text)
-        self.assertIn("WATCH every 3 s - the robot refuses", text)
+        self.assertIn("LEGACY robot-mode /collect running", text)
+        self.assertIn("waiting for the robot on port", text)
 
 
 class PortsAreExclusive(unittest.TestCase):

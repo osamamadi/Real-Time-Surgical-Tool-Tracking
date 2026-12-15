@@ -35,6 +35,11 @@ GRIPPER_PATTERNS = (re.compile(r"\A(HOME|GRIP|RELEASE)\Z"),
                     re.compile(r"\APICKTEST#[1-5]#\Z"))
 
 
+# Control page, stage 1: the PC may READ the Robotiq driver (robot_ip:63352) with `GET <word>` and nothing else.
+# `SET` (which moves the fingers) is not here and can not be sent through this function.
+GRIPPER_READ_WORDS = ("ACT", "STA", "FLT", "POS", "OBJ", "PRE")
+
+
 class SafetyViolation(Exception):
     pass
 
@@ -63,3 +68,14 @@ def guarded_send(conn, cmd, log=None, allow_arm=False, allow_watch=False, allow_
             log("[ERROR] " + msg)
         raise SafetyViolation(msg)
     conn.sendall(("<%s>\n" % cmd).encode("ascii"))
+
+
+def guarded_gripper_get(conn, word, log=None):
+    """Ask the Robotiq driver for one value (read only): sends `GET <word>`. Any other word raises SafetyViolation."""
+    if word not in GRIPPER_READ_WORDS:
+        msg = "SAFETY GUARD: refused to send gripper word %r - only GET %s" % (word, "/".join(GRIPPER_READ_WORDS))
+        print("[ERROR] " + msg)
+        if log is not None:
+            log("[ERROR] " + msg)
+        raise SafetyViolation(msg)
+    conn.sendall(("GET %s\n" % word).encode("ascii"))

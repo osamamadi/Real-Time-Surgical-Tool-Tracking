@@ -39,3 +39,7 @@ archive/
 vision_agent/logs/
 # Installers (Intel RealSense SDK / Viewer)
 *.exe
+
+# Model weights and zipped datasets (large, not source): any .pt, and the first-weights test data
+*.pt
+model_test/FirstWeightsTest/dataset.zip

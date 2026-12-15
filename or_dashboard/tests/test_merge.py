@@ -329,16 +329,6 @@ class LiveScreen(unittest.TestCase):
         looks(e, 1)
         self.assertEqual({t["id"]: t["state"] for t in e.snapshot()["map"]["tools"]}[nxt], "removed")
 
-    def test_the_page_has_map_buttons_countdown_and_why(self):
-        with open(os.path.join(HERE, "static", "or.html"), encoding="utf-8") as f:
-            html = f.read()
-        for needle in ('id="trayMap"', 'id="btnRemoved"', 'id="btnOther"', 'id="btnLook"', 'id="countdown"',
-                       "Hands out of the tray", 'id="btnCancel"', 'id="whyLine"', 'id="status"', 'id="statusNote"',
-                       'id="modeArm"', 'id="moving"', "/static/map.js", 'id="camImg"'):
-            self.assertIn(needle, html)
-        for gone in ('id="rank"', 'id="pairs"', "LOW CONFIDENCE", "teach"):     # numbers live on /engineer only
-            self.assertNotIn(gone, html)
-
 
 if __name__ == "__main__":
     unittest.main()

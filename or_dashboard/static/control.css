@@ -1,0 +1,49 @@
+/* the control page: status bar, big live picture, side list. Colours and fonts come from live.css. */
+body { overflow: auto; }
+.ctl { min-height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 14px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.chip { display: flex; align-items: center; gap: 10px; min-width: 190px; padding: 8px 14px 8px 12px; border: 0; border-radius: 14px;
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); color: var(--ink); text-align: left; cursor: pointer; }
+.chip[aria-expanded="true"] { box-shadow: inset 0 0 0 3px var(--focus); }
+.chip .dot { width: 22px; height: 22px; border-radius: 50%; flex: none; background: var(--dim); box-shadow: inset 0 0 0 3px rgba(0, 0, 0, .25); }
+.chip[data-ok="yes"] .dot { background: var(--green); }
+.chip[data-ok="no"] .dot { background: var(--red); }
+.chip[data-ok="warn"] .dot { background: var(--orange); }
+.chip[data-ok="unknown"] .dot { background: var(--dim); }
+.chip .t { display: block; font-size: 14px; color: var(--muted); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.chip .v { display: block; font-size: clamp(20px, 2vw, 28px); font-weight: 800; line-height: 1.05; }
+.chip .s { display: block; font-size: 14px; color: var(--muted); max-width: 22ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip[data-ok="no"] .v { color: var(--red); }
+.chip[data-ok="yes"] .v { color: var(--green); }
+.chip[data-ok="warn"] .v { color: var(--orange); }
+.chip[data-ok="unknown"] .v { color: var(--muted); }
+.links { margin-left: auto; display: flex; align-items: center; }
+.links a { color: var(--muted); font-weight: 700; font-size: 18px; padding: 8px 12px; }
+.detail { padding: 10px 16px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); }
+.detail h3 { margin: 0 0 6px; font-size: 18px; }
+.detail ul { display: grid; gap: 4px 28px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); font-size: 18px; }
+.detail .k { color: var(--muted); margin-right: 8px; }
+.detail .y { color: var(--green); font-weight: 800; }
+.detail .n { color: var(--red); font-weight: 800; }
+.detail .u { color: var(--muted); font-weight: 800; }
+.detail p { margin: 6px 0 0; color: var(--muted); }
+.banner { margin: 0; padding: 8px 14px; border-radius: 12px; font-weight: 700; font-size: 18px; background: var(--surface); }
+.banner.warn { color: var(--orange); box-shadow: inset 0 0 0 3px var(--orange); }
+.banner.bad { color: var(--red); box-shadow: inset 0 0 0 3px var(--red); }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; flex: 1; align-items: start; }
+.live { position: relative; margin: 0; background: #000; border-radius: 16px; overflow: hidden; }
+.live img, .live svg { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.live svg { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+.live figcaption { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 8px; background: rgba(0, 0, 0, .65);
+  font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.live .replay { position: absolute; left: 10px; top: 10px; padding: 4px 12px; border-radius: 8px; background: var(--orange); color: #000; font-weight: 800; }
+.side { padding: 12px 14px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); }
+.side h2 { margin: 0 0 8px; font-size: 20px; }
+.tools li { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 22px; font-weight: 800; border-bottom: 1px solid var(--line); }
+.tools .sw { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+.tools .sc { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 700; }
+.none, .meta, .safe { color: var(--muted); font-size: 16px; margin: 10px 0 0; }
+.safe { color: var(--green); font-weight: 700; }
+.poly { fill-opacity: .12; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.lab { font-weight: 800; font-size: 17px; paint-order: stroke; stroke: #000; stroke-width: 4px; stroke-linejoin: round; }
+@media (max-width: 1000px) { .stage { grid-template-columns: 1fr; } }

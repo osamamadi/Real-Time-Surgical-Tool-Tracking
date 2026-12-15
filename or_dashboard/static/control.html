@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Control</title>
+<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/control.css">
+</head>
+<body>
+<div class="ctl" id="app">
+  <header class="bar" id="bar" role="status" aria-live="polite" aria-label="Status">
+    <!-- the five chips are drawn by control.js: Robot | Gripper | Camera | Model | Calibration -->
+    <nav class="links"><a href="/collect">Collect data</a></nav>
+  </header>
+  <section class="detail" id="detail" hidden></section>
+  <p class="banner warn" id="warn" hidden></p>
+  <p class="banner bad" id="err" hidden></p>
+  <main class="stage">
+    <figure class="live" id="live">
+      <img id="video" alt="Live colour picture from the camera" src="/control/stream.mjpg">
+      <svg id="over" aria-hidden="true"></svg>
+      <figcaption id="cap">Waiting for the camera</figcaption>
+      <span class="replay" id="replay" hidden>REPLAY - saved pictures, not the camera</span>
+    </figure>
+    <aside class="side" aria-label="Detected tools">
+      <h2>Tools seen</h2>
+      <ul id="tools" class="tools"></ul>
+      <p class="none" id="none">No tool detected.</p>
+      <p class="meta" id="meta"></p>
+      <p class="safe">Stage 1: this page only looks. Nothing here can move the arm or the gripper.</p>
+    </aside>
+  </main>
+</div>
+<script src="/static/control.js"></script>
+</body>
+</html>
