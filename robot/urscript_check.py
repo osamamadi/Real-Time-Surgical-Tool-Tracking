@@ -13,9 +13,12 @@ OPENERS = ("if", "while", "def", "thread")
 KNOWN = {"socket_open", "socket_close", "socket_send_line", "socket_read_string", "textmsg", "halt", "sync",
          "str_cat", "str_find", "str_len", "str_at", "str_sub", "sqrt", "norm", "pose_trans", "pose_add",
          "movej", "movel", "get_actual_tcp_pose", "get_actual_joint_positions", "interpolate_pose",
-         "get_inverse_kin_has_solution", "p",
+         "get_inverse_kin_has_solution", "p", "pose_inv", "sleep", "set_tcp", "get_tcp_offset", "get_forward_kin", "socket_get_var", "socket_read_byte_list",
          # our own functions (setup.script)
-         "say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose"}
+         "say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose",
+         "near_camera", "gripper_move",
+         "gripper_do", "rq_read", "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up",
+         "pick_sequence", "pick_test"}
 KEYWORDS = {"if", "elif", "else", "while", "def", "thread", "end", "return", "not", "and", "or", "True", "False",
             "global", "local", "halt"}
 

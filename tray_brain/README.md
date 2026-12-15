@@ -27,7 +27,7 @@ changed, and plans again. Runs on the PC. Python 3.7+, standard library only.
 
 ## Safety rule (Nov 2026)
 
-The gripper does not work yet. The PC programs send the robot only `PING`, `LOCATE`, `QUIT`
+These PC programs do not use the gripper (a Robotiq, see `../robot/README.md`). They send the robot only `PING`, `LOCATE`, `QUIT`
 (`robot_guard.py` refuses everything else, before a byte is sent). Each `LOCATE` moves the arm to its saved
 camera capture pose; one look = 3 LOCATEs (up to 6). Keep a hand on the E-stop.
 See the WARNING in `../robot/README.md`: the robot matches commands by substring.
@@ -127,7 +127,7 @@ quality, shapes not taught).
   The brain finds out by itself from step 2.
 - **How the real gripper fails.** The pick/slide-out success rates start as guesses and are replaced by counts
   from real attempts (`brain_memory.json`).
-- **Gripper finger size.** `tools.json` holds a guess (18 x 8 mm pads). Measure the 2FG7 fingertips and
+- **Gripper finger size.** `tools.json` holds a guess (18 x 8 mm pads). Measure the Robotiq fingertips and
   correct it; it decides when a neighbouring tool counts as "in the way of a finger".
 - **Images are not used yet.** The brain accepts outside hints (`brain.hint_above(top, bottom, p)`), which is
   where a segmentation model would plug in.

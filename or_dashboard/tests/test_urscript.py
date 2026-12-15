@@ -11,7 +11,7 @@ from urscript_check import check_files, check_text      # noqa: E402
 
 class URScriptCheck(unittest.TestCase):
     def test_our_robot_scripts_pass(self):
-        for folder in ("robot/versions/v3", "robot/versions/v4"):
+        for folder in ("robot/versions/v3", "robot/versions/v4", "robot/versions/v7", "robot/versions/v8"):
             self.assertEqual(check_files(sorted(glob.glob(os.path.join(REPO, folder, "*.script")))), [], folder)
 
     def test_the_18_nov_bug_is_caught(self):

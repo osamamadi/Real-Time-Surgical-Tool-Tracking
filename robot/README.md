@@ -1,6 +1,7 @@
 # robot
 
-Everything that connects this PC to the UR3e. The four `.script` files here are the **deployed** version (v4) and the
+Everything that connects this PC to the UR3e. The four `.script` files here are the **deployed** version (v7 = v4 +
+GRIP / RELEASE (Robotiq) / NUDGE, deployed 14 Dec 2026, first run pending; try it with `python gripper_test.py`) and the
 single source of truth; the copies on the robot are overwritten from here by `deploy.py`.
 
 | File | Runs on | What it is |
@@ -9,8 +10,29 @@ single source of truth; the copies on the robot are overwritten from here by `de
 | `deploy.py` | this PC | Puts the four scripts on the robot |
 | `config.py` | this PC | Shared settings; reads `.env` |
 | `.env` | this PC | IPs and the SSH login. **Never commit it.** |
-| `versions/v2 ... v5/` | - | Every robot script version (v2 never deployed, v3, v4 = deployed, v5 = SNAP, prepared, not deployed). To deploy one, copy its 4 files up into this folder, then run `deploy.py`. |
+| `versions/v2 ... v8/` | - | Every robot script version (v2 never deployed, v3, v4, v5 = SNAP, prepared, not deployed, v6 = OnRobot gripper path, **wrong device, do not deploy**, v7 = Robotiq gripper, deployed, v8 = pick test, **not deployed yet**). To deploy one, copy its 4 files up into this folder, then run `deploy.py`. |
+| `gripper_test.py` | this PC | Menu for the gripper / pick test, and `teach` (needs v8 on the robot for the menu) |
 | `program_backup/test.urp` | - | The newest copy of the robot program `test.urp`, downloaded 18 Nov 2026. The program only exists on the robot, so keep this. (`deploy.py` makes a fresh `backups/` folder before each deploy; it is git-ignored.) |
+
+## Gripper: Robotiq (not OnRobot 2FG7)
+
+Found 14 Dec 2026: the gripper on the arm is a **Robotiq** on the wrist connector (model: not yet read from its
+label). The robot's Robotiq driver (127.0.0.1:63352) answered activated and fault free; the OnRobot controller
+(192.168.1.1) sees no 2FG. So v6's `GRIP` / `RELEASE` (which ask OnRobot) can only answer `ERR no_gripper`.
+v7 uses the Robotiq driver: lowest force, speed 128 of 255, position 0 = open, 255 = closed. It never activates
+the gripper (activation moves the fingers): activate it on the tablet first. Once the model is known, set
+`GRIP_STROKE_MM` in `setup.script` to get millimetres in the reply.
+
+## Pick test (v8): one tool from a taught, taped spot
+
+1. Deploy v8. Set `RQ_TCP_OK = True` in `setup.script` only after the flange-to-fingertip distance is measured
+   (`RQ_TCP`, 0.174 m now); until then `PICKTEST` is refused.
+2. Program stopped: Freedrive the open fingers around the tool, `python gripper_test.py teach`, type `T`.
+   Freedrive straight up 10-15 cm, then `python deploy.py`.
+3. `python gripper_test.py`, Play, `p`, `yes`. Check the camera mount above the tray is clear before every motion.
+
+The spot must be 20-40 cm from the base centre, the gripper within 10 degrees of vertical, and the pick starts only
+from above the spot (8-20 cm up, within 10 cm sideways).
 
 On the robot the scripts live in `/programs/surgical_tracking/` (internal storage, no USB stick).
 

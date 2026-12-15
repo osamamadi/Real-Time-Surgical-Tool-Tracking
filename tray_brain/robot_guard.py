@@ -11,6 +11,13 @@ Monitor mode (OR dashboard, --mode monitor) may also send - only with allow_watc
     WATCH                     a LOCATE the robot refuses unless the arm is ALREADY at the camera pose (no travel)
     SNAP                      (v5) a clean picture (Eyes task "clean"): same refusal, the tool list is not touched
 
+Gripper test (robot/gripper_test.py, script v8) may also send - and only with allow_gripper=True, never together
+with allow_watch:
+    HOME                      back to the camera pose
+    GRIP / RELEASE            close / open the fingers (no arm motion)
+    NUDGE#a#mm#               a = x, y or z (base frame), mm = -20..20 without 0
+    PICKTEST#n#               pick the tool at taught spot n (1..5) and put it back
+
 Exact whole-string match (regular expressions anchored at both ends). MOVE, POINT, lower case, extra characters,
 anything else: refused here, before a byte leaves the PC.
 
@@ -23,17 +30,22 @@ ALLOWED_COMMANDS = frozenset({"PING", "LOCATE", "QUIT"})
 ARM_PATTERNS = (re.compile(r"\AHOME\Z"),
                 re.compile(r"\AHOVER#([1-9]|10)#L[1-9][0-9]{0,5}#\Z"),
                 re.compile(r"\APLACE#[1-8]#\Z"))
+GRIPPER_PATTERNS = (re.compile(r"\A(HOME|GRIP|RELEASE)\Z"),
+                    re.compile(r"\ANUDGE#[xyz]#-?([1-9]|1[0-9]|20)#\Z"),
+                    re.compile(r"\APICKTEST#[1-5]#\Z"))
 
 
 class SafetyViolation(Exception):
     pass
 
 
-def is_allowed(cmd, allow_arm=False, allow_watch=False):
+def is_allowed(cmd, allow_arm=False, allow_watch=False, allow_gripper=False):
     if not isinstance(cmd, str):
         return False
     if cmd in ALLOWED_COMMANDS:
         return True
+    if allow_gripper:
+        return not allow_watch and any(p.match(cmd) for p in GRIPPER_PATTERNS)
     if allow_watch and allow_arm:
         return False                     # a mode is either watching or guiding, never both
     if allow_watch:
@@ -41,9 +53,9 @@ def is_allowed(cmd, allow_arm=False, allow_watch=False):
     return bool(allow_arm) and any(p.match(cmd) for p in ARM_PATTERNS)
 
 
-def guarded_send(conn, cmd, log=None, allow_arm=False, allow_watch=False):
+def guarded_send(conn, cmd, log=None, allow_arm=False, allow_watch=False, allow_gripper=False):
     """Send one command to the robot, or refuse (print an error, raise SafetyViolation) and send nothing."""
-    if not is_allowed(cmd, allow_arm, allow_watch):
+    if not is_allowed(cmd, allow_arm, allow_watch, allow_gripper):
         msg = "SAFETY GUARD: refused to send %r - only PING, LOCATE, QUIT%s are allowed" % (
             cmd, " and HOME / HOVER#k#L<n># / PLACE#s#" if allow_arm else "")
         print("[ERROR] " + msg)
