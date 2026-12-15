@@ -39,6 +39,16 @@ file name in `model_test/FirstWeightsTest`); the trained YOLO26 drops in the sam
 
 Code: `control.py` (page state + routes), `detector.py`, `robot_link.py` (RobotLink, GripperProbe), `replay_camera.py`, static `control.*`.
 
+## Stage 3 rule: the TCP is checked by numbers (read only)
+
+The calibration reads the robot's TCP pose, so the active TCP must be the measured gripper TCP, not the pen. The wizard will ask for the
+**measured flange-to-fingertip offset (x y z, mm)** and **refuse to start if the active offset differs by more than 2 mm**.
+`tcp_offset.py` already does the reading and the comparison: one read of port 30013 (nothing is sent), active offset =
+inverse(UR3e flange pose from the joints) x TCP pose. It is an ESTIMATE (nominal kinematics, about 1-2 mm); if it proves too coarse
+the exact value is `get_tcp_offset()` in a robot script, only in stage 4 / with the user's OK.
+
+    tray_brain\vision\.venv\Scripts\python -m or_dashboard.tcp_offset --measured 0 0 174
+
 ## Support code that stays for /collect
 
 The old main screen, guided mode, the Eyes | SAM | Both switch, `/kit`, `/engineer`, `/vision` and the sim / replay / pictures
