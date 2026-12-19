@@ -38,7 +38,7 @@ TEMPORARY_WEIGHTS = {"surgical_v1_best.pt": "first weights, 3 classes, trained o
 EXPECTED_NAMES = {0: "stick", 1: "scissors", 2: "round box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers"}
 
 # The tray area the USB training pictures were cut to: x0, y0, x1, y1 on the 640 x 480 colour picture (565 x 356).
-# Source: tray_brain/vision/dataset/raw_usb/crop.json (drawn on /collect 2026-12-14), used by make_usb_pack.py for the
+# Source: data/raw_usb/crop.json (drawn on /collect 2026-12-14), used by labelling/make_usb_pack.py for the
 # labelling packs; all 468 shots of 20261214 carry this same rect in shot.json. Fixed here ON PURPOSE: the weights are
 # tied to it, even if someone presses "Redo crop" on /collect later (then crop_check() warns).
 TRAIN_CROP = (39, 31, 604, 387)

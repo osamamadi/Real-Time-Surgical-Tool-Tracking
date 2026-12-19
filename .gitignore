@@ -11,7 +11,8 @@ __pycache__/
 *.pyc
 
 # OR dashboard: SQLite file and look logs
-or_dashboard/data/
+or_dashboard/data/*
+!/data/README.md
 
 # Not part of the software: PHASE A is its own git repository; both hold papers / reports (330 MB)
 PHASE A/
@@ -45,4 +46,5 @@ vision_agent/logs/
 models/*/dataset.zip
 
 # Cleanup 2026-12-19: datasets and run-time output live in data/ (never in git); weights in models/*/ (*.pt above)
-/data/
+/data/*
+!/data/README.md

@@ -39,7 +39,6 @@ import time
 from .. import REPO
 from . import clean_guard, plan as P, profile as PR
 
-VISION = os.path.join(REPO, "tray_brain", "vision")
 
 SNAP_VERSIONS = ("v5-snap",)              # robot script versions that know SNAP (robot-mode collecting, robot/versions/v5)
 
@@ -55,7 +54,7 @@ class NotReady(Exception):
 class LookFailed(Exception):
     """A look started but did not finish cleanly. Its shots are thrown away."""
 
-RAW = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw")
+RAW = os.path.join(REPO, "data", "robot_mode_raw")   # only the old robot-mode default; the USB collector always gets its folder
 COUNTDOWN = 3.0
 SHOTS = 3
 PIC_TRIES = 3              # fetches of the camera picture after a look before it counts as "no picture"

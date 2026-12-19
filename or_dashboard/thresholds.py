@@ -1,7 +1,7 @@
 """Per-class score thresholds for the main page: a detection is drawn AND counted only if score >= its class threshold.
 
 The model runs at MODEL_CONF (0.25) so a slider below the old 0.35 still has detections to show. Values are kept in
-or_dashboard/data/thresholds.json and read at start. Only the 6 tool names are kept; anything else in the file is ignored.
+data/app/thresholds.json and read at start. Only the 6 tool names are kept; anything else in the file is ignored.
 """
 import json
 import os

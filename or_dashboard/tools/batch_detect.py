@@ -1,12 +1,12 @@
-"""Run the detector on EVERY saved USB frame (tray_brain/vision/dataset/raw_usb) and save, per frame, a picture with the
+"""Run the detector on EVERY saved USB frame (data/raw_usb) and save, per frame, a picture with the
 masks + labels and one CSV row with the count of each tool. Read only on the dataset: nothing there is written or moved.
 
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.batch_detect
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.batch_detect --weights surgical_v1_best.pt --limit 30
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.batch_detect --split test,val --imgsz 480
+    .venv\\Scripts\\python -m or_dashboard.tools.batch_detect
+    .venv\\Scripts\\python -m or_dashboard.tools.batch_detect --weights surgical_v1_best.pt --limit 30
+    .venv\\Scripts\\python -m or_dashboard.tools.batch_detect --split test,val --imgsz 480
 
 Uses the same YoloDetector as the control page (same crop, same conf 0.35, same de-dup), so what you see here is what
-the page sees. Output (default): or_dashboard/data/batch_<weights>_<time>/  pictures/*.jpg + counts.csv
+the page sees. Output (default): data/reports/batch_<weights>_<time>/  pictures/*.jpg + counts.csv
 
 The CSV also has the card's truth (the tools the card asked for, from shot.json) and `match` = every count equals the
 truth. WARNING: these frames are the ones the model was trained / validated on, so the match rate is optimistic; it
@@ -117,8 +117,8 @@ def run(detector, root, out_dir, limit=None, say=print, scenes=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m or_dashboard.tools.batch_detect", description=__doc__.splitlines()[0])
     ap.add_argument("--weights", default=None, help="default: the dashboard default (surgical_v2_best.pt)")
-    ap.add_argument("--root", default=RAW_USB, help="saved frames (read only; default tray_brain/vision/dataset/raw_usb)")
-    ap.add_argument("--out", default=None, help="output folder (default or_dashboard/data/batch_<weights>_<time>)")
+    ap.add_argument("--root", default=RAW_USB, help="saved frames (read only; default data/raw_usb)")
+    ap.add_argument("--out", default=None, help="output folder (default data/reports/batch_<weights>_<time>)")
     ap.add_argument("--limit", type=int, default=None, help="only the first N frames")
     ap.add_argument("--imgsz", type=int, default=640, help="model input size (default 640, what the page uses)")
     ap.add_argument("--split", default=None, help="only these Roboflow groups, e.g. test,val (see analyze_batch.py)")
@@ -138,7 +138,7 @@ def main(argv=None):
         det = YoloDetector(weights, conf=a.conf, bench_frames=20, imgsz=a.imgsz)
     except ClassNamesError as e:
         sys.exit("REFUSED: %s" % e)
-    out = a.out or os.path.join(DATA, "batch_%s%s%s_%s" % (os.path.splitext(det.name)[0], "_" + a.split.replace(",", "+") if a.split else "",
+    out = a.out or os.path.join(paths.REPORTS, "batch_%s%s%s_%s" % (os.path.splitext(det.name)[0], "_" + a.split.replace(",", "+") if a.split else "",
                                                           "_%d" % a.imgsz if a.imgsz != 640 else "",
                                                           datetime.datetime.now().strftime("%Y%m%d_%H%M%S")))
     if os.path.abspath(out).startswith(os.path.abspath(a.root)):

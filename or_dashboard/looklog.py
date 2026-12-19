@@ -1,5 +1,5 @@
 """The look log: every line sent to and received from the robot, kept in memory (last 400) and appended to a text file
-(or_dashboard/data/looks_*.txt). Moved here from the old sources.py (2026-12-19 cleanup)."""
+(data/app/looks_*.txt). Moved here from the old sources.py (2026-12-19 cleanup)."""
 import collections
 import datetime
 import threading

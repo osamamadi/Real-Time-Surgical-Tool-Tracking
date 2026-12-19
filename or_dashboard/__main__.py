@@ -1,7 +1,7 @@
 """Start the dashboard: the control page (/) and /collect, both on the RealSense D415 of this PC.
 
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard                 camera + robot link + model
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard --no-robot      camera and model only (nothing listens on 50007)
+    .venv\\Scripts\\python -m or_dashboard                 camera + robot link + model
+    .venv\\Scripts\\python -m or_dashboard --no-robot      camera and model only (nothing listens on 50007)
 
 Use the vision venv (it has pyrealsense2, OpenCV and ultralytics). Open http://localhost:8080 .
 Stage 1: the control page only LOOKS. Port 50007 has one owner: this program, or robot/gripper_test.py - never both.
@@ -153,16 +153,12 @@ def build(argv=None):
                      loader=None if a.no_model else (lambda path: YoloDetector(path, conf=a.conf, say=say)))
 
     if cam.alive():                                    # /collect and /usb need a real stream
-        from .collect.collector import RAW
-        from .collect.usb import UsbCollector, mark_eyes_dataset
+        from .collect.usb import UsbCollector
         from .camera.usb_camera import UsbLive
         if a.camera == "replay":                       # never write into the real dataset from a replay
             usb_root = os.path.join(a.data, "replay_collect", "raw_usb")
         else:
-            usb_root = a.usb_root or os.path.join(os.path.dirname(RAW), "raw_usb")
-            marked = mark_eyes_dataset(RAW)
-            if marked:
-                print("  marked %d old Eyes day folder(s) in %s as another camera (CAMERA.json)" % (marked, RAW))
+            usb_root = a.usb_root or paths.RAW_USB
         app.collector = UsbCollector(cam, log, monitor=app.busy, root=usb_root,
                                      profiles_path=os.path.join(os.path.dirname(usb_root), "tool_profiles_usb.json"))
         app.usb = UsbLive(cam, crop=lambda: app.collector.rect)

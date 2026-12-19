@@ -1,7 +1,7 @@
 """Step 2 study: which 3D numbers per tool are reliable? Runs v2 on every saved RealSense frame of raw_usb (colour + aligned depth),
-measures every detected tool with pose3d.py and writes tables to or_dashboard/data/pose_study/. READ ONLY on the dataset.
+measures every detected tool with pose3d.py and writes tables to data/reports/pose_study/. READ ONLY on the dataset.
 
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.pose_study
+    .venv\\Scripts\\python -m or_dashboard.tools.pose_study
 
 Outputs: tools.csv (one row per detected tool), frames.csv (plane fit per frame), pairs.csv (on-top per touching pair),
 numbers.md (all the tables), examples/*.jpg (axis arrow, grasp point, jaw line). pose_study.md is written by hand from numbers.md.
@@ -368,7 +368,7 @@ def write_csv(path, rows):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m or_dashboard.tools.pose_study")
     ap.add_argument("--root", default=RAW_USB)
-    ap.add_argument("--out", default=os.path.join(DATA, "pose_study"))
+    ap.add_argument("--out", default=os.path.join(paths.REPORTS, "pose_study"))
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--examples", default="015_alone,100_apart,020_touching,011_on_top,012_stacked,034_clutter",
                     help="scene_<no>_<type> of the 6 example pictures (shot 2)")

@@ -1,6 +1,6 @@
 """Read a batch_detect run (counts.csv) and say how good the counts are, split by the training set's scene groups.
 
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.analyze_batch or_dashboard\\data\\batch_surgical_v2_best_<time>
+    .venv\\Scripts\\python -m or_dashboard.tools.analyze_batch data\\reports\\batch_surgical_v2_best_<time>
 
 Writes next to counts.csv: analysis.md, wrong_test.jpg (every wrong TEST frame), wrong_clutter_stacked.jpg (20 wrong frames
 from clutter / stacked, any group). Each tile = the batch picture (masks + labels) with card truth vs. detected written under it.

@@ -16,10 +16,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS_DIR = os.path.join(REPO, "models")
 DEFAULT_WEIGHTS = "v2/surgical_v2_best.pt"
 
-DATA_DIR = os.path.join(REPO, "tray_brain", "vision", "dataset")
+DATA_DIR = os.path.join(REPO, "data")             # git-ignored (data/README.md says what is where)
 RAW_USB = os.path.join(DATA_DIR, "raw_usb")
 CROP_JSON = os.path.join(RAW_USB, "crop.json")
 PROFILES = os.path.join(DATA_DIR, "tool_profiles_usb.json")
-OLD_EYES = os.path.join(DATA_DIR, "raw")
-APP_DATA = os.path.join(REPO, "or_dashboard", "data")
-REPORTS = APP_DATA
+OLD_EYES = os.path.join(DATA_DIR, "old_eyes")
+APP_DATA = os.path.join(DATA_DIR, "app")
+REPORTS = os.path.join(DATA_DIR, "reports")
