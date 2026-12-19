@@ -25,6 +25,7 @@ On the wire every command is framed as <WORD> + newline. The v3 robot script rea
 (no substring matching any more); the older scripts still find LOCATE / PING / QUIT inside the frame.
 """
 import re
+import struct
 
 ALLOWED_COMMANDS = frozenset({"PING", "LOCATE", "QUIT"})
 ARM_PATTERNS = (re.compile(r"\AHOME\Z"),
@@ -38,6 +39,11 @@ GRIPPER_PATTERNS = (re.compile(r"\A(HOME|GRIP|RELEASE)\Z"),
 # Control page, stage 1: the PC may READ the Robotiq driver (robot_ip:63352) with `GET <word>` and nothing else.
 # `SET` (which moves the fingers) is not here and can not be sent through this function.
 GRIPPER_READ_WORDS = ("ACT", "STA", "FLT", "POS", "OBJ", "PRE")
+
+
+# RTDE (port 30004), READ ONLY: protocol version, set up OUTPUTS, start, pause. SETUP_INPUTS (73) and every other packet
+# type are refused, so nothing can ever be written into the robot program through RTDE from here.
+RTDE_READ_ONLY_TYPES = {86: "REQUEST_PROTOCOL_VERSION", 79: "SETUP_OUTPUTS", 83: "START", 80: "PAUSE"}
 
 
 class SafetyViolation(Exception):
@@ -79,3 +85,15 @@ def guarded_gripper_get(conn, word, log=None):
             log("[ERROR] " + msg)
         raise SafetyViolation(msg)
     conn.sendall(("GET %s\n" % word).encode("ascii"))
+
+
+def guarded_rtde_send(conn, ptype, payload=b"", log=None):
+    """Send one RTDE packet (size uint16 incl. header, type uint8, payload) - only the read-only types above."""
+    if ptype not in RTDE_READ_ONLY_TYPES:
+        msg = "SAFETY GUARD: refused to send RTDE packet type %r - only %s are allowed" % (
+            ptype, ", ".join("%d %s" % kv for kv in sorted(RTDE_READ_ONLY_TYPES.items())))
+        print("[ERROR] " + msg)
+        if log is not None:
+            log("[ERROR] " + msg)
+        raise SafetyViolation(msg)
+    conn.sendall(struct.pack(">HB", 3 + len(payload), ptype) + payload)

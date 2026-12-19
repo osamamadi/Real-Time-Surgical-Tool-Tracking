@@ -58,9 +58,13 @@ Code: `control.py` (page state + routes), `detector.py`, `robot_link.py` (RobotL
 
 The calibration reads the robot's TCP pose, so the active TCP must be the measured gripper TCP, not the pen. The wizard will ask for the
 **measured flange-to-fingertip offset (x y z, mm)** and **refuse to start if the active offset differs by more than 2 mm**.
-`tcp_offset.py` already does the reading and the comparison: one read of port 30013 (nothing is sent), active offset =
-inverse(UR3e flange pose from the joints) x TCP pose. It is an ESTIMATE (nominal kinematics, about 1-2 mm); if it proves too coarse
-the exact value is `get_tcp_offset()` in a robot script, only in stage 4 / with the user's OK.
+`tcp_offset.py` does the reading (read only) and the comparison:
+- **Main source: RTDE (port 30004), output field `tcp_offset`** = the robot's own active TCP offset, exact. Only OUTPUTS are set up, no
+  inputs, nothing goes to the robot program; the only packets sent are protocol-version, setup-outputs, start and pause, through
+  `robot_guard.guarded_rtde_send` (it refuses all other types, SETUP_INPUTS included). The official RTDE guide lists `tcp_offset` without a
+  software-version tag, so whether PolyScope 5.22 has it is only known on the robot: if not, the controller answers `NOT_FOUND`.
+- **Fallback, always labelled ESTIMATE:** port 30013 (joints + TCP pose) and the nominal UR3e kinematics, good to about 1-2 mm.
+  The command prints which source it used and why RTDE was not used.
 
     tray_brain\vision\.venv\Scripts\python -m or_dashboard.tcp_offset --measured 0 0 174
 
