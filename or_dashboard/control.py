@@ -14,6 +14,8 @@ import os
 import threading
 import time
 
+from .detector import TEMPORARY_WEIGHTS, count_tools
+
 GRIPPER_MAX = 255
 
 
@@ -111,9 +113,21 @@ class ControlApp:
         if not i["loaded"]:
             return {"key": "model", "title": "Model", "ok": False, "text": "no", "detail": i["error"],
                     "items": [_item("Weights loaded", False, i["error"])]}
+        bench = i.get("bench_ms")
+        live = self.loop.result().get("ms") or None
+        crop = i.get("crop")
+        temporary = any(i["name"] == k for k in TEMPORARY_WEIGHTS)
+        items = [_item("Weights", True, i["name"]), _item("Classes", True, ", ".join(i["classes"]) or "-"),
+                 _item("Crop before detection", None if crop is None else True,
+                       ("x0,y0,x1,y1 = %s (%dx%d), masks put back on the full picture" % (crop, crop[2] - crop[0], crop[3] - crop[1]))
+                       if crop else "none (full picture)"),
+                 _item("Model time (CPU)", None if bench is None else bench <= 300,
+                       "-" if bench is None else "%d ms, average of %d frames, imgsz %d" % (bench, i.get("bench_frames", 20), i.get("imgsz", 640))),
+                 _item("Live loop time", None, "-" if not live else "%d ms per frame" % live),
+                 _item("Confidence", None, str(i.get("conf", "-")))]
         return {"key": "model", "title": "Model", "ok": True, "warn": bool(i["warning"]), "text": "yes",
-                "sub": i["name"] + (" (temporary)" if i["warning"] else ""), "detail": i["warning"],
-                "items": [_item("Weights", True, i["name"]), _item("Classes", True, ", ".join(i["classes"]) or "-")]}
+                "sub": i["name"] + (" (temporary)" if temporary else "") + ("" if bench is None else " - %d ms" % bench),
+                "detail": i["warning"], "items": items}
 
     def _chip_calibration(self):
         ok, c = load_calibration(self.calib_path) if self.calib_path else (False, {})
@@ -136,7 +150,7 @@ class ControlApp:
                           self._chip_calibration()],
                 "frame": {"seq": f.seq if f else 0, "age_s": round(now - f.t, 2) if f else None,
                           "width": f.color.shape[1] if f else 0, "height": f.color.shape[0] if f else 0},
-                "detections": det, "detections_age_s": round(now - det["t"], 2) if det["t"] else None,
+                "detections": det, "counts": det.get("counts") or count_tools([]), "detections_age_s": round(now - det["t"], 2) if det["t"] else None,
                 "motion": False}
 
     # ------------------------------------------------------------------ pictures

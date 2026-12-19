@@ -6,7 +6,7 @@ import os
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEIGHTS_DIR = os.path.join(REPO, "model_test", "FirstWeightsTest")
 INFER_SCRIPT = os.path.join(WEIGHTS_DIR, "infer_robot.py")
-DEFAULT_WEIGHTS = "surgical_v1_best.pt"
+DEFAULT_WEIGHTS = "surgical_v2_best.pt"          # YOLO26s-seg, 6 tools, USB camera crops (v1 = old Eyes weights, --weights)
 
 
 class ModelError(Exception):

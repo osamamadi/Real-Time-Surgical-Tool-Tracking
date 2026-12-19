@@ -46,4 +46,11 @@ body { overflow: auto; }
 .safe { color: var(--green); font-weight: 700; }
 .poly { fill-opacity: .12; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .lab { font-weight: 800; font-size: 17px; paint-order: stroke; stroke: #000; stroke-width: 4px; stroke-linejoin: round; }
+.counts { width: 100%; border-collapse: collapse; margin: 0 0 14px; font-size: 18px; }
+.counts td { padding: 4px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+.counts .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; }
+.counts .n { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.counts tr.has td { color: var(--ink); }
+.counts tr.has .n { color: var(--green); }
+.croparea { fill: none; stroke: rgba(255, 255, 255, .45); stroke-width: 2; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; }
 @media (max-width: 1000px) { .stage { grid-template-columns: 1fr; } }

@@ -56,6 +56,13 @@
     var w = det.width || frame.width || 640, h = det.height || frame.height || 480;
     svg.setAttribute("viewBox", "0 0 " + w + " " + h);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (det.crop && det.crop.length === 4) {             // the area the model looks at (the training crop)
+      var r = document.createElementNS(NS, "rect");
+      r.setAttribute("x", det.crop[0]); r.setAttribute("y", det.crop[1]);
+      r.setAttribute("width", det.crop[2] - det.crop[0]); r.setAttribute("height", det.crop[3] - det.crop[1]);
+      r.setAttribute("class", "croparea");
+      svg.appendChild(r);
+    }
     det.detections.forEach(function (d) {
       var col = colorOf(d["class"]);
       if (d.polygon && d.polygon.length > 2) {
@@ -81,6 +88,17 @@
     $("none").hidden = det.detections.length > 0;
   }
 
+  function drawCounts(counts) {
+    var body = $("counts").tBodies[0]; body.textContent = "";
+    (counts || []).forEach(function (c) {
+      var tr = el("tr"); if (c.n) tr.className = "has";
+      var name = el("td"); var sw = el("span", "sw"); sw.style.background = colorOf(c["class"]);
+      name.appendChild(sw); name.appendChild(document.createTextNode(c["class"]));
+      tr.appendChild(name); tr.appendChild(el("td", "n", String(c.n)));
+      body.appendChild(tr);
+    });
+  }
+
   function render(s) {
     S = s;
     drawChips(s.chips); drawDetail();
@@ -94,7 +112,7 @@
     if (cam && !cam.ok) msgs.push("The camera is not streaming.");
     err.hidden = !msgs.length; err.textContent = msgs.join("  ");
     $("replay").hidden = !s.replay;
-    drawOverlay(s.detections, s.frame); drawTools(s.detections);
+    drawOverlay(s.detections, s.frame); drawTools(s.detections); drawCounts(s.counts);
     var age = s.detections_age_s;
     $("cap").textContent = s.frame.seq ? "picture " + s.frame.width + "x" + s.frame.height + "   detections " +
       (age == null ? "-" : age.toFixed(1) + " s old") + (s.detections.ms ? "   model " + Math.round(s.detections.ms) + " ms" : "") : "Waiting for the camera";

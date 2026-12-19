@@ -29,13 +29,28 @@ Chips (green = yes, red = no, grey = unknown, orange = yes but a warning; click 
 - **Gripper** (Robotiq): activated, fault, position 0-255, read from this PC at `robot_ip:63352`. If the driver cannot be read from
   here the chip says **unknown** (grey), never a guessed yes/no.
 - **Camera**: connected, USB 3 or not, fps, depth. On this PC the D415 is on USB 2.1 (640x480 at 30 fps works).
-- **Model**: which weights are loaded. Today: `model_test/FirstWeightsTest/surgical_v1_best.pt` = **TEMPORARY** (3 classes: stick,
-  scissors, round box; trained on the Eyes camera, another view; it does not know scissors_large, scissors_small, tweezers). The page shows
-  the warning. Not trained on USB pictures yet.
+- **Model**: the weights file name and its CPU time. Default: `model_test/FirstWeightsTest/surgical_v2_best.pt` (YOLO26s-seg, the 6
+  tools, trained on USB-camera pictures). At start the program checks the class names are exactly `0 stick, 1 scissors, 2 round box,
+  3 scissors_large, 4 scissors_small, 5 tweezers` and **refuses to start** (and prints the names) if not. It then times the model on a
+  saved picture (imgsz 640, average of 20 frames; about 127 ms on this laptop) and shows it on the chip. The old
+  `surgical_v1_best.pt` (3 classes, Eyes camera) is still there: `--weights surgical_v1_best.pt`, and then the page shows the
+  **TEMPORARY** warning.
+  **Crop:** v2 was trained on 565x356 crops of the 640x480 colour picture: x0,y0,x1,y1 = **39,31,604,387** (the tray area drawn on
+  /collect, `tray_brain/vision/dataset/raw_usb/crop.json`, used by `make_usb_pack.py`). The detector cuts the same crop before the model
+  and puts boxes, masks and outlines back in full-picture pixels, so they line up with the aligned depth. The crop is fixed in
+  `detector.py` (`TRAIN_CROP`): if /collect's crop is redrawn later, the page warns instead of following it. The page draws it as a
+  dashed box. Old Eyes weights run on the full picture.
+- **Count in this frame** (side box): how many of each of the 6 tools the newest detection found.
 - **Calibration**: camera -> robot, saved by stage 3 in `or_dashboard/data/camera_to_robot_usb.json`. "no" until then.
 
 The detector sits behind one interface (`detector.py`: `info()` and `detect(bgr)`): `--weights <file.pt>` swaps the weights (a path, or a
-file name in `model_test/FirstWeightsTest`); the trained YOLO26 drops in the same way.
+file name in `model_test/FirstWeightsTest`).
+
+Try it without the camera on the saved frames: `--camera replay --no-robot` plays `tray_brain/vision/dataset/raw_usb` (colour + aligned
+depth, read only), 5 s per picture (`--replay-hold`), step-0 / empty scenes skipped (`--no-replay-skip-empty` to keep them).
+Every saved frame at once: `python -m or_dashboard.batch_detect` -> `or_dashboard/data/batch_<weights>_<time>/` (a picture with masks +
+labels per frame, `counts.csv` with the count of each tool and the card's truth). Those are the training pictures, so a good match there
+checks the wiring, not the model.
 
 Code: `control.py` (page state + routes), `detector.py`, `robot_link.py` (RobotLink, GripperProbe), `replay_camera.py`, static `control.*`.
 

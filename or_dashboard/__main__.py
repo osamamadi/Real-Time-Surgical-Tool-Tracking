@@ -83,9 +83,14 @@ def parser():
     ap.add_argument("--dash-port", type=int, default=29999, help="robot status server port (default 29999)")
     ap.add_argument("--no-robot", action="store_true", help="do not listen on 50007 and do not talk to the robot")
     ap.add_argument("--camera", choices=("usb", "replay"), default="usb", help="usb (default) = the RealSense; replay = saved pictures")
-    ap.add_argument("--replay-folder", default=REPLAY_ROOT, help="replay: folder with saved shots (colour.png + depth_mm.png + intrinsics.json)")
+    ap.add_argument("--replay-folder", default=REPLAY_ROOT, help="replay: folder with saved shots (colour.png + depth_mm.png + intrinsics.json); "
+                                                                 "read only (default tray_brain/vision/dataset/raw_usb)")
+    ap.add_argument("--replay-hold", type=float, default=5.0, help="replay: seconds each saved picture stays on (default 5)")
+    ap.add_argument("--replay-skip-empty", action=argparse.BooleanOptionalAction, default=True,
+                    help="replay: skip the step-0 and empty-tray scenes (default on)")
     ap.add_argument("--weights", default=None, help="detection weights: a .pt path or a file name in model_test/FirstWeightsTest "
-                                                    "(default surgical_v1_best.pt = TEMPORARY, 3 classes, Eyes camera)")
+                                                    "(default surgical_v2_best.pt = 6 tools, USB crops; surgical_v1_best.pt = "
+                                                    "old TEMPORARY Eyes weights)")
     ap.add_argument("--conf", type=float, default=0.35, help="detection confidence threshold (default 0.35)")
     ap.add_argument("--no-model", action="store_true", help="do not load a detector (live picture only)")
     ap.add_argument("--data", default=DATA, help="folder for logs and the calibration file")
@@ -102,7 +107,8 @@ def parser():
 def open_camera(a):
     if a.camera == "replay":
         from .replay_camera import ReplayCamera
-        cam = ReplayCamera(a.replay_folder, say=lambda s: print("  " + s))
+        cam = ReplayCamera(a.replay_folder, hold_s=a.replay_hold, skip_empty=a.replay_skip_empty, say=lambda s: print("  " + s))
+        print("replay: %d saved pictures from %s, %.0f s each" % (len(cam.shots), a.replay_folder, a.replay_hold))
         try:
             cam.open()
         except RuntimeError as e:
@@ -130,8 +136,13 @@ def build(argv=None):
     say = lambda s: print("  " + s)                                          # noqa: E731
 
     cam = open_camera(a)
-    from .detector import DetectionLoop, NoDetector, make_detector
-    detector = NoDetector("started with --no-model") if a.no_model else make_detector(a.weights, a.conf, say=say)
+    from .detector import ClassNamesError, DetectionLoop, NoDetector, make_detector
+    try:
+        detector = NoDetector("started with --no-model") if a.no_model else make_detector(a.weights, a.conf, say=say)
+    except ClassNamesError as e:
+        cam.close()
+        log.close()
+        raise SystemExit("REFUSED TO START: %s" % e)
     loop = DetectionLoop(cam, detector)
 
     robot = gripper = None
@@ -199,7 +210,9 @@ def main(argv=None):
         for ip in lan_addresses():
             print("  from another screen: http://%s:%d" % (ip, a.port))
     info = app.detector.info()
-    print("  model:         %s" % (info["name"] if info["loaded"] else "NOT LOADED - " + info["error"]))
+    print("  model:         %s" % ((info["name"] + ("" if info.get("bench_ms") is None else ", %d ms per frame" % info["bench_ms"])
+                                    + ("" if not info.get("crop") else ", crop %s" % info["crop"]))
+                                   if info["loaded"] else "NOT LOADED - " + info["error"]))
     if info["warning"]:
         print("  WARNING:       %s" % info["warning"])
     if app.robot is not None:

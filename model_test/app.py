@@ -17,7 +17,7 @@ from PIL import Image, ImageOps
 ROOT = Path(__file__).resolve().parent
 WEIGHTS_DIR = ROOT / "FirstWeightsTest"
 TEST_IMAGES_DIR = WEIGHTS_DIR / "test_images"
-DEFAULT_WEIGHTS = "surgical_v1_best.pt"
+DEFAULT_WEIGHTS = "surgical_v2_best.pt"
 
 sys.dont_write_bytecode = True  # keep FirstWeightsTest untouched (no __pycache__)
 sys.path.insert(0, str(WEIGHTS_DIR))

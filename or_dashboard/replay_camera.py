@@ -1,7 +1,8 @@
 """A stand-in for the RealSense that plays back saved /collect shots (colour.png + depth_mm.png + intrinsics.json).
 For trying the control page without the camera (`--camera replay`) and for tests. Same reading interface as
 usb_camera.UsbCamera: newest(), wait_new(), alive(), fps, error, describe(), close(). NOT a real camera: the page says
-"REPLAY" whenever this is used.
+"REPLAY" whenever this is used. Read only: it never writes, moves or renames anything in the folder.
+skip_empty=True leaves out the step-0 / empty-tray scenes (folder names ending in _step0 or _empty) and camera_reference.
 """
 import glob
 import json
@@ -15,9 +16,14 @@ from .usb_camera import UsbFrame
 
 
 class ReplayCamera:
-    def __init__(self, folder, fps=10.0, hold_s=5.0, say=print):
+    def __init__(self, folder, fps=10.0, hold_s=5.0, say=print, skip_empty=False):
         self.folder, self.fps_wanted, self.hold_s, self.say = folder, fps, hold_s, say
         shots = sorted(glob.glob(os.path.join(folder, "**", "color.png"), recursive=True))
+        if skip_empty:
+            def empty(p):
+                parts = os.path.normpath(p).split(os.sep)
+                return "camera_reference" in parts or any(x.endswith(("_step0", "_empty")) for x in parts)
+            shots = [p for p in shots if not empty(p)]
         self.shots = [os.path.dirname(p) for p in shots if os.path.exists(os.path.join(os.path.dirname(p), "intrinsics.json"))]
         self._cv = threading.Condition()
         self._latest, self._seq, self._stop = None, 0, False

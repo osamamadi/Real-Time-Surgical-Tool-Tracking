@@ -7,15 +7,22 @@ Detected = class_id, class_name, score, box [x0, y0, x1, y1] (pixels), polygon [
 and mask (bool H x W, kept on this PC only; never sent to the page).
 
 Implementations:
-    YoloDetector  any ultralytics segmentation weights. Used today with the FIRST weights (model_test/FirstWeightsTest):
-                  3 classes, trained on the Eyes camera (another view), so `info()["warning"]` says so.
+    YoloDetector  any ultralytics segmentation weights. Default: surgical_v2_best.pt (YOLO26s-seg, the 6 tools, trained on
+                  565x356 crops of the 640x480 RealSense colour picture). Such USB weights get the SAME crop (TRAIN_CROP)
+                  before detection, and boxes / masks / outlines are put back in full-frame pixels so depth lines up.
+                  Their class names must be exactly EXPECTED_NAMES, else the program refuses to start (ClassNamesError).
+                  The old Eyes-camera weights (TEMPORARY_WEIGHTS, e.g. surgical_v1_best.pt) run on the full picture
+                  and `info()["warning"]` says they are temporary.
     NoDetector    nothing loaded; says why (wrong Python, weights missing ...). The page still shows the live picture.
 
-To plug in a new model: pass `--weights <file.pt>` (a full path, or a file name in model_test/FirstWeightsTest) - or write
+To plug in another model: pass `--weights <file.pt>` (a full path, or a file name in model_test/FirstWeightsTest) - or write
 another class with these two methods and return it from make_detector().
 
 DetectionLoop runs a detector in a background thread on the newest camera frame (the video itself never waits for it).
 """
+import glob
+import json
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -25,6 +32,56 @@ import numpy as np
 CLASSES = ("stick", "scissors", "round box", "scissors_large", "scissors_small", "tweezers")   # the 6 rigid tools
 TEMPORARY_WEIGHTS = {"surgical_v1_best.pt": "first weights, 3 classes, trained on the Eyes camera",
                      "surgical_v3_stick.pt": "stick only, trained on the Eyes camera"}
+EXPECTED_NAMES = {0: "stick", 1: "scissors", 2: "round box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers"}
+
+# The tray area the USB training pictures were cut to: x0, y0, x1, y1 on the 640 x 480 colour picture (565 x 356).
+# Source: tray_brain/vision/dataset/raw_usb/crop.json (drawn on /collect 2026-12-14), used by make_usb_pack.py for the
+# labelling packs; all 468 shots of 20261214 carry this same rect in shot.json. Fixed here ON PURPOSE: the weights are
+# tied to it, even if someone presses "Redo crop" on /collect later (then crop_check() warns).
+TRAIN_CROP = (39, 31, 604, 387)
+TRAIN_IMAGE = (640, 480)
+CROP_JSON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "tray_brain", "vision", "dataset", "raw_usb", "crop.json")
+BENCH_FRAMES = 20
+IMGSZ = 640                                  # what infer_robot.predict_clean uses
+
+
+class ClassNamesError(Exception):
+    """The weights do not have the 6 expected class names: the program must not start."""
+
+
+def check_names(names, weights_name):
+    """Raise ClassNamesError unless names == EXPECTED_NAMES exactly (ids and spelling)."""
+    got = {int(k): str(v) for k, v in dict(names).items()}
+    if got != EXPECTED_NAMES:
+        raise ClassNamesError("%s has the wrong class names. Expected %s, got %s" % (
+            weights_name, ", ".join("%d %s" % kv for kv in sorted(EXPECTED_NAMES.items())),
+            ", ".join("%d %s" % kv for kv in sorted(got.items())) or "none"))
+
+
+def crop_check(path=CROP_JSON):
+    """'' if /collect's saved crop is still the training crop, else a short warning (the camera view may have changed)."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            r = [int(v) for v in json.load(f)["rect"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    if tuple(r) != TRAIN_CROP:
+        return "The /collect crop (%s) is not the training crop %s: the camera or tray may have moved." % (r, list(TRAIN_CROP))
+    return ""
+
+
+def bench_picture():
+    """A real saved colour picture with tools for the speed test, else a black 640 x 480 picture."""
+    import cv2
+    root = os.path.dirname(CROP_JSON)
+    for p in sorted(glob.glob(os.path.join(root, "*", "scene_*", "shot_2", "color.png"))):
+        if "_step0" in p or "_empty" in p:
+            continue
+        img = cv2.imread(p, cv2.IMREAD_COLOR)
+        if img is not None and img.shape[:2] == (TRAIN_IMAGE[1], TRAIN_IMAGE[0]):
+            return img
+    return np.zeros((TRAIN_IMAGE[1], TRAIN_IMAGE[0], 3), np.uint8)
 
 
 def norm_name(name):
@@ -60,6 +117,15 @@ def mask_polygon(mask, max_points=60):
     return [[int(x), int(y)] for x, y in ap.reshape(-1, 2)]
 
 
+def count_tools(dets):
+    """[{"class": name, "n": count}] for the 6 tools, in CLASSES order (other names are added at the end)."""
+    n = {c: 0 for c in CLASSES}
+    for d in dets:
+        name = d.class_name if hasattr(d, "class_name") else d["class"]
+        n[name] = n.get(name, 0) + 1
+    return [{"class": c, "n": k} for c, k in n.items()]
+
+
 class NoDetector:
     """Nothing loaded. The reason is shown on the page."""
 
@@ -75,49 +141,95 @@ class NoDetector:
 
 class YoloDetector:
     """ultralytics segmentation weights, through vision_agent.model.Detector (which uses model_test/FirstWeightsTest/
-    infer_robot.py exactly as it is)."""
+    infer_robot.py exactly as it is: imgsz 640, conf 0.35, same-class mask-IoU de-dup 0.5)."""
 
-    def __init__(self, weights, conf=0.35):
+    crop = None                  # (x0, y0, x1, y1) or None = full picture
+    bench_ms = None              # model time, average of BENCH_FRAMES frames at load
+    crop_warning = ""
+
+    def __init__(self, weights, conf=0.35, bench_frames=BENCH_FRAMES, say=print):
         from vision_agent.model import Detector, ModelError            # noqa: F401  (ModelError is raised to the caller)
         self._d = Detector(weights, conf=conf)
         self.weights = self._d.weights
         self.name = self._d.name
         self.classes = [str(v) for _, v in sorted(self._d.names.items())]
         self.conf = conf
-        self._d.warm_up()
+        if self.name not in TEMPORARY_WEIGHTS:                         # USB weights: exact 6 names, training crop
+            check_names(self._d.names, self.name)
+            self.crop = TRAIN_CROP
+            self.crop_warning = crop_check()
+        self._d.warm_up(self._cut(np.zeros((TRAIN_IMAGE[1], TRAIN_IMAGE[0], 3), np.uint8)).shape)
+        if bench_frames:
+            self.bench_ms = self.benchmark(bench_picture(), bench_frames)
+            say("detector: %s, model time %.0f ms (average of %d frames, imgsz %d%s)" % (
+                self.name, self.bench_ms, bench_frames, IMGSZ, ", crop %s" % list(self.crop) if self.crop else ""))
+
+    def benchmark(self, bgr, frames=BENCH_FRAMES):
+        """Average model time (ms) over `frames` runs on one picture (the crop is cut first, as in detect)."""
+        part = self._cut(bgr)
+        t0 = time.perf_counter()
+        for _ in range(frames):
+            self._d(part)
+        return (time.perf_counter() - t0) * 1000.0 / frames
+
+    def _cut(self, bgr):
+        if self.crop is None:
+            return bgr
+        w, h = TRAIN_IMAGE
+        if bgr.shape[:2] != (h, w):
+            raise ValueError("picture is %dx%d but the training crop is for %dx%d" % (bgr.shape[1], bgr.shape[0], w, h))
+        x0, y0, x1, y1 = self.crop
+        return bgr[y0:y1, x0:x1]
 
     def info(self):
         known = {norm_name(c) for c in CLASSES}
         missing = [c for c in CLASSES if norm_name(c) not in {norm_name(x) for x in self.classes}]
         extra = [c for c in self.classes if norm_name(c) not in known]
         why = TEMPORARY_WEIGHTS.get(self.name)
-        warning = ""
+        warning = getattr(self, "crop_warning", "")
         if why or missing:
-            warning = "TEMPORARY model (%s). Knows %d of the 6 tools%s. Another camera view: expect misses and wrong names." % (
+            warning = (warning + " " if warning else "") + "TEMPORARY model (%s). Knows %d of the 6 tools%s. Another camera view: expect misses and wrong names." % (
                 why or "not trained on USB-camera pictures", len(CLASSES) - len(missing),
                 " - not: " + ", ".join(missing) if missing else "")
         if extra:
             warning += (" " if warning else "") + "Unknown class names in the weights: " + ", ".join(extra) + "."
         return {"name": self.name, "weights": self.weights, "classes": self.classes, "loaded": True, "warning": warning,
-                "error": "", "conf": self.conf}
+                "error": "", "conf": self.conf, "crop": list(self.crop) if self.crop else None,
+                "bench_ms": None if self.bench_ms is None else round(self.bench_ms), "bench_frames": BENCH_FRAMES,
+                "imgsz": IMGSZ}
 
     def detect(self, bgr):
+        """Detections in FULL-picture pixels: with a crop, the model sees only the crop and every box / mask / outline is
+        shifted back by (x0, y0), the mask padded to the full H x W (so it lines up with the aligned depth)."""
+        part = self._cut(bgr)
+        x0, y0 = (self.crop[0], self.crop[1]) if self.crop else (0, 0)
+        H, W = bgr.shape[:2]
+        ph, pw = part.shape[:2]
         out = []
-        for d in self._d(bgr):
-            mask = np.asarray(d["mask"], dtype=bool)
-            if mask.shape != bgr.shape[:2]:                              # retina masks are full size; be safe
+        for d in self._d(part):
+            m = np.asarray(d["mask"], dtype=bool)
+            if m.shape != (ph, pw):                                      # retina masks are input size; be safe
                 import cv2
-                mask = cv2.resize(mask.astype(np.uint8), (bgr.shape[1], bgr.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
-            out.append(Detected(int(d["class_id"]), str(d["class_name"]), float(d["conf"]), [float(v) for v in d["box"]],
-                                mask_polygon(mask), mask))
+                m = cv2.resize(m.astype(np.uint8), (pw, ph), interpolation=cv2.INTER_NEAREST) > 0
+            if self.crop:
+                mask = np.zeros((H, W), bool)
+                mask[y0:y0 + ph, x0:x0 + pw] = m
+            else:
+                mask = m
+            bx = [float(v) for v in d["box"]]
+            box = [bx[0] + x0, bx[1] + y0, bx[2] + x0, bx[3] + y0]
+            out.append(Detected(int(d["class_id"]), str(d["class_name"]), float(d["conf"]), box, mask_polygon(mask), mask))
         return out
 
 
-def make_detector(weights=None, conf=0.35, say=print):
-    """The detector for this run, or a NoDetector that says why not. Never raises."""
+def make_detector(weights=None, conf=0.35, say=print, bench_frames=BENCH_FRAMES):
+    """The detector for this run, or a NoDetector that says why not. Raises ONLY ClassNamesError (wrong weights: the
+    caller must refuse to start)."""
     from vision_agent.model import DEFAULT_WEIGHTS
     try:
-        return YoloDetector(weights or DEFAULT_WEIGHTS, conf=conf)
+        return YoloDetector(weights or DEFAULT_WEIGHTS, conf=conf, bench_frames=bench_frames, say=say)
+    except ClassNamesError:
+        raise
     except Exception as e:                                               # noqa: BLE001 - ModelError, missing ultralytics ...
         reason = str(e).splitlines()[0][:200] if str(e) else e.__class__.__name__
         say("detector: not loaded - " + reason)
@@ -130,7 +242,8 @@ class DetectionLoop:
     def __init__(self, camera, detector, min_gap=0.05):
         self.camera, self.detector, self.min_gap = camera, detector, min_gap
         self._lock = threading.Lock()
-        self._result = {"seq": 0, "t": 0.0, "detections": [], "ms": 0.0, "width": 0, "height": 0, "error": ""}
+        self._result = {"seq": 0, "t": 0.0, "detections": [], "ms": 0.0, "width": 0, "height": 0, "error": "",
+                        "crop": None, "counts": count_tools([])}
         self._dets = []
         self._stop = threading.Event()
         self._thread = None
@@ -163,7 +276,8 @@ class DetectionLoop:
             with self._lock:
                 self._dets = dets
                 self._result = {"seq": f.seq, "t": f.t, "detections": [d.to_json() for d in dets], "ms": round(ms, 0),
-                                "width": w, "height": h, "error": err}
+                                "width": w, "height": h, "error": err, "crop": getattr(self.detector, "crop", None),
+                                "counts": count_tools(dets)}
             self._stop.wait(self.min_gap)
 
     def result(self):
