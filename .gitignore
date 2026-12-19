@@ -35,7 +35,7 @@ tray_brain/vision/*.pt
 archive/
 
 # Local Python venv for the test app
-.venv/
+.venv*/
 # Vision agent: CSV logs
 vision_agent/logs/
 # Installers (Intel RealSense SDK / Viewer)

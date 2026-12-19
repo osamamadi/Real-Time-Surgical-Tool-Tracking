@@ -1,0 +1,10 @@
+# The app (python -m or_dashboard), the tools, the robot tools and the tests (unittest: nothing extra).
+# Python 3.12. Install torch CPU first, from the PyTorch index:
+#   .venv\Scripts\python -m pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+#   .venv\Scripts\python -m pip install -r requirements.txt
+numpy==2.5.4
+opencv-python==5.1.0.95
+ultralytics==8.4.216
+torch==2.15.0
+torchvision==0.29.2
+pyrealsense2==2.59.2.11152
