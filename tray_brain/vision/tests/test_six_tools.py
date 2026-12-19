@@ -33,7 +33,7 @@ class Registry(unittest.TestCase):
         self.assertEqual([common.TOOLS[t]["type"] for t in NAMES], list(range(1, 7)))
 
     def test_tools_json_and_the_collect_registry_agree(self):
-        from or_dashboard import collect_plan as P
+        from or_dashboard.collect import plan as P
         with open(os.path.join(os.path.dirname(VISION), "tools.json")) as f:
             tj = json.load(f)["tools"]
         for t in NAMES:

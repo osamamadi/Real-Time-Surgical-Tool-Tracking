@@ -13,7 +13,7 @@ import json
 import math
 import os
 
-from . import collect_plan as P
+from . import plan as P
 
 THR_FLOOR = 5.0           # dE: the difference picture below this is noise
 THR_CAP = 22.0

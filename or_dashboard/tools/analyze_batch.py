@@ -1,6 +1,6 @@
 """Read a batch_detect run (counts.csv) and say how good the counts are, split by the training set's scene groups.
 
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.analyze_batch or_dashboard\\data\\batch_surgical_v2_best_<time>
+    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.analyze_batch or_dashboard\\data\\batch_surgical_v2_best_<time>
 
 Writes next to counts.csv: analysis.md, wrong_test.jpg (every wrong TEST frame), wrong_clutter_stacked.jpg (20 wrong frames
 from clutter / stacked, any group). Each tile = the batch picture (masks + labels) with card truth vs. detected written under it.
@@ -171,7 +171,7 @@ def analyse(run_dir, n_hard=20):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python -m or_dashboard.analyze_batch", description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="python -m or_dashboard.tools.analyze_batch", description=__doc__.splitlines()[0])
     ap.add_argument("run_dir", help="a batch_detect output folder (has counts.csv and pictures/)")
     a = ap.parse_args(argv)
     if not os.path.isfile(os.path.join(a.run_dir, "counts.csv")):

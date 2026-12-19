@@ -7,14 +7,14 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
-from brain import Brain, Detection, Action, rotvec_to_yaw_deg          # noqa: E402
-from brain.geometry import seg_seg, threads, pair_gap                    # noqa: E402
-from brain.memory import Memory                                         # noqa: E402
-from brain.planner import Params, Problem, solve                        # noqa: E402
-from brain.tools import ToolSpec, world_shape                           # noqa: E402
-from brain.world import hungarian, merge_shots, Cfg                     # noqa: E402
+from or_dashboard.brain import Brain, Detection, Action, rotvec_to_yaw_deg          # noqa: E402
+from or_dashboard.brain.geometry import seg_seg, threads, pair_gap                    # noqa: E402
+from or_dashboard.brain.memory import Memory                                         # noqa: E402
+from or_dashboard.brain.planner import Params, Problem, solve                        # noqa: E402
+from or_dashboard.brain.tools import ToolSpec, world_shape                           # noqa: E402
+from or_dashboard.brain.world import hungarian, merge_shots, Cfg                     # noqa: E402
 
 SCISSORS = {"name": "scissors", "kind": "ring_handle", "length": 145, "width": 9, "ring_d": 27, "calibrated": True}
 STICK = {"name": "stick", "kind": "straight", "length": 150, "width": 6, "symmetry": 180, "calibrated": True}
@@ -298,8 +298,8 @@ class Learning(unittest.TestCase):
 
 class EndToEnd(unittest.TestCase):
     def test_clears_simulated_trays(self):
-        from sim.benchmark import episode
-        from brain.memory import Memory as M
+        from or_dashboard.brain.sim.benchmark import episode
+        from or_dashboard.brain.memory import Memory as M
         mem = M()
         for seed in range(25):
             r = episode("brain", seed, n=5, tray=(260.0, 190.0), caps=("pick", "extract"), mem=mem)

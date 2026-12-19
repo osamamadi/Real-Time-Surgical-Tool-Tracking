@@ -15,7 +15,7 @@ import cv2                                                       # noqa: E402
 import numpy as np                                               # noqa: E402
 
 import or_dashboard                                              # noqa: E402,F401
-from or_dashboard import batch_detect as B                       # noqa: E402
+from or_dashboard.tools import batch_detect as B                       # noqa: E402
 from or_dashboard import control as C                            # noqa: E402
 from or_dashboard import detector as D                           # noqa: E402
 from or_dashboard.camera.replay_camera import ReplayCamera              # noqa: E402

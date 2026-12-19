@@ -1,4 +1,4 @@
-"""Shared settings for deploy.py (and or_dashboard, which reads ROBOT_IP). Secrets and IPs come from .env (never committed)."""
+"""Shared settings for deploy.py, tcp_offset.py and the app (which reads ROBOT_IP). Secrets and IPs come from .env (never committed)."""
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -11,7 +11,21 @@ PROGRAM = "/programs/test.urp"
 DASH_PORT = 29999
 LISTEN_PORT = 50007
 
+DEFAULT_ROBOT_IP = "192.168.1.2"
+
 REQUIRED = ("ROBOT_IP", "ROBOT_SSH_USER", "ROBOT_SSH_PASSWORD", "ROBOT_SSH_PORT", "PC_IP")
+
+
+def robot_ip():
+    """Only ROBOT_IP from .env (nothing else in that file is read or shown); None if there is no .env or no value."""
+    try:
+        with open(ENV_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip().startswith("ROBOT_IP="):
+                    return line.split("=", 1)[1].strip() or None
+    except OSError:
+        pass
+    return None
 
 
 def load_env(required=REQUIRED):

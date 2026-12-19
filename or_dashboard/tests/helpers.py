@@ -7,7 +7,7 @@ import time
 import cv2
 import numpy as np
 
-from or_dashboard import collect_plan as P
+from or_dashboard.collect import plan as P
 from or_dashboard.camera import usb_camera as U
 
 # ---------------------------------------------------------------------------------------------------------------- waiting, ports

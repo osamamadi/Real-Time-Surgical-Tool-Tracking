@@ -11,11 +11,11 @@ import threading
 import time
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
-import advisor                                              # noqa: E402
-from sim.benchmark import true_specs                        # noqa: E402
-from sim.simulator import TraySim, Truth                    # noqa: E402
+from or_dashboard.brain import advisor                                              # noqa: E402
+from or_dashboard.brain.sim.benchmark import true_specs                        # noqa: E402
+from or_dashboard.brain.sim.simulator import TraySim, Truth                    # noqa: E402
 
 
 def item_line(d):

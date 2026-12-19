@@ -14,7 +14,6 @@ import unittest
 from .urscript_fake import (ACTIVE_TCP, CAMERA, DOWN, REPO, P, ScriptRobot, _apply, _matrix, joints_of,
                             pose_trans, strip_comment)
 
-sys.path.insert(0, os.path.join(REPO, "tray_brain"))
 sys.path.insert(0, os.path.join(REPO, "robot"))
 import gripper_test                                              # noqa: E402
 from ports import listen                                         # noqa: E402

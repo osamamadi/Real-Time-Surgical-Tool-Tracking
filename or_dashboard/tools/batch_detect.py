@@ -1,9 +1,9 @@
 """Run the detector on EVERY saved USB frame (tray_brain/vision/dataset/raw_usb) and save, per frame, a picture with the
 masks + labels and one CSV row with the count of each tool. Read only on the dataset: nothing there is written or moved.
 
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.batch_detect
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.batch_detect --weights surgical_v1_best.pt --limit 30
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.batch_detect --split test,val --imgsz 480
+    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.batch_detect
+    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.batch_detect --weights surgical_v1_best.pt --limit 30
+    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.tools.batch_detect --split test,val --imgsz 480
 
 Uses the same YoloDetector as the control page (same crop, same conf 0.35, same de-dup), so what you see here is what
 the page sees. Output (default): or_dashboard/data/batch_<weights>_<time>/  pictures/*.jpg + counts.csv
@@ -21,8 +21,8 @@ import os
 import sys
 import time
 
-from . import DATA, REPO                          # noqa: F401  (importing the package puts tray_brain on the path)
-from .detector import CLASSES, ClassNamesError, YoloDetector
+from .. import DATA, REPO                          # noqa: F401
+from ..detector import CLASSES, ClassNamesError, YoloDetector
 
 RAW_USB = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
 COLORS = [(255, 170, 90), (139, 210, 63), (58, 162, 255), (217, 122, 255), (255, 160, 201), (77, 225, 255)]   # BGR
@@ -115,7 +115,7 @@ def run(detector, root, out_dir, limit=None, say=print, scenes=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python -m or_dashboard.batch_detect", description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="python -m or_dashboard.tools.batch_detect", description=__doc__.splitlines()[0])
     ap.add_argument("--weights", default=None, help="default: the dashboard default (surgical_v2_best.pt)")
     ap.add_argument("--root", default=RAW_USB, help="saved frames (read only; default tray_brain/vision/dataset/raw_usb)")
     ap.add_argument("--out", default=None, help="output folder (default or_dashboard/data/batch_<weights>_<time>)")
@@ -132,7 +132,7 @@ def main(argv=None):
             scenes = set().union(*(groups[g.strip().lower()] for g in a.split.split(",")))
         except KeyError:
             sys.exit("--split takes test, val or test,val")
-    from .detector import DEFAULT_WEIGHTS
+    from ..detector import DEFAULT_WEIGHTS
     weights = a.weights or DEFAULT_WEIGHTS
     try:
         det = YoloDetector(weights, conf=a.conf, bench_frames=20, imgsz=a.imgsz)

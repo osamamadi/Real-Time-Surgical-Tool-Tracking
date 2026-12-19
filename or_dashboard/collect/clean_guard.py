@@ -33,8 +33,8 @@
    (tools only partly visible to Eyes): 90 % of unmoved scenes are caught, 3.5 % of rearranged ones are wrongly called
    "same". It is only a warning (Save anyway / Discard), never a block.
 
-    python -m or_dashboard.clean_guard check <picture.jpg> [...]       verdict + the numbers (frame found -> only inside the crop)
-    python -m or_dashboard.clean_guard diff <sceneA_folder> <sceneB_folder>   same-scene number for two saved scenes
+    python -m or_dashboard.collect.clean_guard check <picture.jpg> [...]       verdict + the numbers (frame found -> only inside the crop)
+    python -m or_dashboard.collect.clean_guard diff <sceneA_folder> <sceneB_folder>   same-scene number for two saved scenes
 """
 import os
 import sys

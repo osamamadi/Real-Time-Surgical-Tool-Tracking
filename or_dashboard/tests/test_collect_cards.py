@@ -13,8 +13,8 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import or_dashboard                                          # noqa: E402,F401
-from or_dashboard import collect_plan as P                   # noqa: E402
-from or_dashboard.collect_usb import UsbCollector            # noqa: E402
+from or_dashboard.collect import plan as P                   # noqa: E402
+from or_dashboard.collect.usb import UsbCollector            # noqa: E402
 from or_dashboard.tests.helpers import BGR, CROP, FakeUsbCam, Log, seed_profiles   # noqa: E402
 
 

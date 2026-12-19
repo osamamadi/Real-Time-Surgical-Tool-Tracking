@@ -4,12 +4,12 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
-from brain import Brain, Detection                          # noqa: E402
-from brain.geometry import caps_gap                          # noqa: E402
-from brain.planner import Problem, solve                     # noqa: E402
-from brain.tools import ToolSpec, world_shape                # noqa: E402
+from or_dashboard.brain import Brain, Detection                          # noqa: E402
+from or_dashboard.brain.geometry import caps_gap                          # noqa: E402
+from or_dashboard.brain.planner import Problem, solve                     # noqa: E402
+from or_dashboard.brain.tools import ToolSpec, world_shape                # noqa: E402
 
 BOX = {"name": "round box", "kind": "round", "diameter": 50, "calibrated": True}
 STICK = {"name": "stick", "kind": "straight", "length": 150, "width": 6, "symmetry": 180, "calibrated": True}

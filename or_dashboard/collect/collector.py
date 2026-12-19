@@ -36,7 +36,8 @@ import shutil
 import threading
 import time
 
-from . import REPO, clean_guard, collect_plan as P, collect_profile as PR
+from .. import REPO
+from . import clean_guard, plan as P, profile as PR
 
 VISION = os.path.join(REPO, "tray_brain", "vision")
 

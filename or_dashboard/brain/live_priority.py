@@ -22,12 +22,12 @@ import os
 import re
 import time
 
-import advisor as A
-import priority as P
-from brain import Brain, Action
-from brain.tools import GRIPPER, ToolSpec
-from ports import PortBusy, listen
-from robot_guard import SafetyViolation, guarded_send
+from . import advisor as A
+from . import priority as P
+from . import Brain, Action
+from .tools import GRIPPER, ToolSpec
+from robot.ports import PortBusy, listen
+from robot.robot_guard import SafetyViolation, guarded_send
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EV_RE = re.compile(r"^EV look=(\d+) (\w+)=(.*)$")

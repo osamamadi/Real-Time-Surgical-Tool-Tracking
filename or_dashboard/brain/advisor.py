@@ -23,11 +23,11 @@ import socket
 import sys
 import time
 
-from brain import Brain, Detection, rotvec_to_yaw_deg
-from brain.tools import ToolSpec
-from brain.world import merge_shots
-from ports import PortBusy, listen
-from robot_guard import guarded_send
+from . import Brain, Detection, rotvec_to_yaw_deg
+from .tools import ToolSpec
+from .world import merge_shots
+from robot.ports import PortBusy, listen
+from robot.robot_guard import guarded_send
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROBOT_IP = "192.168.1.2"

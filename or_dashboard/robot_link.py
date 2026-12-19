@@ -3,7 +3,7 @@
 RobotLink
     - owns port 50007 (exclusive; if another program holds it the page says so and the rest keeps working),
     - accepts the robot's connection (only from the robot's IP), reads its greeting and the script version,
-    - asks PING every few seconds (through tray_brain/robot_guard.py: only PING / QUIT leave this PC in this stage),
+    - asks PING every few seconds (through robot/robot_guard.py: only PING / QUIT leave this PC in this stage),
     - reads the dashboard server (29999: robotmode / safetystatus / programState; status questions only).
 
 GripperProbe
@@ -15,8 +15,8 @@ import socket
 import threading
 import time
 
-from ports import PortBusy, listen                # tray_brain/ports.py (on the path through the package)
-from robot_guard import GRIPPER_READ_WORDS, SafetyViolation, guarded_gripper_get, guarded_send   # tray_brain/robot_guard.py
+from robot.ports import PortBusy, listen
+from robot.robot_guard import GRIPPER_READ_WORDS, SafetyViolation, guarded_gripper_get, guarded_send
 
 
 VERSION_RE = re.compile(r"\bv\d+-[a-z0-9][a-z0-9-]*")

@@ -309,7 +309,7 @@ def main():
         step(n, label, "OK", f"{len(paths)} Script nodes")
 
         if not args.reload:
-            print("Done. Start the PC program (python -m or_dashboard --source robot), then press Play on the tablet.")
+            print("Done. Start the PC program (python -m or_dashboard), then press Play on the tablet.")
             return 0
 
         n, label = 10, "Reload test.urp"
@@ -323,7 +323,7 @@ def main():
             raise Stop(f"the robot refused to reload the program: '{reply}'. The files ARE uploaded and "
                        "the next Play will use them; --reload only works with the tablet in Remote Control mode.")
         step(n, label, "OK", reply)
-        print("Done. Start the PC program (python -m or_dashboard --source robot), then press Play on the tablet.")
+        print("Done. Start the PC program (python -m or_dashboard), then press Play on the tablet.")
         return 0
 
     except Stop as e:

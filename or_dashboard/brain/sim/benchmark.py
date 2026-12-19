@@ -15,9 +15,9 @@ import random
 import sys
 import time
 
-from brain import Brain, Action
-from brain.tools import ToolSpec
-from sim.simulator import TraySim, Truth
+from .. import Brain, Action
+from ..tools import ToolSpec
+from .simulator import TraySim, Truth
 
 HUMAN = 5.0     # one human assist is counted as this many robot steps (same number the planner uses)
 
@@ -240,7 +240,7 @@ def summarise(rows):
 
 
 def table(title, policies, episodes, quiet=False, **kw):
-    from brain.memory import Memory
+    from ..memory import Memory
     if not quiet:
         print("\n" + title)
         print("  %-14s %8s %8s %8s %8s %9s %8s %10s" % ("policy", "cost", "robot", "human", "failed", "perfect%",
@@ -259,7 +259,7 @@ def table(title, policies, episodes, quiet=False, **kw):
 
 def honesty(episodes, **kw):
     """Are the brain's percentages honest? Compare what it believed with what was true / what happened."""
-    from brain.memory import Memory
+    from ..memory import Memory
     DIAG["pairs"], DIAG["attempts"] = [], []
     mem = Memory()
     for seed in range(episodes):

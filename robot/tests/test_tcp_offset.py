@@ -12,8 +12,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 
 import numpy as np                                               # noqa: E402
 
-import or_dashboard                                              # noqa: E402,F401
-from or_dashboard import tcp_offset as T                         # noqa: E402
+from robot import tcp_offset as T                         # noqa: E402
 
 
 def packet(q, tcp, size=1220):

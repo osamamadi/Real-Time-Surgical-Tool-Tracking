@@ -20,9 +20,9 @@ import time
 
 import numpy as np
 
-from . import collect_plan as P
-from .camera import usb_camera as U
-from .collect import MOVED_TILES, SCENE_WORD, Collector, _now
+from . import plan as P
+from ..camera import usb_camera as U
+from .collector import MOVED_TILES, SCENE_WORD, Collector, _now
 
 MIN_CROP = (120, 90)             # px: a smaller rectangle cannot hold a tool
 SETTLE_S = 0.3                   # READY / Start -> the first picture: just long enough for the hand to leave the view

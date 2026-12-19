@@ -8,15 +8,15 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
-import advisor                                              # noqa: E402
-from brain import Brain, Detection                          # noqa: E402
-from brain.geometry import pair_gap                         # noqa: E402
-from brain.tools import ToolSpec, ToolLibrary, world_shape  # noqa: E402
-from sim.benchmark import or_kit_specs                      # noqa: E402
-from sim.simulator import TraySim, Truth                    # noqa: E402
-from tests.test_advisor import FakeRobot                    # noqa: E402
+from or_dashboard.brain import advisor                                              # noqa: E402
+from or_dashboard.brain import Brain, Detection                          # noqa: E402
+from or_dashboard.brain.geometry import pair_gap                         # noqa: E402
+from or_dashboard.brain.tools import ToolSpec, ToolLibrary, world_shape  # noqa: E402
+from or_dashboard.brain.sim.benchmark import or_kit_specs                      # noqa: E402
+from or_dashboard.brain.sim.simulator import TraySim, Truth                    # noqa: E402
+from or_dashboard.tests.brain.test_advisor import FakeRobot                    # noqa: E402
 
 BOX = {"name": "round box", "kind": "round", "diameter": 50, "calibrated": True}
 STICK = {"name": "stick", "kind": "straight", "length": 150, "width": 6, "symmetry": 180, "calibrated": True}

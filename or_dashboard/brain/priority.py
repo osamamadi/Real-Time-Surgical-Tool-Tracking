@@ -6,8 +6,8 @@ Every function takes the Brain and its last Report. name_of(type) -> tool name; 
 """
 import math
 
-from brain.planner import explain
-from brain.world import merge_shots
+from .planner import explain
+from .world import merge_shots
 
 SAFE_R = 400.0
 ACTION_WORD = {"pick": "pick", "extract": "slide-out", "push": "push", "human": "ask a human"}
@@ -224,7 +224,7 @@ def count_line(brain, rep, name_of=None):
 
 def tools_json(lib):
     """The tools snapshot written at the start of every session (names + taught shapes)."""
-    from brain.tools import GRIPPER
+    from .tools import GRIPPER
     return {"gripper": dict(GRIPPER), "tools": {str(k): s.to_dict() for k, s in sorted(lib.specs.items())
                                                 if s.name != "type%d" % k or s.calibrated}}
 

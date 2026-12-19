@@ -12,27 +12,14 @@ import datetime
 import os
 import sys
 
-from . import DATA, REPO, TRAY_BRAIN             # noqa: F401  (importing the package puts tray_brain on the path)
+from . import DATA, REPO                         # noqa: F401
 from .server import serve
 from .looklog import LookLog
 from .thresholds import MODEL_CONF, Thresholds
 from .detector import DEFAULT_WEIGHTS, WEIGHTS_DIR
 
-ROBOT_IP = "192.168.1.2"
+from robot.config import DEFAULT_ROBOT_IP as ROBOT_IP, robot_ip as robot_ip_from_env   # only ROBOT_IP is read from robot/.env
 REPLAY_ROOT = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
-
-
-def robot_ip_from_env():
-    """Only ROBOT_IP is read from robot/.env; nothing else in that file is touched or shown."""
-    path = os.path.join(REPO, "robot", ".env")
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            for line in f:
-                if line.strip().startswith("ROBOT_IP="):
-                    return line.split("=", 1)[1].strip() or None
-    except OSError:
-        pass
-    return None
 
 
 class NoCamera:
@@ -166,8 +153,8 @@ def build(argv=None):
                      loader=None if a.no_model else (lambda path: YoloDetector(path, conf=a.conf, say=say)))
 
     if cam.alive():                                    # /collect and /usb need a real stream
-        from .collect import RAW
-        from .collect_usb import UsbCollector, mark_eyes_dataset
+        from .collect.collector import RAW
+        from .collect.usb import UsbCollector, mark_eyes_dataset
         from .camera.usb_camera import UsbLive
         if a.camera == "replay":                       # never write into the real dataset from a replay
             usb_root = os.path.join(a.data, "replay_collect", "raw_usb")
@@ -180,7 +167,7 @@ def build(argv=None):
                                      profiles_path=os.path.join(os.path.dirname(usb_root), "tool_profiles_usb.json"))
         app.usb = UsbLive(cam, crop=lambda: app.collector.rect)
 
-    from ports import PortBusy, busy_message, is_busy_error
+    from robot.ports import PortBusy, busy_message, is_busy_error
     try:
         httpd = serve(app, a.host, a.port)
     except OSError as e:
@@ -197,7 +184,7 @@ def main(argv=None):
         sys.stdout.reconfigure(line_buffering=True)
     except (AttributeError, ValueError):
         pass
-    from ports import PortBusy
+    from robot.ports import PortBusy
     try:
         a, app, httpd, cam, log = build(argv)
     except PortBusy as e:

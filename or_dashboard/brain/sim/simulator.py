@@ -8,9 +8,9 @@ on purpose, so a good score here cannot come from the two agreeing by constructi
 import math
 from itertools import combinations
 
-from brain.geometry import pair_gap, caps_gap, covered_fraction, threads, point_gap
-from brain.tools import world_shape
-from brain.world import Detection
+from ..geometry import pair_gap, caps_gap, covered_fraction, threads, point_gap
+from ..tools import world_shape
+from ..world import Detection
 
 
 class Truth:

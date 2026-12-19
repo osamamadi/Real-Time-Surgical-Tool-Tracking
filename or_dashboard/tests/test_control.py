@@ -213,7 +213,7 @@ class GripperProbeTest(unittest.TestCase):
         self.assertEqual(st["fault"], 5)
 
     def test_a_word_outside_the_list_is_never_written(self):
-        from robot_guard import SafetyViolation
+        from robot.robot_guard import SafetyViolation
         with self.assertRaises(SafetyViolation):
             RL.GripperProbe._get(None, None, "SET")
 
@@ -410,24 +410,6 @@ class StartsTest(unittest.TestCase):
         self.assertIn("Dashboard running (stage 1", text)
         self.assertIn("NOT LOADED - started with --no-model", text)
         self.assertIn("/collect", text)
-
-
-class GuardTest(unittest.TestCase):
-    def test_gripper_guard_sends_only_get_of_known_words(self):
-        from robot_guard import SafetyViolation, guarded_gripper_get
-
-        class Conn:
-            sent = []
-
-            def sendall(self, b):
-                self.sent.append(b)
-        c = Conn()
-        guarded_gripper_get(c, "POS")
-        self.assertEqual(c.sent, [b"GET POS\n"])
-        for bad in ("SET", "SET POS 255", "GTO", "pos", "POS 1", ""):
-            with self.assertRaises(SafetyViolation):
-                guarded_gripper_get(c, bad)
-        self.assertEqual(len(c.sent), 1)
 
 
 class ReplayCameraTest(unittest.TestCase):

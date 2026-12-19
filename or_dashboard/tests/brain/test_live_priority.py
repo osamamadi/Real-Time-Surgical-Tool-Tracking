@@ -12,14 +12,14 @@ import threading
 import time
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
-import advisor                                              # noqa: E402
-import live_priority as LP                                  # noqa: E402
-from robot_guard import ALLOWED_COMMANDS, SafetyViolation, guarded_send   # noqa: E402
-from sim.benchmark import or_kit_specs                      # noqa: E402
-from sim.simulator import TraySim, Truth                    # noqa: E402
-from tests.test_advisor import item_line                    # noqa: E402
+from or_dashboard.brain import advisor                                              # noqa: E402
+from or_dashboard.brain import live_priority as LP                                  # noqa: E402
+from robot.robot_guard import ALLOWED_COMMANDS, SafetyViolation, guarded_send   # noqa: E402
+from or_dashboard.brain.sim.benchmark import or_kit_specs                      # noqa: E402
+from or_dashboard.brain.sim.simulator import TraySim, Truth                    # noqa: E402
+from or_dashboard.tests.brain.test_advisor import item_line                    # noqa: E402
 
 
 class RecordingConn:
@@ -60,7 +60,7 @@ class Guard(unittest.TestCase):
         self.assertEqual(c.sent, [b"<HOME>\n", b"<HOVER#10#L123#>\n", b"<PLACE#8#>\n", b"<LOCATE>\n"])
 
     def test_no_other_socket_writes_in_the_pc_programs(self):
-        here = os.path.join(os.path.dirname(__file__), "..")
+        here = os.path.join(os.path.dirname(__file__), "..", "..", "brain")
         for fn in ("live_priority.py", "advisor.py"):
             with open(os.path.join(here, fn), encoding="utf-8") as f:
                 src = f.read()

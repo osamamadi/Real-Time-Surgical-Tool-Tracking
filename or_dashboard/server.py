@@ -2,7 +2,7 @@
 /collect links to) and a JSON API.
 
     /            the main page: status items, live video with the detected tools, the tool count (control.py)
-    /collect     collect training pictures with the USB camera (collect_usb.py)
+    /collect     collect training pictures with the USB camera (collect/usb.py)
     /usb         camera check, colour + depth side by side (linked from /collect)
 
 /api/control/* and /control/* belong to the main page (control.py). /api/collect/* and /collect/pic belong to /collect,

@@ -4,14 +4,14 @@ READ ONLY, two sources:
 
 1. MAIN: RTDE (port 30004), output field `tcp_offset` = the robot's own active TCP offset (x y z rx ry rz, m / rad), exact.
    Only OUTPUTS are set up (never inputs) and nothing is sent to the robot program: the PC sends protocol-version, setup-outputs,
-   start and pause, through tray_brain/robot_guard.py (`guarded_rtde_send` refuses every other packet type). If this robot's
+   start and pause, through robot/robot_guard.py (`guarded_rtde_send` refuses every other packet type). If this robot's
    software does not have the field, the controller answers NOT_FOUND and we go to 2.
 2. FALLBACK, labelled ESTIMATE: one read of the real-time port 30013 (nothing is sent). It holds the joint angles and the
    active TCP pose; the flange pose follows from the NOMINAL UR3e kinematics, so  offset = inverse(flange) * TCP pose.
    The robot uses its own calibrated kinematics, so this is good to about 1-2 mm only.
 
-    python -m or_dashboard.tcp_offset                 print the offset and where it came from (robot IP from robot/.env)
-    python -m or_dashboard.tcp_offset --measured 0 0 174     also compare with the measured offset (mm)
+    python -m robot.tcp_offset                        print the offset and where it came from (robot IP from robot/.env)
+    python -m robot.tcp_offset --measured 0 0 174            also compare with the measured offset (mm)
 
 Stage 3 wizard rule: it asks for the MEASURED flange-to-fingertip offset (x y z in mm) and refuses to start when
 the active offset differs from it by more than TOL_MM (2 mm).
@@ -25,7 +25,7 @@ import time
 
 import numpy as np
 
-from robot_guard import guarded_rtde_send        # tray_brain/robot_guard.py (on the path through the package)
+from robot.robot_guard import guarded_rtde_send
 
 STATE_PORT = 30013
 RTDE_PORT = 30004
@@ -209,8 +209,8 @@ def main(argv=None):
     ap.add_argument("--ip", default=None, help="default: ROBOT_IP from robot/.env")
     ap.add_argument("--measured", nargs=3, type=float, metavar=("X", "Y", "Z"), help="your measured flange-to-fingertip offset, mm")
     a = ap.parse_args(argv)
-    from .__main__ import ROBOT_IP, robot_ip_from_env
-    ip = a.ip or robot_ip_from_env() or ROBOT_IP
+    from .config import DEFAULT_ROBOT_IP, robot_ip
+    ip = a.ip or robot_ip() or DEFAULT_ROBOT_IP
     try:
         r = read_active_offset(ip)
     except (OSError, ConnectionError) as e:

@@ -14,9 +14,9 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 import or_dashboard                                          # noqa: E402,F401
-from or_dashboard import collect_plan as P                   # noqa: E402
+from or_dashboard.collect import plan as P                   # noqa: E402
 from or_dashboard.camera import usb_camera as U                     # noqa: E402
-from or_dashboard.collect_usb import UsbCollector, mark_eyes_dataset   # noqa: E402
+from or_dashboard.collect.usb import UsbCollector, mark_eyes_dataset   # noqa: E402
 from or_dashboard.tests.helpers import CROP, INTR, FakeUsbCam, Log   # noqa: E402,F401
 import cv2                                               # noqa: E402
 import numpy as np                                       # noqa: E402
