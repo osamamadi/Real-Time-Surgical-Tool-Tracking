@@ -1,8 +1,8 @@
 """USB-camera dataset: the full backup zip, and the labelling packs for two people (half and half).
 
-    python make_usb_pack.py backup                       -> ~/Desktop/collect_usb_<day>.zip   (everything of the day + the step-0 profiles)
-    python make_usb_pack.py pack --names Osama Qassem   -> ~/Desktop/annotation_pack_<name>_<day>.zip  (one zip per person)
-    python make_usb_pack.py roboflow                     -> ~/Desktop/roboflow_upload_usb_<day>/<name>/*.png (+ a zip per name, + cards_<name>.csv)
+    python labelling/make_usb_pack.py backup                       -> ~/Desktop/collect_usb_<day>.zip   (everything of the day + the step-0 profiles)
+    python labelling/make_usb_pack.py pack --names Osama Qassem   -> ~/Desktop/annotation_pack_<name>_<day>.zip  (one zip per person)
+    python labelling/make_usb_pack.py roboflow                     -> ~/Desktop/roboflow_upload_usb_<day>/<name>/*.png (+ a zip per name, + cards_<name>.csv)
                                                             the SAME halves, images only (what Roboflow wants), one batch per person
 
 The pack: ONE picture per scene (the middle shot), cut to the tray area (the crop saved in raw_usb/crop.json) so the labels are
@@ -24,13 +24,68 @@ import zipfile
 import cv2
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))                    # the repo folder: or_dashboard.paths says where the data is
 
-from make_annotation_pack import CLASS_HELP, COLORS, README   # noqa: E402
+from or_dashboard import paths                                # noqa: E402
 
-DATASET = os.path.join(HERE, "dataset")
-RAW_USB = os.path.join(DATASET, "raw_usb")
-PROFILES = os.path.join(DATASET, "tool_profiles_usb.json")
+# the 6 classes as the annotator sees them (copied from the old make_annotation_pack.py, 2026-12-19 cleanup)
+COLORS = {"stick": "#ff9f28", "scissors": "#f04646", "round box": "#3cc83c", "scissors_large": "#ff7a1e",
+          "scissors_small": "#c83cc8", "tweezers": "#28dcdc"}
+CLASS_HELP = [("stick", "thin straight metal rod"), ("scissors", "the scissors / clamp with two rings and two blades"),
+              ("round box", "the round turquoise dish"), ("scissors_large", "the BIG ring tool (sponge forceps) with a rounded tip"),
+              ("scissors_small", "the SMALL scissors, rings close together at the end"), ("tweezers", "the tweezers")]
+
+README = """# Annotation task - surgical tool tray ({n} pictures)
+
+Hi! You draw an outline (polygon) around every tool in each picture and save. Nothing else. We train the model later.
+**You do not need any code, and no Hugging Face / SAM account** - everything is done in the browser with CVAT.
+
+## What is in this folder
+| File | What it is |
+|---|---|
+| `images/` | the {n} pictures to annotate (666 x 313 px, camera looking straight down at the tray) |
+| `cards.csv` | for each picture: which tools are on the tray and which lies on top (open it in Excel) |
+| `cvat_labels.json` | the 6 classes, ready to paste into CVAT |
+| `examples/` | 3 sample pictures (all apart / one tool on another / one through a ring) so you see the tools |
+
+## The 6 classes (write them exactly like this)
+{classes}
+
+## Step by step (CVAT)
+1. Go to **https://app.cvat.ai** and make a free account (or ask me if we use another CVAT server).
+2. **Tasks -> + -> Create a new task.** Name: `tray_clean_{day}`.
+3. **Constructor -> Raw** (the tab that shows a text box): paste the whole content of `cvat_labels.json`, press **Done**.
+   (If CVAT complains, use Constructor and add the 6 labels by hand, shape type *Polygon*.)
+4. **Select files -> My computer:** select ALL pictures in `images/` (do NOT rename them, the file name is how I match the labels).
+   Press **Submit & Open**, then open the job.
+5. Draw: choose the label, press **N** (polygon), click around the tool, **N** again to close. Make the outline tight.
+   Zoom with the mouse wheel. Keep to the rules below.
+6. **Save often** (Ctrl+S). You can stop and continue another day - it stays in CVAT.
+7. When all pictures are done: **Tasks -> your task -> Actions -> Export task dataset**, format **COCO 1.0**,
+   **untick "Save images"**, download the zip and send it to me. (Menu names can differ a little between CVAT versions.)
+
+## Rules
+* Every tool you can see gets **one label of its own class**. `cards.csv` tells you what must be there - check the count.
+  Pictures with `empty` have **no tool: draw nothing** (that is correct, not a mistake).
+* Outline the tool, not its shadow, not glare/reflection spots, not the tray, not the yellow frame or the numbers 1-4.
+* **A tool lying on top of another:** the top one gets its whole outline. The one underneath gets only the part you can see.
+  If the one underneath is cut in two by the top one, draw each visible piece as its own polygon **with the same label** - I join
+  them afterwards. Do not draw one tool twice.
+* Each tool is there only **once** per picture (a picture never has two sticks, etc.). The three ring tools are different
+  classes: `scissors_large` (big), `scissors_small` (small), `scissors` (the normal ones): `cards.csv` says which are on the tray.
+* You do **not** have to mark which tool is on top - I take that from the card.
+* If a picture is unclear (tool hidden, blur), still do your best and write the file name + what was unclear in `notes.txt`.
+
+## What I need back
+1. The exported **COCO 1.0 zip**. 2. `notes.txt` (only if you have notes). That's all.
+
+Tip: CVAT may offer AI tools (e.g. SAM / "Magic wand") on your plan - you can use them to start an outline, but always check and
+fix it. Pictures are uploaded to the CVAT cloud; please do not share them further.
+"""
+
+DATASET = paths.DATA_DIR
+RAW_USB = paths.RAW_USB
+PROFILES = paths.PROFILES
 DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
 PICTURE_SHOT = 2
 

@@ -28,4 +28,5 @@ is why the app marks it **TEMPORARY**.
   The app's `or_dashboard/detector.py` uses the same function, unchanged.
 - `test_images/`, `v1_test_predictions/`, `v1_test_eval/`: the 16 test pictures, the model's predictions on them, and the
   curves / confusion matrix.
-- `training/`: how v1 was made (to_yolo.py, yolo_train.py, colab_train_yolo.ipynb).
+- `training/`: how v1 was made (to_yolo.py, yolo_train.py, colab_train_yolo.ipynb). Kept as a record: `to_yolo.py` imports
+  `common.py` / `label_common.py` of the old labelling chain, which is in the backup folder (`tray_brain/vision/`).
