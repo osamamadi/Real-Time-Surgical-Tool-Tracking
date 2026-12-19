@@ -12,14 +12,14 @@ import datetime
 import os
 import sys
 
-from . import DATA, REPO                         # noqa: F401
+from . import DATA, REPO, paths                  # noqa: F401
 from .server import serve
 from .looklog import LookLog
 from .thresholds import MODEL_CONF, Thresholds
 from .detector import DEFAULT_WEIGHTS, WEIGHTS_DIR
 
 from robot.config import DEFAULT_ROBOT_IP as ROBOT_IP, robot_ip as robot_ip_from_env   # only ROBOT_IP is read from robot/.env
-REPLAY_ROOT = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
+REPLAY_ROOT = paths.RAW_USB
 
 
 class NoCamera:
@@ -75,8 +75,8 @@ def parser():
     ap.add_argument("--replay-folder", default=REPLAY_ROOT, help=argparse.SUPPRESS)
     ap.add_argument("--replay-hold", type=float, default=5.0, help=argparse.SUPPRESS)
     ap.add_argument("--replay-skip-empty", action=argparse.BooleanOptionalAction, default=True, help=argparse.SUPPRESS)
-    ap.add_argument("--weights-dir", default=WEIGHTS_DIR, help="folder of the model menu: every *.pt in it can be picked on the page "
-                                                               "(default model_test/FirstWeightsTest)")
+    ap.add_argument("--weights-dir", default=WEIGHTS_DIR, help="folder of the model menu: every *.pt in it or one folder down can be picked "
+                                                               "on the page (default models/)")
     ap.add_argument("--weights", default=None, help=argparse.SUPPRESS)       # developer: start with other weights
     ap.add_argument("--conf", type=float, default=MODEL_CONF, help="the model's own confidence floor (default %.2f); the page's "
                                                                    "per-tool thresholds decide what is shown and counted" % MODEL_CONF)
@@ -88,7 +88,7 @@ def parser():
                     help="firmware-log keepalive (default: on for USB 2, off for USB 3)")
     ap.add_argument("--depth-min", type=float, default=0.15)
     ap.add_argument("--depth-max", type=float, default=1.5)
-    ap.add_argument("--usb-root", default=None, help="/collect dataset folder (default tray_brain/vision/dataset/raw_usb)")
+    ap.add_argument("--usb-root", default=None, help="/collect dataset folder (default: paths.RAW_USB)")
     return ap
 
 

@@ -21,10 +21,10 @@ import os
 import sys
 import time
 
-from .. import DATA, REPO                          # noqa: F401
+from .. import DATA, REPO, paths                          # noqa: F401
 from ..detector import CLASSES, ClassNamesError, YoloDetector
 
-RAW_USB = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
+RAW_USB = paths.RAW_USB
 COLORS = [(255, 170, 90), (139, 210, 63), (58, 162, 255), (217, 122, 255), (255, 160, 201), (77, 225, 255)]   # BGR
 
 

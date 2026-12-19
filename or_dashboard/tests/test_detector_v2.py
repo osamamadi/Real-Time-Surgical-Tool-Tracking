@@ -92,7 +92,7 @@ class NamesTest(unittest.TestCase):
 
     def test_default_weights_are_v2(self):
         from or_dashboard.detector import DEFAULT_WEIGHTS
-        self.assertEqual(DEFAULT_WEIGHTS, "surgical_v2_best.pt")
+        self.assertEqual(DEFAULT_WEIGHTS, "v2/surgical_v2_best.pt")
 
 
 class CropTest(unittest.TestCase):

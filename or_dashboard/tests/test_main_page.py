@@ -135,6 +135,13 @@ class ByNameModelTest(unittest.TestCase):
             os.mkdir(os.path.join(d, "folder.pt"))
             self.assertEqual(D.list_weights(d), ["B.PT", "surgical_v2_best.pt", "v3.pt"])
             self.assertEqual(D.list_weights(os.path.join(d, "missing")), [])
+            os.makedirs(os.path.join(d, "v1"))                         # models/<version>/x.pt: listed one folder down
+            open(os.path.join(d, "v1", "surgical_v1_best.pt"), "w").close()
+            self.assertEqual(D.list_weights(d), ["B.PT", "surgical_v2_best.pt", "v1/surgical_v1_best.pt", "v3.pt"])
+            self.assertEqual(D.resolve_weights("v1/surgical_v1_best.pt", d), os.path.join(d, "v1", "surgical_v1_best.pt"))
+            self.assertEqual(D.resolve_weights("surgical_v1_best.pt", d), os.path.join(d, "v1", "surgical_v1_best.pt"))
+            with self.assertRaises(D.ModelError):
+                D.resolve_weights("nope.pt", d)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

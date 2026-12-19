@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import paths
+
 CLASSES = ("stick", "scissors", "round box", "scissors_large", "scissors_small", "tweezers")   # the 6 rigid tools
 TEMPORARY_WEIGHTS = {"surgical_v1_best.pt": "first weights, 3 classes, trained on the Eyes camera",
                      "surgical_v3_stick.pt": "stick only, trained on the Eyes camera"}
@@ -41,8 +43,7 @@ EXPECTED_NAMES = {0: "stick", 1: "scissors", 2: "round box", 3: "scissors_large"
 # tied to it, even if someone presses "Redo crop" on /collect later (then crop_check() warns).
 TRAIN_CROP = (39, 31, 604, 387)
 TRAIN_IMAGE = (640, 480)
-CROP_JSON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                         "tray_brain", "vision", "dataset", "raw_usb", "crop.json")
+CROP_JSON = paths.CROP_JSON
 BENCH_FRAMES = 20
 IMGSZ = 640                                  # what infer_robot.predict_clean uses
 
@@ -52,24 +53,28 @@ class ClassNamesError(Exception):
 
 
 # ---------------------------------------------------------------------------------------------------------------- the model
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WEIGHTS_DIR = os.path.join(REPO, "model_test", "FirstWeightsTest")
-DEFAULT_WEIGHTS = "surgical_v2_best.pt"          # YOLO26s-seg, 6 tools, USB camera crops (v1 = old Eyes weights, --weights)
+WEIGHTS_DIR = paths.MODELS_DIR                   # models/<version>/*.pt
+DEFAULT_WEIGHTS = paths.DEFAULT_WEIGHTS          # v2/surgical_v2_best.pt: YOLO26s-seg, 6 tools, USB camera crops
 
 
 class ModelError(Exception):
     pass
 
 
-def resolve_weights(name):
-    """'surgical_v2_best.pt' -> the file in WEIGHTS_DIR; a full path is used as it is."""
+def resolve_weights(name, folder=None):
+    """A full path is used as it is; 'v2/surgical_v2_best.pt' -> the file in the weights folder; a bare file name
+    ('surgical_v2_best.pt') is also found one folder down (models/<version>/)."""
+    folder = folder or WEIGHTS_DIR
     if os.path.isfile(name):
         return os.path.abspath(name)
-    cand = os.path.join(WEIGHTS_DIR, name)
+    cand = os.path.join(folder, name)
     if os.path.isfile(cand):
-        return cand
-    have = list_weights(WEIGHTS_DIR)
-    raise ModelError("Weights not found: %s (in %s: %s)" % (name, WEIGHTS_DIR, ", ".join(have) or "no .pt files"))
+        return os.path.normpath(cand)
+    hits = [w for w in list_weights(folder) if os.path.basename(w) == os.path.basename(name)]
+    if len(hits) == 1:
+        return os.path.normpath(os.path.join(folder, hits[0]))
+    have = list_weights(folder)
+    raise ModelError("Weights not found: %s (in %s: %s)" % (name, folder, ", ".join(have) or "no .pt files"))
 
 
 def load_model(weights_path):
@@ -175,7 +180,7 @@ def crop_check(path=CROP_JSON):
 def bench_picture():
     """A real saved colour picture with tools for the speed test, else a black 640 x 480 picture."""
     import cv2
-    root = os.path.dirname(CROP_JSON)
+    root = paths.RAW_USB
     for p in sorted(glob.glob(os.path.join(root, "*", "scene_*", "shot_2", "color.png"))):
         if "_step0" in p or "_empty" in p:
             continue
@@ -333,11 +338,19 @@ class YoloDetector:
 
 
 def list_weights(folder):
-    """Every *.pt file name in `folder`, sorted ([] if the folder is missing)."""
+    """Every *.pt in `folder` and one folder down (models/<version>/x.pt), as paths relative to `folder` with "/", sorted.
+    [] if the folder is missing."""
+    out = []
     try:
-        return sorted(f for f in os.listdir(folder) if f.lower().endswith(".pt") and os.path.isfile(os.path.join(folder, f)))
+        for e in os.listdir(folder):
+            p = os.path.join(folder, e)
+            if os.path.isfile(p) and e.lower().endswith(".pt"):
+                out.append(e)
+            elif os.path.isdir(p):
+                out += ["%s/%s" % (e, f) for f in os.listdir(p) if f.lower().endswith(".pt") and os.path.isfile(os.path.join(p, f))]
     except OSError:
         return []
+    return sorted(out)
 
 
 def make_detector(weights=None, conf=0.35, say=print, bench_frames=BENCH_FRAMES):

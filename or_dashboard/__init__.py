@@ -6,4 +6,4 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-DATA = os.path.join(HERE, "data")
+from .paths import APP_DATA as DATA                       # noqa: E402  (run-time files: logs, thresholds)

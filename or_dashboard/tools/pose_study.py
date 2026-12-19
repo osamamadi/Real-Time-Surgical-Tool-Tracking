@@ -19,11 +19,11 @@ from collections import defaultdict
 
 import numpy as np
 
-from .. import DATA, REPO                                      # noqa: F401
+from .. import DATA, REPO, paths                                      # noqa: F401
 from .. import pose3d as P3
 from ..detector import CLASSES, TRAIN_CROP, YoloDetector
 
-RAW_USB = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
+RAW_USB = paths.RAW_USB
 REF_SCENES = {"stick": 2, "scissors": 3, "round box": 4, "scissors_large": 5, "scissors_small": 6, "tweezers": 7}   # step 0, one tool
 COLORS = {"stick": (255, 157, 79), "scissors": (139, 210, 63), "round box": (192, 198, 25), "scissors_large": (207, 111, 255),
           "scissors_small": (46, 154, 255), "tweezers": (77, 225, 255)}                                          # BGR, as the page

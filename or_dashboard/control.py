@@ -147,9 +147,18 @@ class ControlApp:
     def models_json(self):
         with self._mlock:
             return {"folder": self.weights_dir, "files": list_weights(self.weights_dir) if self.weights_dir else [],
-                    "current": getattr(self.detector, "name", None) if self.detector.info().get("loaded") else None,
+                    "current": self._current_rel() if self.detector.info().get("loaded") else None,
                     "loading": self._loading,
                     "error": self._model_error if time.time() - self._model_error_t < MODEL_ERROR_S else ""}
+
+    def _current_rel(self):
+        """The loaded weights as the menu names them (relative to the weights folder, e.g. "v2/surgical_v2_best.pt")."""
+        w = getattr(self.detector, "weights", None) or getattr(self.detector, "name", None)
+        if w and self.weights_dir and os.path.isabs(str(w)):
+            rel = os.path.relpath(str(w), self.weights_dir).replace(os.sep, "/")
+            if not rel.startswith(".."):
+                return rel
+        return getattr(self.detector, "name", None)
 
     def set_model(self, name):
         """Load `name` (a file in the weights folder) in the background; the video and the old model keep running until
