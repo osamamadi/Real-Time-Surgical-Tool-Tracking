@@ -7,44 +7,21 @@ robot/backups/
 robot/known_hosts
 log_*.txt
 
+# Python
 __pycache__/
 *.pyc
+.venv*/
 
-# OR dashboard: SQLite file and look logs
-or_dashboard/data/*
-!/data/README.md
-
-# Not part of the software: PHASE A is its own git repository; both hold papers / reports (330 MB)
-PHASE A/
-PHASE B/
 # Local Claude Code settings and agent notes
 .claude/
 
-# Vision (SAM 3 / YOLO): token, model weights, venv, pictures, outputs
-tray_brain/vision/config.py
-tray_brain/vision/.venv/
-tray_brain/vision/models/
-tray_brain/vision/dataset/
-tray_brain/vision/out/
-tray_brain/vision/runs/
-tray_brain/vision/vision_colab.zip
-tray_brain/vision/freeze_all.txt
-tray_brain/vision/*.pt
+# Datasets and run-time output live in data/ (never in git; data/README.md says what is where)
+/data/*
+!/data/README.md
 
-# Data archived before a reset (moved, never deleted)
-archive/
-
-# Local Python venv for the test app
-.venv*/
-# Vision agent: CSV logs
-vision_agent/logs/
-# Installers (Intel RealSense SDK / Viewer)
-*.exe
-
-# Model weights and zipped datasets (large, not source): any .pt, and the first-weights test data
+# Model weights and zipped datasets (large, not source): models/<version>/*.pt
 *.pt
 models/*/dataset.zip
 
-# Cleanup 2026-12-19: datasets and run-time output live in data/ (never in git); weights in models/*/ (*.pt above)
-/data/*
-!/data/README.md
+# Installers (Intel RealSense SDK / Viewer)
+*.exe

@@ -53,7 +53,7 @@ On the robot the scripts live in `/programs/surgical_tracking/` (internal storag
 
 1. Edit a `.script` file here.
 2. Make sure the program is stopped on the tablet, then: `python deploy.py`
-3. `python -m or_dashboard --source robot` (from the repository folder)
+3. `.venv\Scripts\python -m or_dashboard` (from the repository folder)
 4. Press Play on the tablet.
 
 `deploy.py` never presses Play for you. `python deploy.py --check` runs the checks and changes nothing.
@@ -105,9 +105,9 @@ Any line that merely *contains* `MOVE` starts the full pick-and-place motion: `R
 the order PING, LOCATE, (POINT), MOVE, QUIT, so the first match wins.
 
 The robot script is intentionally NOT changed now. Until it is, every PC program must send only exact,
-whitelisted words. `tray_brain/robot_guard.py` does this (only `PING`, `LOCATE`, `QUIT`, exact match);
-`tray_brain/advisor.py`, `tray_brain/live_priority.py` and `or_dashboard/sources.py` send through it. (The old `pc_controller.py` with its MOVE
-menu was removed from the project.)
+whitelisted words. `robot/robot_guard.py` does this (only `PING`, `LOCATE`, `QUIT`, exact match; the gripper only `GET <word>`;
+RTDE only the read-only packet types). `or_dashboard/robot_link.py`, `or_dashboard/brain/advisor.py`, `brain/live_priority.py`,
+`gripper_test.py` and `tcp_offset.py` all send through it. (The old `pc_controller.py` with its MOVE menu was removed long ago.)
 
 ## Good to know
 
@@ -118,3 +118,27 @@ menu was removed from the project.)
   what runs at Play is the file on the robot.
 - URScript is not Python: no `abs()` (use `norm()`), blocks close with `end`, `else:` needs the colon.
   Compile errors only show on the tablet at Play.
+
+## Python helpers in this folder
+
+| file | what | run |
+|---|---|---|
+| `robot_guard.py` | **every** message to the robot goes through it (exact whitelists) | imported by everything else |
+| `ports.py` | port 50007 has ONE owner (this app or gripper_test): a clear message with the PID when it is busy | imported |
+| `config.py` | settings + `.env` reading (`robot_ip()` reads only ROBOT_IP) | imported |
+| `deploy.py` | uploads the scripts (program must be STOPPED; never presses Play) | `python robot/deploy.py [--check]` |
+| `gripper_test.py` | the staged Robotiq gripper test (one owner of 50007) | `python robot/gripper_test.py` |
+| `urscript_check.py` | static checks of the .script files | `python robot/urscript_check.py robot/versions/v8/*.script` |
+| `tcp_offset.py` | stage 3 TCP check (read only, below) | `.venv\Scripts\python -m robot.tcp_offset --measured 0 0 174` |
+| `tests/` | guard, gripper, URScript, tcp_offset tests (fake robot) | `.venv\Scripts\python -m unittest discover -s robot -t .` |
+
+## Stage 3 rule: the TCP is checked by numbers (read only)
+
+The calibration reads the robot's TCP pose, so the active TCP must be the measured gripper TCP, not the pen. The wizard will ask for the
+**measured flange-to-fingertip offset (x y z, mm)** and **refuse to start if the active offset differs by more than 2 mm**.
+`tcp_offset.py` does the reading (read only) and the comparison:
+- **Main source: RTDE (port 30004), output field `tcp_offset`** = the robot's own active TCP offset, exact. Only OUTPUTS are set up,
+  no inputs, nothing goes to the robot program; the only packets sent are protocol-version, setup-outputs, start and pause, through
+  `robot_guard.guarded_rtde_send`. Whether PolyScope 5.22 has `tcp_offset` is only known on the robot: if not, it answers `NOT_FOUND`.
+- **Fallback, always labelled ESTIMATE:** port 30013 (joints + TCP pose) and the nominal UR3e kinematics, good to about 1-2 mm.
+  The command prints which source it used and why RTDE was not used.

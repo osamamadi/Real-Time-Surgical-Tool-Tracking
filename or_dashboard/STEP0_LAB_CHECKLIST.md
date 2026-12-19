@@ -5,7 +5,7 @@ tray area, contrast). The real cards start right after it. Tested on the fake ca
 
 ## Before
 - [ ] D415 plugged in (a USB 3 cable / port is better than the USB 2.1 link of today). Nothing else uses it (RealSense Viewer, Teams).
-- [ ] Start: `tray_brain\vision\.venv\Scripts\python -m or_dashboard --source usb --host 127.0.0.1`
+- [ ] Start: `.venv\Scripts\python -m or_dashboard --no-robot`
 - [ ] Open `http://localhost:8080/usb`: colour and depth both live, fps 20+, "Tilt from straight down" small (under 2-3 degrees is good),
   the depth picture has no big black holes on the tray. Fix the mounting now, not after collecting.
 - [ ] Light as it will be for the whole collection (the empty-tray picture is the reference for step 0 and for the camera-moved warning).
@@ -27,7 +27,7 @@ tray area, contrast). The real cards start right after it. Tested on the fake ca
 
 ## Every later session
 - [ ] A warning "The camera moved since the saved empty-tray picture" = something was bumped: put it back, or Redo crop + Redo step 0.
-- [ ] STOP, copy the backup command from the summary (zip of today's folder under `tray_brain/vision/dataset/raw_usb/`).
+- [ ] STOP, copy the backup command from the summary (`.venv\Scripts\python labelling/make_usb_pack.py backup` = a zip of today's folder under `data/raw_usb/`).
 
 ## Not verified yet (needs the lab)
-Real contrast of every tool, whether the real outlines cut out cleanly, the SAM prompts of tools 4-6 (guesses), the real time per card.
+Real contrast of every tool, whether the real outlines cut out cleanly, the real time per card.
