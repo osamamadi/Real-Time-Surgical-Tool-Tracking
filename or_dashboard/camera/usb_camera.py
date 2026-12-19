@@ -1,6 +1,6 @@
 """The USB camera on this PC (Intel RealSense D415) for /collect and the live check page /usb. No robot is involved.
 
-UsbCamera = vision_agent.sources.RealSenseSource (picks the profile that really streams, runs the firmware-log keepalive
+UsbCamera = realsense.RealSenseSource (picks the profile that really streams, runs the firmware-log keepalive
 that this lab's USB 2 link needs, never hangs) with a different frame loop:
     colour (BGR) + depth ALIGNED to the colour picture, in millimetres (uint16, 0 = no reading),
     depth filters: threshold (depth_min..depth_max), spatial, temporal. NO hole filling anywhere (a hole stays a hole).
@@ -108,7 +108,7 @@ class UsbCamera:
 
     def __init__(self, say=print, mode="color-depth", fps=30, fw_keepalive=None, depth_min=DEPTH_MIN_M,
                  depth_max=DEPTH_MAX_M, serial=None):
-        from vision_agent.sources import RealSenseSource
+        from .realsense import RealSenseSource
         self.say = say
         self.depth_min, self.depth_max = depth_min, depth_max
         self.rs = RealSenseSource(None, None, serial=serial, say=say, mode=mode, fw_keepalive=fw_keepalive, fps=fps)
@@ -202,7 +202,7 @@ class UsbCamera:
                 "filters": dict(FILTERS, threshold_m=[self.depth_min, self.depth_max])}
 
     def _grab(self):
-        from vision_agent.sources import to_bgr
+        from .realsense import to_bgr
         rs_src = self.rs
         t_prev, t_ok, intr = None, time.time(), None
         while not self._stop:

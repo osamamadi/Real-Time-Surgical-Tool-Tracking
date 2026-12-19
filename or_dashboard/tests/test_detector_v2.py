@@ -18,14 +18,14 @@ import or_dashboard                                              # noqa: E402,F4
 from or_dashboard import batch_detect as B                       # noqa: E402
 from or_dashboard import control as C                            # noqa: E402
 from or_dashboard import detector as D                           # noqa: E402
-from or_dashboard.replay_camera import ReplayCamera              # noqa: E402
+from or_dashboard.camera.replay_camera import ReplayCamera              # noqa: E402
 from or_dashboard.tests.test_control import make_shots          # noqa: E402
 
 X0, Y0, X1, Y1 = D.TRAIN_CROP
 
 
 class FakeYolo:
-    """Stands in for vision_agent.model.Detector: records the picture size it got, answers in CROP pixels."""
+    """Stands in for detector.Detector: records the picture size it got, answers in CROP pixels."""
 
     def __init__(self, names=None):
         self.names = dict(D.EXPECTED_NAMES if names is None else names)
@@ -91,7 +91,7 @@ class NamesTest(unittest.TestCase):
             D.YoloDetector = real
 
     def test_default_weights_are_v2(self):
-        from vision_agent.model import DEFAULT_WEIGHTS
+        from or_dashboard.detector import DEFAULT_WEIGHTS
         self.assertEqual(DEFAULT_WEIGHTS, "surgical_v2_best.pt")
 
 

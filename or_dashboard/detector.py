@@ -10,13 +10,14 @@ Implementations:
     YoloDetector  any ultralytics segmentation weights. Default: surgical_v2_best.pt (YOLO26s-seg, the 6 tools, trained on
                   565x356 crops of the 640x480 RealSense colour picture). Such USB weights get the SAME crop (TRAIN_CROP)
                   before detection, and boxes / masks / outlines are put back in full-frame pixels so depth lines up.
-                  Their class names must be exactly EXPECTED_NAMES, else the program refuses to start (ClassNamesError).
+                  Class names are checked BY NAME (check_names): each must be one of the 6 tools, else ClassNamesError.
                   The old Eyes-camera weights (TEMPORARY_WEIGHTS, e.g. surgical_v1_best.pt) run on the full picture
                   and `info()["warning"]` says they are temporary.
     NoDetector    nothing loaded; says why (wrong Python, weights missing ...). The page still shows the live picture.
 
-To plug in another model: pass `--weights <file.pt>` (a full path, or a file name in model_test/FirstWeightsTest) - or write
-another class with these two methods and return it from make_detector().
+Model: Detector + predict_clean below (imgsz 640, retina masks, same-class mask-IoU de-dup 0.5) - the same code as v1's
+infer_robot.py, which is kept unchanged with the v1 weights. Weights: WEIGHTS_DIR, default DEFAULT_WEIGHTS; the page's model
+menu lists every *.pt there, `--weights <file.pt>` starts with another one.
 
 DetectionLoop runs a detector in a background thread on the newest camera frame (the video itself never waits for it).
 """
@@ -48,6 +49,102 @@ IMGSZ = 640                                  # what infer_robot.predict_clean us
 
 class ClassNamesError(Exception):
     """The weights do not have the 6 expected class names: the program must not start."""
+
+
+# ---------------------------------------------------------------------------------------------------------------- the model
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WEIGHTS_DIR = os.path.join(REPO, "model_test", "FirstWeightsTest")
+DEFAULT_WEIGHTS = "surgical_v2_best.pt"          # YOLO26s-seg, 6 tools, USB camera crops (v1 = old Eyes weights, --weights)
+
+
+class ModelError(Exception):
+    pass
+
+
+def resolve_weights(name):
+    """'surgical_v2_best.pt' -> the file in WEIGHTS_DIR; a full path is used as it is."""
+    if os.path.isfile(name):
+        return os.path.abspath(name)
+    cand = os.path.join(WEIGHTS_DIR, name)
+    if os.path.isfile(cand):
+        return cand
+    have = list_weights(WEIGHTS_DIR)
+    raise ModelError("Weights not found: %s (in %s: %s)" % (name, WEIGHTS_DIR, ", ".join(have) or "no .pt files"))
+
+
+def load_model(weights_path):
+    try:
+        from ultralytics import YOLO
+    except ModuleNotFoundError as e:             # ultralytics missing = running with the wrong Python
+        raise ModelError("%s. Run the app with the repo's venv: .venv\\Scripts\\python -m or_dashboard" % e)
+    return YOLO(weights_path)
+
+
+def predict_clean(model, image, conf=0.35, same_class_iou=0.5):
+    """One prediction, cleaned: imgsz 640, retina masks, and of two same-class masks overlapping by more than same_class_iou
+    only the higher score is kept. (Unchanged from v1's infer_robot.py.)"""
+    res = model.predict(image, imgsz=640, conf=conf, retina_masks=True, verbose=False)[0]
+    if res.masks is None or len(res.boxes) == 0:
+        return []
+    masks = res.masks.data.cpu().numpy() > 0.5
+    classes = res.boxes.cls.cpu().numpy().astype(int)
+    scores = res.boxes.conf.cpu().numpy()
+    order = np.argsort(-scores)
+    kept = []
+    for i in order:
+        dup = False
+        for j in kept:
+            if classes[i] == classes[j]:
+                inter = np.logical_and(masks[i], masks[j]).sum()
+                union = np.logical_or(masks[i], masks[j]).sum()
+                if union > 0 and (inter / union) > same_class_iou:
+                    dup = True
+                    break
+        if not dup:
+            kept.append(i)
+    return [
+        {
+            "class_id": int(classes[i]),
+            "class_name": res.names[int(classes[i])],
+            "conf": float(scores[i]),
+            "box": res.boxes.xyxy[i].cpu().numpy().tolist(),
+            "mask": masks[i],
+        }
+        for i in kept
+    ]
+
+
+class _Imgsz:
+    """Wraps a YOLO model so predict() runs at another imgsz; predict_clean (conf, de-dup, retina masks) stays as it is."""
+
+    def __init__(self, model, imgsz):
+        self._m, self._imgsz = model, imgsz
+        self.names = model.names
+
+    def predict(self, *a, **k):
+        k["imgsz"] = self._imgsz
+        return self._m.predict(*a, **k)
+
+
+class Detector:
+    """detector(image_bgr) -> list of {class_id, class_name, conf, box [x1,y1,x2,y2], mask (bool H x W)}"""
+
+    def __init__(self, weights=DEFAULT_WEIGHTS, conf=0.35, same_class_iou=0.5, imgsz=640):
+        self.weights = resolve_weights(weights)
+        self.name = os.path.basename(self.weights)
+        self.conf, self.iou = conf, same_class_iou
+        self._model = load_model(self.weights)
+        self.names = dict(self._model.names)
+        self.imgsz = imgsz
+        if imgsz != 640:
+            self._model = _Imgsz(self._model, imgsz)
+
+    def warm_up(self, shape=(480, 640, 3)):
+        """The first prediction is slow (lazy set-up); do it now so the first real frame is not."""
+        self(np.zeros(shape, np.uint8))
+
+    def __call__(self, image):
+        return predict_clean(self._model, image, conf=self.conf, same_class_iou=self.iou)
 
 
 def check_names(names, weights_name):
@@ -145,7 +242,7 @@ class NoDetector:
 
 
 class YoloDetector:
-    """ultralytics segmentation weights, through vision_agent.model.Detector (which uses model_test/FirstWeightsTest/
+    """ultralytics segmentation weights, through Detector above (the same code as v1's
     infer_robot.py exactly as it is: imgsz 640, conf 0.35, same-class mask-IoU de-dup 0.5)."""
 
     crop = None                  # (x0, y0, x1, y1) or None = full picture
@@ -153,7 +250,6 @@ class YoloDetector:
     crop_warning = ""
 
     def __init__(self, weights, conf=0.35, bench_frames=BENCH_FRAMES, say=print, imgsz=IMGSZ):
-        from vision_agent.model import Detector, ModelError            # noqa: F401  (ModelError is raised to the caller)
         self._d = Detector(weights, conf=conf, imgsz=imgsz)
         self.weights = self._d.weights
         self.name = self._d.name
@@ -247,7 +343,6 @@ def list_weights(folder):
 def make_detector(weights=None, conf=0.35, say=print, bench_frames=BENCH_FRAMES):
     """The detector for this run, or a NoDetector that says why not. Raises ONLY ClassNamesError (wrong weights: the
     caller must refuse to start)."""
-    from vision_agent.model import DEFAULT_WEIGHTS
     try:
         return YoloDetector(weights or DEFAULT_WEIGHTS, conf=conf, bench_frames=bench_frames, say=say)
     except ClassNamesError:

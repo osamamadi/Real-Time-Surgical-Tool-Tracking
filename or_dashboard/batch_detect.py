@@ -132,7 +132,7 @@ def main(argv=None):
             scenes = set().union(*(groups[g.strip().lower()] for g in a.split.split(",")))
         except KeyError:
             sys.exit("--split takes test, val or test,val")
-    from vision_agent.model import DEFAULT_WEIGHTS
+    from .detector import DEFAULT_WEIGHTS
     weights = a.weights or DEFAULT_WEIGHTS
     try:
         det = YoloDetector(weights, conf=a.conf, bench_frames=20, imgsz=a.imgsz)

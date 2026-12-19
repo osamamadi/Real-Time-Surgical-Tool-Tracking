@@ -16,7 +16,7 @@ from . import DATA, REPO, TRAY_BRAIN             # noqa: F401  (importing the pa
 from .server import serve
 from .looklog import LookLog
 from .thresholds import MODEL_CONF, Thresholds
-from vision_agent.model import DEFAULT_WEIGHTS, WEIGHTS_DIR
+from .detector import DEFAULT_WEIGHTS, WEIGHTS_DIR
 
 ROBOT_IP = "192.168.1.2"
 REPLAY_ROOT = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
@@ -107,7 +107,7 @@ def parser():
 
 def open_camera(a):
     if a.camera == "replay":
-        from .replay_camera import ReplayCamera
+        from .camera.replay_camera import ReplayCamera
         cam = ReplayCamera(a.replay_folder, hold_s=a.replay_hold, skip_empty=a.replay_skip_empty, say=lambda s: print("  " + s))
         print("replay: %d saved pictures from %s, %.0f s each" % (len(cam.shots), a.replay_folder, a.replay_hold))
         try:
@@ -115,8 +115,8 @@ def open_camera(a):
         except RuntimeError as e:
             return NoCamera(str(e))
         return cam
-    from .usb_camera import UsbCamera
-    from vision_agent.sources import SourceError
+    from .camera.usb_camera import UsbCamera
+    from .camera.realsense import SourceError
     print("opening the USB camera (a few seconds) ...")
     try:
         cam = UsbCamera(say=lambda s: print("  " + s), mode=a.usb_mode, fps=a.rs_fps, fw_keepalive=a.fw_log_keepalive,
@@ -168,7 +168,7 @@ def build(argv=None):
     if cam.alive():                                    # /collect and /usb need a real stream
         from .collect import RAW
         from .collect_usb import UsbCollector, mark_eyes_dataset
-        from .usb_camera import UsbLive
+        from .camera.usb_camera import UsbLive
         if a.camera == "replay":                       # never write into the real dataset from a replay
             usb_root = os.path.join(a.data, "replay_collect", "raw_usb")
         else:

@@ -1,16 +1,80 @@
 """RealSenseSource against a SIMULATED pyrealsense2 (no camera needed). This tests OUR logic - USB-aware profile
-choice, newest-frame-only reads, errors - NOT the real device or the real SDK.
+choice, newest-frame-only reads, errors, the keepalive - NOT the real device or the real SDK.
+
+The keepalive runs as a separate helper process (camera/rs_keepalive.py) on the real camera. Here it is tested in three parts:
+  * RealSenseSource's wiring: the keepalive is replaced by ThreadKeepalive, which runs the helper's OWN code (pick_poller +
+    poll_loop) in a thread against the simulated camera, so "the camera needs it" can be simulated;
+  * FwLogKeepalive's process protocol ("ready" / "stats" / "fail" lines, stop on close) with a tiny fake helper process;
+  * the helper's method choice and its loop (survives a failing call) directly.
 """
+import importlib.util
+import os
 import sys
+import threading
 import time
 import types
 import unittest
 from unittest import mock
 
-import numpy as np
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from vision_agent.sources import (FwLogKeepalive, RealSenseSource, SourceError, build_attempts, rank_color_profiles,
-                                  rank_profiles, with_timeout)
+import numpy as np                                                       # noqa: E402
+
+from or_dashboard.camera import realsense as R                           # noqa: E402
+from or_dashboard.camera import rs_keepalive as K                        # noqa: E402
+from or_dashboard.camera.realsense import (FwLogKeepalive, RealSenseSource, SourceError, build_attempts,   # noqa: E402
+                                           rank_color_profiles, rank_profiles, with_timeout)
+
+
+class ThreadKeepalive:
+    """FwLogKeepalive's interface, but the helper's own code (K.pick_poller + K.poll_loop) runs in a thread against the
+    simulated pyrealsense2 of the test, instead of in a separate process (which cannot see the simulation)."""
+
+    def __init__(self, serial=None, method="log"):
+        self.serial, self.method_arg = serial, method
+        self.method, self.polls, self.msgs, self.errors, self.last_error = None, 0, 0, 0, ""
+        self._stop, self._thread = threading.Event(), None
+
+    def start(self):
+        rs = sys.modules["pyrealsense2"]
+        dev = rs.context().query_devices()[0]
+        try:
+            self.method, step = K.pick_poller(dev, self.method_arg)
+        except RuntimeError as e:
+            raise SourceError("keepalive helper: %s" % e)
+
+        def run():
+            self.polls, self.msgs, self.errors, self.last_error = K.poll_loop(step, lambda line: None, self._stop.is_set,
+                                                                              every=0.05, pause=0.01)
+        self._thread = threading.Thread(target=run, daemon=True)
+        self._thread.start()
+        return "%s, in a test thread" % self.method
+
+    def alive(self):
+        return self._thread is not None and self._thread.is_alive()
+
+    def stop(self):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(2.0)
+
+    def summary(self):
+        return "polls %d, log messages read %d, errors %d" % (self.polls, self.msgs, self.errors)
+
+
+FAKE_HELPER = r"""
+import sys, threading, time, os
+mode = os.environ.get("FAKE_KA", "ok")
+if mode == "fail":
+    print("fail camera not found", flush=True); sys.exit(1)
+print("ready fake drain", flush=True)
+threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
+n = 0
+while True:
+    n += 5
+    print("stats %d %d 0 " % (n, n // 5), flush=True)
+    time.sleep(0.05)
+"""
 
 # what a D415 lists (approximately): colour and depth modes as (w, h, fps)
 COLOR = [(w, h, f) for (w, h) in ((1280, 720), (640, 480), (424, 240)) for f in (6, 15, 30)] + [(640, 480, 60)]
@@ -260,14 +324,14 @@ class RealSenseSimTests(unittest.TestCase):
     def test_camera_that_needs_the_keepalive_fails_without_it_and_streams_with_it(self):
         with self.assertRaises(SourceError):
             mod = fake_rs(usb="2.1", bad=usb2_bad, require_keepalive=True)
-            with mock.patch.dict(sys.modules, {"pyrealsense2": mod}):
+            with mock.patch.dict(sys.modules, {"pyrealsense2": mod}), mock.patch.object(R, "FwLogKeepalive", ThreadKeepalive):
                 RealSenseSource(fw_keepalive=False).open()
         s = self.open(usb="2.1", bad=usb2_bad, require_keepalive=True)
         self.assertEqual(s.read().image.shape, (48, 64, 3))
 
     def test_falls_back_to_device_time_when_there_is_no_firmware_logger(self):
         s = self.open(usb="2.1", bad=usb2_bad, fw_logger=False)
-        self.assertIn("get_device_time_ms", s.keepalive.method)
+        self.assertIn("device-time", s.keepalive.method)
         time.sleep(0.4)
         self.assertGreater(s.mod.state["time_polls"], 3)
 
@@ -283,24 +347,67 @@ class RealSenseSimTests(unittest.TestCase):
 
     def test_keepalive_survives_a_failing_call(self):
         dev = mock.Mock()
-        dev.as_firmware_logger.return_value.get_firmware_log.side_effect = [False, RuntimeError("usb hiccup")] + [False] * 200
-        ka = FwLogKeepalive(dev, 0.01)
-        ka.start()
-        time.sleep(0.3)
-        ka.stop()
-        self.assertEqual(ka.errors, 1)
-        self.assertGreater(ka.polls, 5)
+        calls = {"n": 0}
+
+        def log(msg):                                                    # pick_poller's test call, then polls: the 3rd fails
+            calls["n"] += 1
+            if calls["n"] == 3:
+                raise RuntimeError("usb hiccup")
+            return False
+        dev.as_firmware_logger.return_value.get_firmware_log.side_effect = log
+        text, step = K.pick_poller(dev, "log")
+        self.assertIn("firmware log", text)
+        seen, t_end = [], time.time() + 0.3
+        polls, msgs, errors, last = K.poll_loop(step, seen.append, lambda: time.time() > t_end, every=0.05, pause=0.01)
+        self.assertEqual(errors, 1)
+        self.assertEqual(last, "usb hiccup")
+        self.assertGreater(polls, 5)
+        self.assertTrue(seen and seen[-1].startswith("stats "))
 
     def test_no_keepalive_method_at_all_is_reported_not_fatal(self):
         dev = mock.Mock()
         dev.as_firmware_logger.side_effect = RuntimeError("no")
         dev.get_device_time_ms.side_effect = RuntimeError("no")
-        with self.assertRaises(SourceError):
-            FwLogKeepalive(dev).start()
+        with self.assertRaises(RuntimeError) as cm:                         # the helper prints "fail <this>" and exits
+            K.pick_poller(dev)
+        self.assertIn("firmware logger", str(cm.exception))
+        self.assertIn("device time", str(cm.exception))
+
+    # ------------------------------------------------------------------ FwLogKeepalive: the helper PROCESS protocol
+    def helper(self, mode):
+        ka = FwLogKeepalive("SIM123")
+        ka.HELPER = ("-c", FAKE_HELPER)
+        ka.START_TIMEOUT = 10
+        self.addCleanup(ka.stop)
+        os.environ["FAKE_KA"] = mode
+        self.addCleanup(os.environ.pop, "FAKE_KA", None)
+        return ka
+
+    def test_the_helper_process_starts_reports_and_stops(self):
+        ka = self.helper("ok")
+        text = ka.start()
+        self.assertIn("fake drain", text)
+        self.assertIn("separate process", text)
+        self.assertTrue(ka.alive())
+        time.sleep(0.4)
+        self.assertGreater(ka.polls, 10)                                 # its "stats" lines are read
+        ka.stop()
+        self.assertFalse(ka.alive())
+        self.assertIn("polls", ka.summary())
+
+    def test_a_helper_that_fails_gives_a_plain_error(self):
+        with self.assertRaises(SourceError) as cm:
+            self.helper("fail").start()
+        self.assertIn("camera not found", str(cm.exception))
+
+    def test_the_real_helper_module_is_found_from_the_repo_folder(self):
+        self.assertEqual(FwLogKeepalive.HELPER, ("-m", "or_dashboard.camera.rs_keepalive"))
+        self.assertTrue(os.path.isfile(os.path.join(R.REPO, "or_dashboard", "camera", "rs_keepalive.py")))
+        self.assertIsNotNone(importlib.util.find_spec("or_dashboard.camera.rs_keepalive"))
 
     def open(self, rs_kw=None, **kw):
         mod = fake_rs(**kw)
-        with mock.patch.dict(sys.modules, {"pyrealsense2": mod}):
+        with mock.patch.dict(sys.modules, {"pyrealsense2": mod}), mock.patch.object(R, "FwLogKeepalive", ThreadKeepalive):
             s = RealSenseSource(**(rs_kw or {}))
             s.open()
         self.addCleanup(s.close)

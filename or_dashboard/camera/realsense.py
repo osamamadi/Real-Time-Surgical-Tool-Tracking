@@ -1,20 +1,14 @@
-"""Frame sources: where the pictures come from. The agent only knows this tiny interface:
+"""The Intel RealSense D415: colour + depth aligned to colour, picked for the USB link it is on (see RealSenseSource), with the
+firmware-log keepalive the D415 needs on this lab's USB-2 link (FwLogKeepalive -> the helper process rs_keepalive.py).
 
     source.open()            get ready (raise SourceError with a plain message if it cannot)
-    source.read() -> Frame   the next picture; None = "nothing this time, ask again"; raises SourceEnded when a
-                             finite source (a video that does not loop) is finished
+    source.read() -> Frame   the newest picture (never the same one twice); raises SourceError if the camera died
     source.close()
-    source.label             a short text for the log / page, e.g. "images: 16 files"
 
-A Frame carries the colour picture (BGR, what OpenCV uses) and, if the source has a depth camera, `depth_m`:
-a float32 array the same size as the picture, in METRES, 0 = no reading. The agent turns that into a
-distance per detection.
-
-TO ADD A NEW SOURCE: write a class like the ones below and add one line to SOURCES at the bottom.
-The Intel RealSense D415 is already there (RealSenseSource) - see the note on that class.
+A Frame carries the colour picture (BGR, what OpenCV uses) and `depth_m`: float32, the same size, in METRES, 0 = no reading.
+The app reads it through camera/usb_camera.py. (Moved from vision_agent/sources.py in the 2026-12-19 cleanup; the picture,
+webcam and video sources of the old vision agent were dropped.)
 """
-import argparse
-import glob
 import os
 import sys
 import threading
@@ -23,6 +17,8 @@ from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 class SourceError(Exception):
@@ -67,116 +63,6 @@ class FrameSource:
 
     def close(self):
         pass
-
-
-# --------------------------------------------------------------------------------------------------------------
-class ImagesSource(FrameSource):
-    """A folder of pictures, shown one after the other, looped (loop=False: stop after the last one)."""
-    EXT = (".jpg", ".jpeg", ".png", ".bmp")
-
-    def __init__(self, folder, fps=2.0, loop=True):
-        super().__init__(fps)
-        self.folder, self.loop = folder, loop
-        self.files, self.i = [], 0
-
-    def open(self):
-        if not os.path.isdir(self.folder):
-            raise SourceError("Image folder not found: %s" % self.folder)
-        self.files = sorted(p for p in glob.glob(os.path.join(self.folder, "*")) if p.lower().endswith(self.EXT))
-        if not self.files:
-            raise SourceError("No pictures (%s) in %s" % ("/".join(self.EXT), self.folder))
-        self.label = "images: %d files in %s" % (len(self.files), os.path.basename(os.path.abspath(self.folder)))
-
-    def read(self):
-        if self.i >= len(self.files):
-            if not self.loop:
-                raise SourceEnded()
-            self.i = 0
-        path = self.files[self.i]
-        self.i += 1
-        self._pace()
-        img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)    # also works for odd characters in paths
-        if img is None:
-            return None                                       # not a readable picture: skip it
-        return Frame(img, None, os.path.basename(path), time.time())
-
-
-# --------------------------------------------------------------------------------------------------------------
-class WebcamSource(FrameSource):
-    """The laptop webcam (or any USB camera): index 0 is the first one."""
-
-    def __init__(self, index=0, fps=None, width=None, height=None):
-        super().__init__(fps)
-        self.index, self.width, self.height = index, width, height
-        self.cap, self.n, self.bad = None, 0, 0
-
-    def open(self):
-        # DirectShow is the reliable backend on Windows; elsewhere OpenCV picks its own.
-        self.cap = cv2.VideoCapture(self.index, cv2.CAP_DSHOW) if os.name == "nt" else cv2.VideoCapture(self.index)
-        if not self.cap.isOpened():
-            self.cap.release()
-            raise SourceError("Cannot open webcam %d. Is another program using it, or is camera access blocked in "
-                              "Windows (Settings > Privacy > Camera)? Try --camera 1 for another camera." % self.index)
-        if self.width:
-            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
-        if self.height:
-            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
-        self.label = "webcam %d" % self.index
-
-    def read(self):
-        self._pace()
-        ok, img = self.cap.read()
-        if not ok or img is None:
-            self.bad += 1
-            if self.bad >= 30:
-                raise SourceError("The webcam stopped sending pictures.")
-            time.sleep(0.05)
-            return None
-        self.bad = 0
-        self.n += 1
-        return Frame(img, None, "cam%d_%06d" % (self.index, self.n), time.time())
-
-    def close(self):
-        if self.cap is not None:
-            self.cap.release()
-
-
-# --------------------------------------------------------------------------------------------------------------
-class VideoSource(FrameSource):
-    """A video file. Plays at its own speed (or --fps), starts again at the end unless loop=False."""
-
-    def __init__(self, path, fps=None, loop=True):
-        super().__init__(fps)
-        self.path, self.loop = path, loop
-        self.cap, self.n = None, 0
-
-    def open(self):
-        if not os.path.isfile(self.path):
-            raise SourceError("Video file not found: %s" % self.path)
-        self.cap = cv2.VideoCapture(self.path)
-        if not self.cap.isOpened():
-            raise SourceError("OpenCV cannot open the video: %s" % self.path)
-        native = self.cap.get(cv2.CAP_PROP_FPS)
-        if self.fps is None and native and 1 <= native <= 120:
-            self.fps = native                       # play at the video's own speed
-        self.label = "video: %s" % os.path.basename(self.path)
-
-    def read(self):
-        self._pace()
-        ok, img = self.cap.read()
-        if not ok or img is None:
-            if not self.loop or self.n == 0:        # n == 0: it never gave a frame, looping would spin forever
-                raise SourceEnded()
-            self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-            ok, img = self.cap.read()
-            if not ok or img is None:
-                raise SourceEnded()
-        self.n += 1
-        return Frame(img, None, "frame_%06d" % self.n, time.time())
-
-    def close(self):
-        if self.cap is not None:
-            self.cap.release()
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -314,7 +200,7 @@ def with_timeout(fn, seconds, what):
     t.join(seconds)
     if t.is_alive():
         raise SourceError("The RealSense camera did not answer within %d s while: %s. Another program may hold it, or "
-                          "the USB link is stuck: close RealSense Viewer / other vision_agent windows, unplug the "
+                          "the USB link is stuck: close RealSense Viewer / other camera programs, unplug the "
                           "camera, plug it in again and retry." % (seconds, what))
     if "e" in box:
         raise box["e"]
@@ -322,12 +208,13 @@ def with_timeout(fn, seconds, what):
 
 
 class FwLogKeepalive:
-    """Keeps the camera's control channel busy from a SEPARATE PROCESS (vision_agent/rs_keepalive.py) - the copy of what
+    """Keeps the camera's control channel busy from a SEPARATE PROCESS (camera/rs_keepalive.py) - the copy of what
     RealSense Viewer does with "Enable Firmware Logs". On this lab's weak USB-2 link the D415 delivers NO frames without
     it (found 2026-12-10). It must be a process, not a thread: the calls block ~30 ms each and hold Python's GIL, which
     made the model ~7x slower when tried as a thread. See rs_keepalive.py for the measurements.
     """
     START_TIMEOUT = 25                     # seconds for the helper to import pyrealsense2 and find the camera
+    HELPER = ("-m", "or_dashboard.camera.rs_keepalive")   # what runs as the helper process (tests put a fake here)
 
     def __init__(self, serial=None, method="log"):
         self.serial, self.method_arg = serial, method
@@ -339,10 +226,10 @@ class FwLogKeepalive:
     def start(self):
         """Returns a short text saying what is polling. Raises SourceError if the helper cannot start."""
         import subprocess
-        cmd = [sys.executable, "-m", "vision_agent.rs_keepalive", "--method", self.method_arg]
+        cmd = [sys.executable] + list(self.HELPER) + ["--method", self.method_arg]
         if self.serial and self.serial != "?":
             cmd += ["--serial", self.serial]
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # the repo folder, so "-m vision_agent" is found
+        here = REPO                                         # the repo folder, so "-m or_dashboard..." is found
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self._proc = subprocess.Popen(cmd, cwd=here, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                       text=True, creationflags=flags)
@@ -406,7 +293,7 @@ class RealSenseSource(FrameSource):
 
     Depth is converted to metres with the sensor's depth scale; 0 = "no reading" (too close, too far, shiny or
     black surface). The D415 works best about 0.3 - 3 m away.
-    Check the camera first with:  .venv\\Scripts\\python -m vision_agent.realsense_check
+    Check the camera on the app's /usb page (colour + depth side by side).
     """
     has_depth = True                       # set per instance after open(): False in colour-only mode
     PROBE_FRAMES = 3                       # a profile only counts as working if this many framesets really arrive
@@ -443,14 +330,14 @@ class RealSenseSource(FrameSource):
         try:
             import pyrealsense2 as rs
         except ImportError:
-            raise SourceError("pyrealsense2 is not installed. Run: .venv\\Scripts\\python -m pip install pyrealsense2")
+            raise SourceError("pyrealsense2 is not installed. Run: .venv\\Scripts\\python -m pip install -r requirements.txt")
         self._rs = rs
         T = self.START_TIMEOUT
         ctx = rs.context()
         devs = with_timeout(lambda: ctx.query_devices(), T, "looking for the camera")
         if not devs.size():
-            raise SourceError("No RealSense camera found. Plug it in (USB 2 is OK, USB 3 is better) and run "
-                              ".venv\\Scripts\\python -m vision_agent.realsense_check")
+            raise SourceError("No RealSense camera found. Plug it in (USB 2 is OK, USB 3 is better), close RealSense Viewer, "
+                              "and start again")
         dev = devs[0]
         if self.serial:
             dev = next((d for d in devs if d.get_info(rs.camera_info.serial_number) == self.serial), None)
@@ -512,7 +399,7 @@ class RealSenseSource(FrameSource):
         else:
             self._stop_keepalive()
             raise SourceError("RealSense would not start with any of the %d profiles tried (%s). Busy? Close RealSense "
-                              "Viewer / any other program using the camera. Then run vision_agent.realsense_check."
+                              "Viewer / any other program using the camera, then start again."
                               % (len(cands), "; ".join(failures[:3])))
         self.has_depth = self.chosen[1] is not None
         self._note("profiles chosen: color %s %s (converted to BGR)%s   [camera lists %d colour / %d depth modes]"
@@ -599,38 +486,3 @@ class RealSenseSource(FrameSource):
         if self._thread is not None:
             self._thread.join(2.0)
         self._stop_keepalive()                             # last: the camera must not go quiet while it is still stopping
-
-
-# --------------------------------------------------------------------------------------------------------------
-SOURCES = ("images", "webcam", "video", "realsense")      # the names --source accepts
-
-
-def add_realsense_args(ap):
-    """The RealSense command-line options (shared by __main__ and realsense_check)."""
-    ap.add_argument("--rs-mode", choices=("auto", "color", "color-depth"), default="auto",
-                    help="realsense: auto = on USB 2 colour-only 424x240@15 first, then colour+depth; on USB 3 colour+depth. "
-                         "color = colour only (no distances); color-depth = colour + depth only")
-    ap.add_argument("--fw-log-keepalive", action=argparse.BooleanOptionalAction, default=None,
-                    help="realsense: poll the camera's firmware log in the background (copies what RealSense Viewer's "
-                         "'Enable Firmware Logs' does; without it the D415 sends no frames on this lab's USB 2 link). "
-                         "Default: on for USB 2, off for USB 3. --no-fw-log-keepalive forces it off")
-    ap.add_argument("--rs-fps", type=int, default=None,
-                    help="realsense: wanted camera frame rate (default 15 on USB 2, 30 on USB 3). On this lab's USB 2 link 6 "
-                         "delivers ~5 fps cleanly, 15 delivers only 1-2")
-
-
-def make_source(kind, args):
-    """args: the parsed command line (see __main__.py)."""
-    if kind == "images":
-        return ImagesSource(args.images, fps=args.fps if args.fps is not None else 2.0, loop=not args.no_loop)
-    if kind == "webcam":
-        return WebcamSource(args.camera, fps=args.fps, width=args.width, height=args.height)
-    if kind == "video":
-        if not args.video:
-            raise SourceError("--source video needs a file:  --video path\\to\\clip.mp4")
-        return VideoSource(args.video, fps=args.fps, loop=not args.no_loop)
-    if kind == "realsense":
-        return RealSenseSource(args.width, args.height, mode=getattr(args, "rs_mode", "auto"),
-                               fw_keepalive=getattr(args, "fw_log_keepalive", None),
-                               fps=getattr(args, "rs_fps", None))
-    raise SourceError("Unknown source %r (choose from: %s)" % (kind, ", ".join(SOURCES)))

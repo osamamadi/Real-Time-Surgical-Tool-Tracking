@@ -17,7 +17,7 @@ import or_dashboard                                              # noqa: E402,F4
 from or_dashboard import control as C                            # noqa: E402
 from or_dashboard import detector as D                           # noqa: E402
 from or_dashboard import thresholds as T                         # noqa: E402
-from or_dashboard.replay_camera import ReplayCamera              # noqa: E402
+from or_dashboard.camera.replay_camera import ReplayCamera              # noqa: E402
 from or_dashboard.server import serve                            # noqa: E402
 from or_dashboard.tests.test_control import make_shots           # noqa: E402
 from or_dashboard.tests.helpers import free_port, wait_for    # noqa: E402
@@ -101,7 +101,6 @@ class ByNameModelTest(unittest.TestCase):
     """YoloDetector checks class names BY NAME: v1 (3 of 6) loads with a warning; an unknown name is refused."""
 
     def test_v1_loads_with_a_warning_and_unknown_names_are_refused(self):
-        import vision_agent.model as VM
 
         class FakeVM:
             def __init__(self, weights, conf=0.35, imgsz=640):
@@ -113,8 +112,8 @@ class ByNameModelTest(unittest.TestCase):
 
             def __call__(self, img):
                 return []
-        real = VM.Detector
-        VM.Detector = FakeVM
+        real = D.Detector
+        D.Detector = FakeVM
         try:
             y = D.YoloDetector("x/surgical_v1_best.pt", bench_frames=0)
             self.assertIsNone(y.crop)                                  # old Eyes weights: full picture
@@ -126,7 +125,7 @@ class ByNameModelTest(unittest.TestCase):
                 D.YoloDetector("x/v9.pt", bench_frames=0)
             self.assertIn("1 pen", str(cm.exception))
         finally:
-            VM.Detector = real
+            D.Detector = real
 
     def test_list_weights_shows_every_pt_file(self):
         d = tempfile.mkdtemp()

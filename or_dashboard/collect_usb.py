@@ -21,7 +21,7 @@ import time
 import numpy as np
 
 from . import collect_plan as P
-from . import usb_camera as U
+from .camera import usb_camera as U
 from .collect import MOVED_TILES, SCENE_WORD, Collector, _now
 
 MIN_CROP = (120, 90)             # px: a smaller rectangle cannot hold a tool

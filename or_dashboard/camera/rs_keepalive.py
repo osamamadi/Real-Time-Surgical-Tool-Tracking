@@ -1,6 +1,6 @@
 """Camera keepalive helper. Runs as its OWN PROCESS, started by RealSenseSource (do not run it by hand, except to test):
 
-    .venv\\Scripts\\python -m vision_agent.rs_keepalive --serial 243622062444
+    .venv\\Scripts\\python -m or_dashboard.camera.rs_keepalive --serial 243622062444
 
 WHY: on this lab's weak USB-2 link the D415 delivers NO frames unless the control channel is kept busy (found 2026-12-10:
 RealSense Viewer streams only with "Enable Firmware Logs" on). Measured here: one poll every 30 ms .. 1 s -> 0 frames;
@@ -72,9 +72,16 @@ def main(argv=None):
             os._exit(0)
     threading.Thread(target=watch_parent, daemon=True).start()
 
+    poll_loop(step, lambda line: print(line, flush=True))
+
+
+def poll_loop(step, emit, stop=lambda: False, every=1.0, pause=0.2):
+    """Call step() again and again; a failing call is counted and the loop goes on. emit("stats <polls> <messages> <errors>
+    <last error>") about every `every` s. Returns (polls, messages, errors, last error) when stop() says so (tests only:
+    the real helper runs until its stdin closes)."""
     polls = msgs = errors = 0
     last_error, t_print = "", time.time()
-    while True:
+    while not stop():
         try:
             polls += 1
             if step():
@@ -82,10 +89,11 @@ def main(argv=None):
         except Exception as e:                                        # noqa: BLE001 - keep going, report in the stats
             errors += 1
             last_error = (str(e).splitlines() or [type(e).__name__])[0][:80]
-            time.sleep(0.2)
-        if time.time() - t_print >= 1.0:
+            time.sleep(pause)
+        if time.time() - t_print >= every:
             t_print = time.time()
-            print("stats %d %d %d %s" % (polls, msgs, errors, last_error), flush=True)
+            emit("stats %d %d %d %s" % (polls, msgs, errors, last_error))
+    return polls, msgs, errors, last_error
 
 
 if __name__ == "__main__":
