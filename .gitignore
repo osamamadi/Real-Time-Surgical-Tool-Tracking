@@ -43,3 +43,6 @@ vision_agent/logs/
 # Model weights and zipped datasets (large, not source): any .pt, and the first-weights test data
 *.pt
 model_test/FirstWeightsTest/dataset.zip
+
+# Cleanup 2026-12-19: datasets and run-time output live in data/ (never in git); weights in models/*/ (*.pt above)
+/data/
