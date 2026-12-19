@@ -3,6 +3,7 @@ masks + labels and one CSV row with the count of each tool. Read only on the dat
 
     tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.batch_detect
     tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.batch_detect --weights surgical_v1_best.pt --limit 30
+    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard.batch_detect --split test,val --imgsz 480
 
 Uses the same YoloDetector as the control page (same crop, same conf 0.35, same de-dup), so what you see here is what
 the page sees. Output (default): or_dashboard/data/batch_<weights>_<time>/  pictures/*.jpg + counts.csv
@@ -27,9 +28,14 @@ RAW_USB = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
 COLORS = [(255, 170, 90), (139, 210, 63), (58, 162, 255), (217, 122, 255), (255, 160, 201), (77, 225, 255)]   # BGR
 
 
-def frames(root):
-    """Every saved shot folder with a color.png, sorted."""
-    return sorted(os.path.dirname(p) for p in glob.glob(os.path.join(root, "**", "color.png"), recursive=True))
+def frames(root, scenes=None):
+    """Every saved shot folder with a color.png, sorted; scenes = a set of scene numbers to keep (None = all)."""
+    import re
+    out = sorted(os.path.dirname(p) for p in glob.glob(os.path.join(root, "**", "color.png"), recursive=True))
+    if scenes is not None:
+        num = re.compile(r"scene_(\d+)_")
+        out = [d for d in out if num.search(d.replace(os.sep, "/")) and int(num.search(d.replace(os.sep, "/")).group(1)) in scenes]
+    return out
 
 
 def truth_counts(shot_dir):
@@ -69,9 +75,9 @@ def draw(bgr, dets, crop):
     return out
 
 
-def run(detector, root, out_dir, limit=None, say=print):
+def run(detector, root, out_dir, limit=None, say=print, scenes=None):
     import cv2
-    shots = frames(root)[:limit] if limit else frames(root)
+    shots = frames(root, scenes)[:limit] if limit else frames(root, scenes)
     pics = os.path.join(out_dir, "pictures")
     os.makedirs(pics, exist_ok=True)
     rows, matched, judged = [], 0, 0
@@ -114,19 +120,33 @@ def main(argv=None):
     ap.add_argument("--root", default=RAW_USB, help="saved frames (read only; default tray_brain/vision/dataset/raw_usb)")
     ap.add_argument("--out", default=None, help="output folder (default or_dashboard/data/batch_<weights>_<time>)")
     ap.add_argument("--limit", type=int, default=None, help="only the first N frames")
+    ap.add_argument("--imgsz", type=int, default=640, help="model input size (default 640, what the page uses)")
+    ap.add_argument("--split", default=None, help="only these Roboflow groups, e.g. test,val (see analyze_batch.py)")
+    ap.add_argument("--conf", type=float, default=0.35, help="model confidence (default 0.35 = the page's default threshold)")
     a = ap.parse_args(argv)
+    scenes = None
+    if a.split:
+        from .analyze_batch import TEST, VAL
+        groups = {"test": TEST, "val": VAL}
+        try:
+            scenes = set().union(*(groups[g.strip().lower()] for g in a.split.split(",")))
+        except KeyError:
+            sys.exit("--split takes test, val or test,val")
     from vision_agent.model import DEFAULT_WEIGHTS
     weights = a.weights or DEFAULT_WEIGHTS
     try:
-        det = YoloDetector(weights, bench_frames=0)
+        det = YoloDetector(weights, conf=a.conf, bench_frames=20, imgsz=a.imgsz)
     except ClassNamesError as e:
         sys.exit("REFUSED: %s" % e)
-    out = a.out or os.path.join(DATA, "batch_%s_%s" % (os.path.splitext(det.name)[0],
-                                                      datetime.datetime.now().strftime("%Y%m%d_%H%M%S")))
+    out = a.out or os.path.join(DATA, "batch_%s%s%s_%s" % (os.path.splitext(det.name)[0], "_" + a.split.replace(",", "+") if a.split else "",
+                                                          "_%d" % a.imgsz if a.imgsz != 640 else "",
+                                                          datetime.datetime.now().strftime("%Y%m%d_%H%M%S")))
     if os.path.abspath(out).startswith(os.path.abspath(a.root)):
         sys.exit("The output folder must be outside the dataset folder.")
-    print("weights %s, crop %s, frames from %s" % (det.name, list(det.crop) if det.crop else "none", a.root))
-    r = run(det, a.root, out, a.limit)
+    print("weights %s, imgsz %d, conf %.2f, crop %s, frames from %s%s" % (det.name, a.imgsz, a.conf, list(det.crop) if det.crop else "none",
+                                                                    a.root, " (%s scenes)" % a.split if a.split else ""))
+    print("model time: %.0f ms (average of 20 frames, one saved picture)" % det.bench_ms)
+    r = run(det, a.root, out, a.limit, scenes=scenes)
     print("done: %d frames -> %s" % (r["frames"], r["out"]))
     if r["judged"]:
         print("counts equal the card truth on %d of %d frames (%.0f%%) - training pictures, so optimistic" % (

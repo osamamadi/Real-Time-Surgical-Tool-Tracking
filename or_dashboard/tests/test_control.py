@@ -238,10 +238,10 @@ class DetectorTest(unittest.TestCase):
     def test_first_weights_carry_the_temporary_warning(self):
         y = D.YoloDetector.__new__(D.YoloDetector)
         y.name, y.weights, y.classes, y.conf = "surgical_v1_best.pt", "x", ["stick", "scissors", "round box"], 0.35
-        w = y.info()["warning"]
-        self.assertIn("TEMPORARY", w)
-        for missing in ("scissors_large", "scissors_small", "tweezers"):
-            self.assertIn(missing, w)
+        i = y.info()
+        self.assertIn("TEMPORARY", i["warning"])
+        self.assertIn("knows 3 of 6 tools: stick, scissors, round box", i["warning"])
+        self.assertEqual(i["known"], ["stick", "scissors", "round box"])
         y.name, y.classes = "usb_yolo26.pt", list(D.CLASSES)
         self.assertEqual(y.info()["warning"], "")
 
@@ -294,31 +294,32 @@ class ControlAppTest(unittest.TestCase):
     def chip(self, s, key):
         return [c for c in s["chips"] if c["key"] == key][0]
 
-    def test_state_has_the_five_chips_and_the_detections(self):
+    def test_state_has_the_three_status_items_and_the_detections(self):
         st, body = self.get("/api/control/state")
         self.assertEqual(st, 200)
         s = json.loads(body)
-        self.assertEqual([c["key"] for c in s["chips"]], ["robot", "gripper", "camera", "model", "calibration"])
+        self.assertEqual([c["key"] for c in s["chips"]], ["robot", "camera", "model"])       # gripper inside robot, no calibration
         self.assertFalse(s["motion"])
         self.assertEqual(s["detections"]["detections"][0]["class"], "stick")
         self.assertTrue(self.chip(s, "camera")["ok"])
         self.assertTrue(self.chip(s, "model")["ok"])
         self.assertTrue(self.chip(s, "model")["warn"])
         self.assertIn("TEMPORARY", self.chip(s, "model")["detail"])
-        self.assertIs(self.chip(s, "calibration")["ok"], False)
-        self.assertIs(self.chip(s, "gripper")["ok"], None)          # unknown = grey, never a guessed yes / no
-        self.assertEqual(self.chip(s, "gripper")["text"], "unknown")
-        self.assertIs(self.chip(s, "robot")["ok"], None)            # no robot object = off
+        robot = self.chip(s, "robot")
+        self.assertIs(robot["ok"], None)                            # no robot object = off
+        grip = {it["name"]: it for it in robot["items"]}
+        self.assertIs(grip["Gripper activated"]["ok"], None)        # unknown = grey, never a guessed yes / no
+        self.assertEqual(grip["Gripper activated"]["value"], "unknown")
 
-    def test_calibration_chip_reads_the_saved_file(self):
+    def test_calibration_file_is_read_but_not_on_the_top_bar(self):
         with open(self.app.calib_path, "w") as f:
             json.dump({"T_base_cam": np.eye(4).tolist(), "rms_mm": 1.4, "n_points": 7, "saved": "2026-12-15", "tcp_name": "x"}, f)
+        self.assertTrue(C.load_calibration(self.app.calib_path)[0])
         s = json.loads(self.get("/api/control/state")[1])
-        self.assertTrue(self.chip(s, "calibration")["ok"])
+        self.assertNotIn("calibration", [c["key"] for c in s["chips"]])
         with open(self.app.calib_path, "w") as f:
             f.write("{not json")
-        s = json.loads(self.get("/api/control/state")[1])
-        self.assertFalse(self.chip(s, "calibration")["ok"])
+        self.assertFalse(C.load_calibration(self.app.calib_path)[0])
 
     def test_robot_chip_with_a_link(self):
         dport, port = free_port(), free_port()
@@ -331,9 +332,13 @@ class ControlAppTest(unittest.TestCase):
         try:
             self.assertTrue(wait_for(lambda: self.chip(json.loads(self.get("/api/control/state")[1]), "robot")["ok"], 5))
             r = self.chip(json.loads(self.get("/api/control/state")[1]), "robot")
-            self.assertEqual(r["sub"], "v4-monitor-pick")
-            dash.state["programState"] = "STOPPED test.urp"
-            self.assertTrue(wait_for(lambda: self.chip(json.loads(self.get("/api/control/state")[1]), "robot")["ok"] is False, 5))
+            self.assertEqual(r["text"], "link up")
+            items = {it["name"]: it["value"] for it in r["items"]}
+            self.assertEqual(items["Script version"], "v4-monitor-pick")
+            self.assertIn("Gripper position", items)                  # the gripper facts live inside the Robot item
+            dash.state["programState"] = "STOPPED test.urp"           # link still up = green, but warn (orange)
+            self.assertTrue(wait_for(lambda: self.chip(json.loads(self.get("/api/control/state")[1]), "robot")["warn"] is True, 5))
+            self.assertTrue(self.chip(json.loads(self.get("/api/control/state")[1]), "robot")["ok"])
         finally:
             script.close()
             link.close()
@@ -371,11 +376,13 @@ class ControlAppTest(unittest.TestCase):
         m = self.app.busy
         self.assertEqual((m.phase, m.press), ("stopped", None))
 
-    def test_the_page_has_no_innerhtml_and_no_post(self):
+    def test_the_page_has_no_innerhtml_and_posts_only_model_and_thresholds(self):
+        import re
         with open(os.path.join(or_dashboard.HERE, "static", "control.js"), encoding="utf-8") as f:
             js = f.read()
         self.assertNotIn("innerHTML", js)
-        self.assertNotIn("POST", js)
+        self.assertEqual(set(re.findall(r'post\("([^"]+)"', js)), {"/api/control/model", "/api/control/thresholds"})
+        self.assertEqual(js.count('method: "POST"'), 1)                 # one helper, used only for those two
 
 
 class StartsTest(unittest.TestCase):

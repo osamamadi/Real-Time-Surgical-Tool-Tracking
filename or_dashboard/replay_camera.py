@@ -34,6 +34,8 @@ class ReplayCamera:
         self.depth_min, self.depth_max = 0.15, 1.5
         self.last_error = ""
         self.replay = True
+        self.picture_seq = 0                     # seq of the first frame of the picture now on (the page clears old masks)
+        self._new_pic = False
 
     def open(self):
         if not self.shots:
@@ -70,6 +72,7 @@ class ReplayCamera:
                     loaded = None
                 i += 1
                 t_switch = now
+                self._new_pic = True
                 if loaded is None:
                     continue
                 self.facts["color"] = (loaded[0].shape[1], loaded[0].shape[0], 30)
@@ -77,6 +80,8 @@ class ReplayCamera:
             color, depth, intr = loaded
             with self._cv:
                 self._seq += 1
+                if self._new_pic:
+                    self.picture_seq, self._new_pic = self._seq, False
                 self._latest = UsbFrame(color.copy(), None if depth is None else depth.copy(), now, self._seq, intr)
                 self._cv.notify_all()
             time.sleep(1.0 / self.fps_wanted)

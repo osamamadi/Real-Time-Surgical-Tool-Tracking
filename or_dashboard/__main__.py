@@ -2,7 +2,6 @@
 
     tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard                 camera + robot link + model
     tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard --no-robot      camera and model only (nothing listens on 50007)
-    tray_brain\\vision\\.venv\\Scripts\\python -m or_dashboard --camera replay saved /collect pictures instead of the camera
 
 Use the vision venv (it has pyrealsense2, OpenCV and ultralytics). Open http://localhost:8080 .
 Stage 1: the control page only LOOKS. Port 50007 has one owner: this program, or robot/gripper_test.py - never both.
@@ -16,6 +15,8 @@ import sys
 from . import DATA, REPO, TRAY_BRAIN             # noqa: F401  (importing the package puts tray_brain on the path)
 from .server import serve
 from .sources import LookLog
+from .thresholds import MODEL_CONF, Thresholds
+from vision_agent.model import DEFAULT_WEIGHTS, WEIGHTS_DIR
 
 ROBOT_IP = "192.168.1.2"
 REPLAY_ROOT = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw_usb")
@@ -82,16 +83,16 @@ def parser():
     ap.add_argument("--robot-port", type=int, default=50007, help="port the robot connects to (default 50007)")
     ap.add_argument("--dash-port", type=int, default=29999, help="robot status server port (default 29999)")
     ap.add_argument("--no-robot", action="store_true", help="do not listen on 50007 and do not talk to the robot")
-    ap.add_argument("--camera", choices=("usb", "replay"), default="usb", help="usb (default) = the RealSense; replay = saved pictures")
-    ap.add_argument("--replay-folder", default=REPLAY_ROOT, help="replay: folder with saved shots (colour.png + depth_mm.png + intrinsics.json); "
-                                                                 "read only (default tray_brain/vision/dataset/raw_usb)")
-    ap.add_argument("--replay-hold", type=float, default=5.0, help="replay: seconds each saved picture stays on (default 5)")
-    ap.add_argument("--replay-skip-empty", action=argparse.BooleanOptionalAction, default=True,
-                    help="replay: skip the step-0 and empty-tray scenes (default on)")
-    ap.add_argument("--weights", default=None, help="detection weights: a .pt path or a file name in model_test/FirstWeightsTest "
-                                                    "(default surgical_v2_best.pt = 6 tools, USB crops; surgical_v1_best.pt = "
-                                                    "old TEMPORARY Eyes weights)")
-    ap.add_argument("--conf", type=float, default=0.35, help="detection confidence threshold (default 0.35)")
+    # developer only, hidden from --help: --camera replay plays saved pictures (read only) instead of the RealSense
+    ap.add_argument("--camera", choices=("usb", "replay"), default="usb", help=argparse.SUPPRESS)
+    ap.add_argument("--replay-folder", default=REPLAY_ROOT, help=argparse.SUPPRESS)
+    ap.add_argument("--replay-hold", type=float, default=5.0, help=argparse.SUPPRESS)
+    ap.add_argument("--replay-skip-empty", action=argparse.BooleanOptionalAction, default=True, help=argparse.SUPPRESS)
+    ap.add_argument("--weights-dir", default=WEIGHTS_DIR, help="folder of the model menu: every *.pt in it can be picked on the page "
+                                                               "(default model_test/FirstWeightsTest)")
+    ap.add_argument("--weights", default=None, help=argparse.SUPPRESS)       # developer: start with other weights
+    ap.add_argument("--conf", type=float, default=MODEL_CONF, help="the model's own confidence floor (default %.2f); the page's "
+                                                                   "per-tool thresholds decide what is shown and counted" % MODEL_CONF)
     ap.add_argument("--no-model", action="store_true", help="do not load a detector (live picture only)")
     ap.add_argument("--data", default=DATA, help="folder for logs and the calibration file")
     ap.add_argument("--usb-mode", choices=("color-depth", "color"), default="color-depth")
@@ -136,9 +137,12 @@ def build(argv=None):
     say = lambda s: print("  " + s)                                          # noqa: E731
 
     cam = open_camera(a)
-    from .detector import ClassNamesError, DetectionLoop, NoDetector, make_detector
+    from .detector import ClassNamesError, DetectionLoop, NoDetector, YoloDetector, make_detector
+    weights = a.weights or DEFAULT_WEIGHTS                  # at start ALWAYS surgical_v2_best.pt unless a developer says otherwise
+    if not os.path.isabs(weights) and not os.path.isfile(weights):
+        weights = os.path.join(a.weights_dir, weights)
     try:
-        detector = NoDetector("started with --no-model") if a.no_model else make_detector(a.weights, a.conf, say=say)
+        detector = NoDetector("started with --no-model") if a.no_model else make_detector(weights, a.conf, say=say)
     except ClassNamesError as e:
         cam.close()
         log.close()
@@ -153,8 +157,13 @@ def build(argv=None):
         gripper = GripperProbe(ip, enabled=lambda: robot.status is not None, log=log.add)
 
     from .control import ControlApp
+    thresholds = Thresholds(os.path.join(a.data, "thresholds.json"))
+    if thresholds.error:
+        say(thresholds.error)
     app = ControlApp(cam, loop, detector, robot=robot, gripper=gripper,
-                     calib_path=os.path.join(a.data, "camera_to_robot_usb.json"), replay=a.camera == "replay", log=say)
+                     calib_path=os.path.join(a.data, "camera_to_robot_usb.json"), replay=a.camera == "replay", log=say,
+                     weights_dir=a.weights_dir, thresholds=thresholds,
+                     loader=None if a.no_model else (lambda path: YoloDetector(path, conf=a.conf, say=say)))
 
     if cam.alive():                                    # /collect and /usb need a real stream
         from .collect import RAW
@@ -203,7 +212,7 @@ def main(argv=None):
         app.gripper.start()
     if app.collector is not None:
         app.collector.run_forever()
-    print("Dashboard running (stage 1: looks only, nothing can move the arm)")
+    print("Dashboard running (stage 1: looks only, nothing can move the arm)%s" % ("  [dev: replay]" if a.camera == "replay" else ""))
     print("  control page:  http://localhost:%d/" % a.port)
     print("  collect data:  http://localhost:%d/collect" % a.port)
     if a.host == "0.0.0.0":

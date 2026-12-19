@@ -58,16 +58,25 @@ class NamesTest(unittest.TestCase):
     def test_exact_names_pass(self):
         D.check_names({0: "stick", 1: "scissors", 2: "round box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers"}, "v2")
 
-    def test_wrong_names_refuse_and_show_them(self):
-        for bad in ({0: "stick", 1: "scissors", 2: "round box"},                                    # v1: 3 classes
-                    {0: "stick", 1: "scissors", 2: "round_box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers"},
-                    {0: "scissors", 1: "stick", 2: "round box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers"},
-                    {0: "stick", 1: "scissors", 2: "round box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers",
-                     6: "pen"}):
+    def test_names_are_checked_by_name_not_by_index(self):
+        self.assertEqual(D.check_names({0: "stick", 1: "scissors", 2: "round box"}, "v1"),             # v1: 3 of 6
+                         {0: "stick", 1: "scissors", 2: "round box"})
+        m = D.check_names({0: "scissors", 1: "stick", 2: "Round_Box", 3: "scissors-large", 4: "scissors_small", 5: "tweezers"}, "x")
+        self.assertEqual(m, {0: "scissors", 1: "stick", 2: "round box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers"})
+
+    def test_only_unknown_names_are_refused_and_shown(self):
+        for bad, shown in (({0: "stick", 1: "scissors", 2: "round box", 3: "scissors_large", 4: "scissors_small", 5: "tweezers",
+                             6: "pen"}, "6 pen"), ({0: "stick", 1: "forceps"}, "1 forceps"), ({}, "none")):
             with self.assertRaises(D.ClassNamesError) as cm:
                 D.check_names(bad, "other.pt")
             self.assertIn("other.pt", str(cm.exception))
-            self.assertIn("got 0 %s" % bad[0], str(cm.exception))
+            self.assertIn("not one of the 6 tools: %s" % shown, str(cm.exception))
+
+    def test_model_ids_are_mapped_to_our_names(self):
+        y = yolo("swapped.pt", {0: "tweezers", 1: "round box", 2: "stick", 3: "scissors", 4: "scissors_large", 5: "scissors_small"})
+        y.name_map = D.check_names(y._d.names, y.name)
+        dets = y.detect(np.zeros((480, 640, 3), np.uint8))          # the fake says class 0 "stick", class 5 "tweezers"
+        self.assertEqual([(d.class_name, d.class_id) for d in dets], [("tweezers", 5), ("scissors_small", 4)])
 
     def test_make_detector_lets_the_names_error_through(self):
         real = D.YoloDetector
@@ -161,8 +170,10 @@ class InfoAndChipTest(unittest.TestCase):
         class Loop:
             def result(self):
                 return {"ms": 140.0}
+        import threading
         app = C.ControlApp.__new__(C.ControlApp)
         app.detector, app.loop = y, Loop()
+        app.weights_dir, app._mlock, app._loading, app._model_error, app._model_error_t = None, threading.Lock(), None, "", 0.0
         return app._chip_model()
 
     def test_model_chip_shows_file_name_and_time(self):
@@ -171,11 +182,11 @@ class InfoAndChipTest(unittest.TestCase):
         c = self.chip(y)
         self.assertTrue(c["ok"])
         self.assertFalse(c["warn"])
-        self.assertEqual(c["sub"], "surgical_v2_best.pt - 127 ms")
+        self.assertEqual(c["text"], "surgical_v2_best.pt")
         items = {it["name"]: it for it in c["items"]}
         self.assertIn("127 ms, average of 20 frames, imgsz 640", items["Model time (CPU)"]["value"])
         self.assertTrue(items["Model time (CPU)"]["ok"])
-        self.assertIn("565x356", items["Crop before detection"]["value"])
+        self.assertIn("(565x356)", items["Crop before detection"]["value"])
         self.assertIn("140 ms", items["Live loop time"]["value"])
         y.bench_ms = 450
         self.assertFalse({it["name"]: it for it in self.chip(y)["items"]}["Model time (CPU)"]["ok"])
@@ -184,7 +195,7 @@ class InfoAndChipTest(unittest.TestCase):
         v1 = yolo("surgical_v1_best.pt", {0: "stick", 1: "scissors", 2: "round box"})
         c = self.chip(v1)
         self.assertTrue(c["warn"])
-        self.assertIn("(temporary)", c["sub"])
+        self.assertIn("TEMPORARY", c["detail"])
 
 
 class CountTest(unittest.TestCase):

@@ -51,12 +51,16 @@ class ClassNamesError(Exception):
 
 
 def check_names(names, weights_name):
-    """Raise ClassNamesError unless names == EXPECTED_NAMES exactly (ids and spelling)."""
+    """Check the model's classes BY NAME: every name must be one of the 6 tools (case, '_' / '-' / space do not matter).
+    -> {model class id: our tool name}. Raises ClassNamesError only for names that are not one of the 6 tools (or none)."""
     got = {int(k): str(v) for k, v in dict(names).items()}
-    if got != EXPECTED_NAMES:
-        raise ClassNamesError("%s has the wrong class names. Expected %s, got %s" % (
-            weights_name, ", ".join("%d %s" % kv for kv in sorted(EXPECTED_NAMES.items())),
-            ", ".join("%d %s" % kv for kv in sorted(got.items())) or "none"))
+    ours = {norm_name(c): c for c in CLASSES}
+    unknown = {k: v for k, v in got.items() if norm_name(v) not in ours}
+    if unknown or not got:
+        raise ClassNamesError("%s has class names that are not one of the 6 tools: %s. Its names: %s. Known tools: %s" % (
+            weights_name, ", ".join("%d %s" % kv for kv in sorted(unknown.items())) or "none",
+            ", ".join("%d %s" % kv for kv in sorted(got.items())) or "none", ", ".join(CLASSES)))
+    return {k: ours[norm_name(v)] for k, v in got.items()}
 
 
 def crop_check(path=CROP_JSON):
@@ -117,13 +121,14 @@ def mask_polygon(mask, max_points=60):
     return [[int(x), int(y)] for x, y in ap.reshape(-1, 2)]
 
 
-def count_tools(dets):
-    """[{"class": name, "n": count}] for the 6 tools, in CLASSES order (other names are added at the end)."""
+def count_tools(dets, known=None):
+    """[{"class": name, "n": count, "known": bool}] for the 6 tools, in CLASSES order (other names are added at the end).
+    known = the tools the model can see (None = all); a tool it cannot see has known False (the page shows "-")."""
     n = {c: 0 for c in CLASSES}
     for d in dets:
         name = d.class_name if hasattr(d, "class_name") else d["class"]
         n[name] = n.get(name, 0) + 1
-    return [{"class": c, "n": k} for c, k in n.items()]
+    return [{"class": c, "n": k, "known": known is None or c in known} for c, k in n.items()]
 
 
 class NoDetector:
@@ -147,22 +152,23 @@ class YoloDetector:
     bench_ms = None              # model time, average of BENCH_FRAMES frames at load
     crop_warning = ""
 
-    def __init__(self, weights, conf=0.35, bench_frames=BENCH_FRAMES, say=print):
+    def __init__(self, weights, conf=0.35, bench_frames=BENCH_FRAMES, say=print, imgsz=IMGSZ):
         from vision_agent.model import Detector, ModelError            # noqa: F401  (ModelError is raised to the caller)
-        self._d = Detector(weights, conf=conf)
+        self._d = Detector(weights, conf=conf, imgsz=imgsz)
         self.weights = self._d.weights
         self.name = self._d.name
-        self.classes = [str(v) for _, v in sorted(self._d.names.items())]
+        self.imgsz = imgsz
+        self.name_map = check_names(self._d.names, self.name)         # by NAME; refuses only unknown names
+        self.classes = [c for c in CLASSES if c in set(self.name_map.values())]
         self.conf = conf
-        if self.name not in TEMPORARY_WEIGHTS:                         # USB weights: exact 6 names, training crop
-            check_names(self._d.names, self.name)
+        if self.name not in TEMPORARY_WEIGHTS:                         # USB weights: the training crop
             self.crop = TRAIN_CROP
             self.crop_warning = crop_check()
         self._d.warm_up(self._cut(np.zeros((TRAIN_IMAGE[1], TRAIN_IMAGE[0], 3), np.uint8)).shape)
         if bench_frames:
             self.bench_ms = self.benchmark(bench_picture(), bench_frames)
             say("detector: %s, model time %.0f ms (average of %d frames, imgsz %d%s)" % (
-                self.name, self.bench_ms, bench_frames, IMGSZ, ", crop %s" % list(self.crop) if self.crop else ""))
+                self.name, self.bench_ms, bench_frames, imgsz, ", crop %s" % list(self.crop) if self.crop else ""))
 
     def benchmark(self, bgr, frames=BENCH_FRAMES):
         """Average model time (ms) over `frames` runs on one picture (the crop is cut first, as in detect)."""
@@ -182,21 +188,19 @@ class YoloDetector:
         return bgr[y0:y1, x0:x1]
 
     def info(self):
-        known = {norm_name(c) for c in CLASSES}
-        missing = [c for c in CLASSES if norm_name(c) not in {norm_name(x) for x in self.classes}]
-        extra = [c for c in self.classes if norm_name(c) not in known]
+        known = [c for c in CLASSES if norm_name(c) in {norm_name(x) for x in self.classes}]
         why = TEMPORARY_WEIGHTS.get(self.name)
-        warning = getattr(self, "crop_warning", "")
-        if why or missing:
-            warning = (warning + " " if warning else "") + "TEMPORARY model (%s). Knows %d of the 6 tools%s. Another camera view: expect misses and wrong names." % (
-                why or "not trained on USB-camera pictures", len(CLASSES) - len(missing),
-                " - not: " + ", ".join(missing) if missing else "")
-        if extra:
-            warning += (" " if warning else "") + "Unknown class names in the weights: " + ", ".join(extra) + "."
-        return {"name": self.name, "weights": self.weights, "classes": self.classes, "loaded": True, "warning": warning,
+        parts = [getattr(self, "crop_warning", "")]
+        if len(known) < len(CLASSES):
+            parts.append("knows %d of 6 tools: %s." % (len(known), ", ".join(known)))
+        if why:
+            parts.append("TEMPORARY model (%s): another camera view, expect misses and wrong names." % why)
+        warning = " ".join(p for p in parts if p)
+        return {"name": self.name, "weights": self.weights, "classes": self.classes, "known": known, "loaded": True,
+                "warning": warning,
                 "error": "", "conf": self.conf, "crop": list(self.crop) if self.crop else None,
                 "bench_ms": None if self.bench_ms is None else round(self.bench_ms), "bench_frames": BENCH_FRAMES,
-                "imgsz": IMGSZ}
+                "imgsz": getattr(self, "imgsz", IMGSZ)}
 
     def detect(self, bgr):
         """Detections in FULL-picture pixels: with a crop, the model sees only the crop and every box / mask / outline is
@@ -218,8 +222,26 @@ class YoloDetector:
                 mask = m
             bx = [float(v) for v in d["box"]]
             box = [bx[0] + x0, bx[1] + y0, bx[2] + x0, bx[3] + y0]
-            out.append(Detected(int(d["class_id"]), str(d["class_name"]), float(d["conf"]), box, mask_polygon(mask), mask))
+            name = self._tool(d)
+            out.append(Detected(CLASSES.index(name) if name in CLASSES else int(d["class_id"]), name, float(d["conf"]), box,
+                                mask_polygon(mask), mask))
         return out
+
+    def _tool(self, d):
+        """Our tool name for a model class (by the name map; the model's own ids may be in any order)."""
+        m = getattr(self, "name_map", None)
+        if m and int(d["class_id"]) in m:
+            return m[int(d["class_id"])]
+        ours = {norm_name(c): c for c in CLASSES}
+        return ours.get(norm_name(d["class_name"]), str(d["class_name"]))
+
+
+def list_weights(folder):
+    """Every *.pt file name in `folder`, sorted ([] if the folder is missing)."""
+    try:
+        return sorted(f for f in os.listdir(folder) if f.lower().endswith(".pt") and os.path.isfile(os.path.join(folder, f)))
+    except OSError:
+        return []
 
 
 def make_detector(weights=None, conf=0.35, say=print, bench_frames=BENCH_FRAMES):

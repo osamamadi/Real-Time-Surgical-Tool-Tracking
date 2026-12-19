@@ -13,6 +13,18 @@ class ModelError(Exception):
     pass
 
 
+class _Imgsz:
+    """Wraps a YOLO model so predict() runs at another imgsz; predict_clean (conf, de-dup, retina masks) stays as it is."""
+
+    def __init__(self, model, imgsz):
+        self._m, self._imgsz = model, imgsz
+        self.names = model.names
+
+    def predict(self, *a, **k):
+        k["imgsz"] = self._imgsz
+        return self._m.predict(*a, **k)
+
+
 def resolve_weights(name):
     """'surgical_v3_stick.pt' -> the file in FirstWeightsTest; a full path is used as it is."""
     if os.path.isfile(name):
@@ -27,7 +39,7 @@ def resolve_weights(name):
 class Detector:
     """detector(image_bgr) -> list of {class_id, class_name, conf, box [x1,y1,x2,y2], mask (bool H x W)}"""
 
-    def __init__(self, weights=DEFAULT_WEIGHTS, conf=0.35, same_class_iou=0.5):
+    def __init__(self, weights=DEFAULT_WEIGHTS, conf=0.35, same_class_iou=0.5, imgsz=640):
         if not os.path.isfile(INFER_SCRIPT):
             raise ModelError("Cannot find %s" % INFER_SCRIPT)
         spec = importlib.util.spec_from_file_location("infer_robot", INFER_SCRIPT)
@@ -42,6 +54,9 @@ class Detector:
         self._predict = mod.predict_clean
         self._model = mod.load_model(self.weights)
         self.names = dict(self._model.names)
+        self.imgsz = imgsz
+        if imgsz != 640:                         # predict_clean asks for 640: only the size is changed, nothing else
+            self._model = _Imgsz(self._model, imgsz)
 
     def warm_up(self, shape=(480, 640, 3)):
         """The first prediction is slow (lazy set-up); do it now so the first real frame is not."""

@@ -18,41 +18,51 @@ One program, two pages, both on the Intel RealSense D415 of this PC:
 Use the vision venv: it has pyrealsense2, OpenCV and ultralytics. Open **http://localhost:8080**. The page is for this PC only by default
 (`--host 0.0.0.0` lets other screens look). Stop with Ctrl+C. `python -m or_dashboard -h` lists every option.
 
-## Stage 1 (now): the control page only LOOKS
+## Stage 1 (now): the main page only LOOKS
 
-Nothing on the page can move the arm or the fingers: it has no action button, and the only things that leave this PC are
-`PING` / `QUIT` to the robot script (through `tray_brain/robot_guard.py`) and `GET <word>` to the Robotiq driver (also through the guard).
+Nothing on the page can move the arm or the fingers. The only things that leave this PC are `PING` / `QUIT` to the robot script
+(through `tray_brain/robot_guard.py`) and `GET <word>` to the Robotiq driver (also through the guard). The page's only two actions
+change what THIS PC detects and shows, and only from this PC: `POST /api/control/model` and `POST /api/control/thresholds`.
 
-Chips (green = yes, red = no, grey = unknown, orange = yes but a warning; click a chip for its details):
-- **Robot**: the link on port 50007 + the program is PLAYING + the script version (from the greeting / `OK PING`).
-  Port 50007 has one owner: this program **or** `robot/gripper_test.py`, never both. If it is busy the chip says so and the rest keeps working.
-- **Gripper** (Robotiq): activated, fault, position 0-255, read from this PC at `robot_ip:63352`. If the driver cannot be read from
-  here the chip says **unknown** (grey), never a guessed yes/no.
-- **Camera**: connected, USB 3 or not, fps, depth. On this PC the D415 is on USB 2.1 (640x480 at 30 fps works).
-- **Model**: the weights file name and its CPU time. Default: `model_test/FirstWeightsTest/surgical_v2_best.pt` (YOLO26s-seg, the 6
-  tools, trained on USB-camera pictures). At start the program checks the class names are exactly `0 stick, 1 scissors, 2 round box,
-  3 scissors_large, 4 scissors_small, 5 tweezers` and **refuses to start** (and prints the names) if not. It then times the model on a
-  saved picture (imgsz 640, average of 20 frames; about 127 ms on this laptop) and shows it on the chip. The old
-  `surgical_v1_best.pt` (3 classes, Eyes camera) is still there: `--weights surgical_v1_best.pt`, and then the page shows the
-  **TEMPORARY** warning.
-  **Crop:** v2 was trained on 565x356 crops of the 640x480 colour picture: x0,y0,x1,y1 = **39,31,604,387** (the tray area drawn on
-  /collect, `tray_brain/vision/dataset/raw_usb/crop.json`, used by `make_usb_pack.py`). The detector cuts the same crop before the model
-  and puts boxes, masks and outlines back in full-picture pixels, so they line up with the aligned depth. The crop is fixed in
-  `detector.py` (`TRAIN_CROP`): if /collect's crop is redrawn later, the page warns instead of following it. The page draws it as a
-  dashed box. Old Eyes weights run on the full picture.
-- **Count in this frame** (side box): how many of each of the 6 tools the newest detection found.
-- **Calibration**: camera -> robot, saved by stage 3 in `or_dashboard/data/camera_to_robot_usb.json`. "no" until then.
+**Top bar: 3 small items** (dot: green = ok, orange = ok with a warning, red = no, grey = off / unknown):
+- **Robot**: robot + gripper in one item (same IP). Green when the link on port 50007 is up; orange if the program is not playing,
+  the script version is unknown or safety is not normal. Click for details: link, program, script version, and the Robotiq gripper
+  (activated, fault, position, read at `robot_ip:63352`; **unknown** when it cannot be read, never a guess). Port 50007 has one
+  owner: this program **or** `robot/gripper_test.py`.
+- **Camera**: dot + fps. Click for details (USB link, depth, picture size). A grey **dev** tag means the developer replay is running.
+- **Model**: the weights file name. Click for a menu of every `*.pt` in the weights folder (`--weights-dir`, default
+  `model_test/FirstWeightsTest`; a new `v3.pt` just appears). Picking one loads it in the background (video and the old model keep
+  running). The class names are checked **by name**, not by number: every name must be one of the 6 tools (case and `_` / `-` /
+  space do not matter) and the model's ids are mapped to ours. A model that knows fewer tools loads with an orange warning ("knows 3
+  of 6 tools: stick, scissors, round box") and the tools it cannot see show "-" in the count (the old v1). A model with a name that
+  is not one of the 6 tools is **refused** and the message shows its names. At start it is ALWAYS `surgical_v2_best.pt`.
+  "Model details" shows the classes, the crop, the CPU time (imgsz 640, average of 20 frames at load) and the live loop time.
 
-The detector sits behind one interface (`detector.py`: `info()` and `detect(bgr)`): `--weights <file.pt>` swaps the weights (a path, or a
-file name in `model_test/FirstWeightsTest`).
+**On the table** (right): the total number of tools in big digits, then the 6 tools with their count (0 greyed). The masks belong
+to the frame they were detected on: if the picture is more than 0.6 s newer they are drawn faded (dashed), and in replay they
+disappear when the picture changes until its own detection arrives. The counts stay those of the last detection, with a small
+"updating" mark meanwhile. Fixed colours,
+the same on the mask, its label and the count row: stick blue, scissors green, round box teal, scissors_large pink,
+scissors_small orange, tweezers yellow.
 
-Try it without the camera on the saved frames: `--camera replay --no-robot` plays `tray_brain/vision/dataset/raw_usb` (colour + aligned
-depth, read only), 5 s per picture (`--replay-hold`), step-0 / empty scenes skipped (`--no-replay-skip-empty` to keep them).
-Every saved frame at once: `python -m or_dashboard.batch_detect` -> `or_dashboard/data/batch_<weights>_<time>/` (a picture with masks +
-labels per frame, `counts.csv` with the count of each tool and the card's truth). Those are the training pictures, so a good match there
-checks the wiring, not the model.
+**Thresholds** (collapsed under the count): one slider per tool, 0.25-0.95, step 0.05, default 0.35. A tool is drawn AND counted only
+if its score is at least its slider. The model itself runs at conf 0.25 (`--conf`) so sliders below 0.35 work. Saved in
+`or_dashboard/data/thresholds.json` and read at start; "Reset to 0.35" puts all back.
 
-Code: `control.py` (page state + routes), `detector.py`, `robot_link.py` (RobotLink, GripperProbe), `replay_camera.py`, static `control.*`.
+**Crop:** v2 was trained on 565x356 crops of the 640x480 colour picture: x0,y0,x1,y1 = **39,31,604,387** (the tray area drawn on
+/collect, `tray_brain/vision/dataset/raw_usb/crop.json`, used by `make_usb_pack.py`). The detector cuts the same crop before the model
+and puts boxes, masks and outlines back in full-picture pixels, so they line up with the aligned depth. The crop is fixed in
+`detector.py` (`TRAIN_CROP`): if /collect's crop is redrawn later, the page warns instead of following it. The page draws it as a
+dashed box. The camera -> robot calibration (`or_dashboard/data/camera_to_robot_usb.json`, stage 3) is no longer on the main screen.
+
+Developer only (hidden from `--help`): `--camera replay` plays `tray_brain/vision/dataset/raw_usb` (colour + aligned depth, read only),
+5 s per picture (`--replay-hold`), step-0 / empty scenes skipped (`--no-replay-skip-empty`); `--weights <file.pt>` starts with other
+weights. Every saved frame at once: `python -m or_dashboard.batch_detect` -> `or_dashboard/data/batch_<weights>_<time>/` (pictures
+with masks + `counts.csv` with the card's truth), then `python -m or_dashboard.analyze_batch <that folder>` (analysis.md + contact
+sheets of wrong frames, split TEST / VAL / TRAIN). `batch_detect --split test,val --imgsz 480` runs only the held-out scenes at
+another model size (the page always uses 640).
+
+Code: `control.py` (page state, model menu, routes), `thresholds.py`, `detector.py`, `robot_link.py` (RobotLink, GripperProbe), `replay_camera.py`, static `control.*`.
 
 ## Stage 3 rule: the TCP is checked by numbers (read only)
 
