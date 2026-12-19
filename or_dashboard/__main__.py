@@ -14,7 +14,7 @@ import sys
 
 from . import DATA, REPO, TRAY_BRAIN             # noqa: F401  (importing the package puts tray_brain on the path)
 from .server import serve
-from .sources import LookLog
+from .looklog import LookLog
 from .thresholds import MODEL_CONF, Thresholds
 from vision_agent.model import DEFAULT_WEIGHTS, WEIGHTS_DIR
 

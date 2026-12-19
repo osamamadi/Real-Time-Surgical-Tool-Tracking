@@ -18,7 +18,6 @@ import time
 from ports import PortBusy, listen                # tray_brain/ports.py (on the path through the package)
 from robot_guard import GRIPPER_READ_WORDS, SafetyViolation, guarded_gripper_get, guarded_send   # tray_brain/robot_guard.py
 
-from .sources import query_dashboard, robot_word
 
 VERSION_RE = re.compile(r"\bv\d+-[a-z0-9][a-z0-9-]*")
 PING_EVERY = 4.0
@@ -30,6 +29,40 @@ def script_version(text):
     m = VERSION_RE.search(text or "")
     return m.group(0) if m else None
 
+
+
+# ---------------------------------------------------------------- the robot's status server (port 29999), questions only
+def query_dashboard(ip, port, timeout=3.0):
+    """robotmode / safetystatus / programState from the robot's dashboard server. None if unreachable.
+    These are status questions only; they do not move anything."""
+    try:
+        with socket.create_connection((ip, port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            f = s.makefile("rw", encoding="utf-8", newline="\n")
+            f.readline()                               # "Connected: Universal Robots Dashboard Server"
+            st = {}
+            for cmd in ("robotmode", "safetystatus", "programState"):
+                f.write(cmd + "\n")
+                f.flush()
+                st[cmd] = f.readline().strip()
+            return st
+    except (OSError, ValueError):
+        return None
+
+
+def robot_word(st, linked):
+    """One word for the OR screen, and a detail line for the engineer page."""
+    if st is None:
+        return "Not connected", "robot status server (port 29999) not reachable"
+    mode, safety, prog = (st.get(k, "").upper() for k in ("robotmode", "safetystatus", "programState"))
+    detail = "%s | %s | %s" % (st.get("robotmode", "?"), st.get("safetystatus", "?"), st.get("programState", "?"))
+    if "NORMAL" not in safety and "REDUCED" not in safety:
+        return "Safety stop", detail
+    if "RUNNING" not in mode or "PLAYING" not in prog:
+        return "Stopped", detail
+    if not linked:
+        return "Not connected", detail + " | program playing but not connected to this PC yet"
+    return "Working", detail
 
 class RobotLink:
     def __init__(self, robot_ip, port=50007, dash_port=29999, log=None, poll_every=2.0, bind="0.0.0.0", ping_every=PING_EVERY):

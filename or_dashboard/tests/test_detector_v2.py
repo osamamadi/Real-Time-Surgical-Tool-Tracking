@@ -213,7 +213,7 @@ class CountTest(unittest.TestCase):
         try:
             make_shots(folder)
             cam = ReplayCamera(folder, fps=50).open()
-            from or_dashboard.tests.test_robot import wait_for
+            from or_dashboard.tests.helpers import wait_for
             loop = D.DetectionLoop(cam, yolo()).start()
             self.assertTrue(wait_for(lambda: loop.result()["seq"] > 0, 3))
             r = loop.result()

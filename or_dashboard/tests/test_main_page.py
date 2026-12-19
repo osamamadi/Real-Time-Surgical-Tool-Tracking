@@ -20,7 +20,7 @@ from or_dashboard import thresholds as T                         # noqa: E402
 from or_dashboard.replay_camera import ReplayCamera              # noqa: E402
 from or_dashboard.server import serve                            # noqa: E402
 from or_dashboard.tests.test_control import make_shots           # noqa: E402
-from or_dashboard.tests.test_robot import free_port, wait_for    # noqa: E402
+from or_dashboard.tests.helpers import free_port, wait_for    # noqa: E402
 
 
 class ScoredDetector:

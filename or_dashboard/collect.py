@@ -37,9 +37,22 @@ import threading
 import time
 
 from . import REPO, clean_guard, collect_plan as P, collect_profile as PR
-from .sources import SNAP_VERSIONS, LookFailed, NotAtPose, NotReady
 
 VISION = os.path.join(REPO, "tray_brain", "vision")
+
+SNAP_VERSIONS = ("v5-snap",)              # robot script versions that know SNAP (robot-mode collecting, robot/versions/v5)
+
+
+class NotAtPose(Exception):
+    """WATCH refused: the arm is not at the camera pose (someone moved it). Nothing moved."""
+
+
+class NotReady(Exception):
+    """The robot cannot look right now (not connected, stopped, safety stop). Nothing was sent."""
+
+
+class LookFailed(Exception):
+    """A look started but did not finish cleanly. Its shots are thrown away."""
 
 RAW = os.path.join(REPO, "tray_brain", "vision", "dataset", "raw")
 COUNTDOWN = 3.0

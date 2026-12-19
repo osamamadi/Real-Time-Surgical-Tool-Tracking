@@ -1,7 +1,7 @@
-"""/collect with the 6 rigid tools on the fake robot: step 0 (every tool alone, measured against the empty tray), the balanced sampler,
-coverage over all days, cards that FIT in the crop, the dark matte sheet for low-contrast tools, the dressing faces, a gauze
-ball that rolls, two items of the same kind refused. The camera draws what the CARD shows (CardCam), so the whole chain
-(sketch -> arrangement -> clean pictures -> measuring -> truth on disk) runs for real."""
+"""/collect with the 6 rigid tools on the USB camera (fake): step 0 (every tool alone, measured against the empty tray), the
+balanced sampler, coverage over all days, cards that FIT in the crop, the dark matte sheet for low-contrast tools, two items of
+the same kind refused. The fake camera draws what the CARD shows, so the whole chain (sketch -> arrangement -> pictures ->
+measuring -> truth on disk) runs for real. (Ported 2026-12-19 from the robot-mode test_collect6.py to the USB collector.)"""
 import json
 import os
 import random
@@ -14,84 +14,47 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 
 import or_dashboard                                          # noqa: E402,F401
 from or_dashboard import collect_plan as P                   # noqa: E402
-from or_dashboard.collect import Collector                   # noqa: E402
-from or_dashboard.tests import test_main_screen as TMS       # noqa: E402
-from or_dashboard.tests.test_collect import PicCam, seed_profiles   # noqa: E402
-import cv2                                               # noqa: E402
-import numpy as np                                       # noqa: E402
-
-BGR = {"stick": (70, 70, 75), "scissors": (80, 80, 85), "round box": (90, 110, 20), "scissors_large": (60, 60, 70),
-       "scissors_small": (95, 95, 100), "tweezers": (50, 50, 55)}
+from or_dashboard.collect_usb import UsbCollector            # noqa: E402
+from or_dashboard.tests.helpers import BGR, CROP, FakeUsbCam, Log, seed_profiles   # noqa: E402
 
 
-class CardCam(PicCam):
-    """A real jpeg of what is arranged: `items` = the card's sketch (tool, u, v, angle, layer, face) drawn with the tools'
-    default outlines on a light grey tray (or the dark matte sheet). `roll` px: the gauze ball moves that much per picture."""
-
-    def __init__(self):
-        PicCam.__init__(self, {})
-        self.items, self.dark, self.roll, self._rolled = [], False, 0.0, 0.0
-
-    def arrange(self, card):
-        self.items = [dict(i) for i in card["sketch"]]
-        self.dark = card.get("background") == "dark"
-        self._rolled = 0.0
-
-    def _render(self):
-        img = np.full((480, 853, 3), (30, 30, 30) if self.dark else (175, 172, 168), np.uint8)
-        for it in sorted(self.items, key=lambda i: i["layer"]):
-            t = it["tool"]
-            dx = self._rolled if t == "gauze_ball" else 0.0
-            poly = P.place(P.hull_poly(t, None, it.get("face")), it["u"] + dx, it["v"], it["angle"])
-            pts = np.array([[int(round(x)), int(round(y))] for x, y in poly], np.int32)
-            cv2.fillPoly(img, [pts], BGR[t])
-            cv2.polylines(img, [pts], True, tuple(int(c * 0.8) for c in BGR[t]), 1)
-        self._rolled += self.roll
-        corners = [(43, 24), (810, 24), (810, 456), (36, 451)]
-        cv2.polylines(img, [np.array(corners, np.int32)], True, (60, 220, 230), 2)
-        for q in corners:
-            cv2.circle(img, q, 5, (60, 220, 230), -1)
-        for t, pos in (("1", (50, 18)), ("2", (818, 18)), ("3", (818, 450)), ("4", (14, 448))):
-            cv2.putText(img, t, pos, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-        img = np.clip(img.astype(np.int16) + self.rng.normal(0, 1.5, img.shape).astype(np.int16), 0, 255).astype(np.uint8)
-        return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()
-
-
-class Collect9(unittest.TestCase):
-    tearDown_ = TMS.MainScreen.tearDown
-
+class CollectCards(unittest.TestCase):
     def setUp(self):
-        TMS.MainScreen.setUp(self)
-        self.cam.observe = lambda: []                                # Eyes lists nothing (the clean task)
-        self.pic = CardCam()
+        self.cam = FakeUsbCam()
         self.root = tempfile.mkdtemp()
-        self.ppath = os.path.join(tempfile.mkdtemp(), "tool_profiles.json")
+        with open(os.path.join(self.root, "crop.json"), "w") as f:       # the tray area was drawn in an earlier session
+            json.dump({"rect": CROP, "image": [640, 480]}, f)
+        self.ppath = os.path.join(tempfile.mkdtemp(), "tool_profiles_usb.json")
         self.c = self.make(rng=1)
 
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+        shutil.rmtree(os.path.dirname(self.ppath), ignore_errors=True)
+
     def make(self, rng=1, enabled=False, seeded=False):
-        c = Collector(self.src, lambda: self.pic, monitor=self.m, root=self.root, countdown=0.0, gap=0.0,
-                      rng=random.Random(rng), pic_pause=0.0, profiles_path=self.ppath, plan_enabled=enabled)
+        c = UsbCollector(self.cam, Log(), root=self.root, profiles_path=self.ppath, countdown=0.0, gap=0.0,
+                         rng=random.Random(rng), plan_enabled=enabled)
         if seeded:
             seed_profiles(c.profiles)
             c.profiles.save()
-        self.m.collector = c
         return c
-
-    def tearDown(self):
-        self.tearDown_()
-        shutil.rmtree(self.root, ignore_errors=True)
 
     def shoot(self, c=None):
         """Arrange the tray as the card says, READY, take the pictures."""
         c = c or self.c
-        self.pic.arrange(c.card)
+        self.cam.arrange(c.card)
         self.assertEqual(c.ready(), (True, ""), c.message)
         c.step()
 
-    def step0(self, c=None):
+    def begin(self, c=None):
         c = c or self.c
         c.start()
         c.step()
+        self.assertEqual(c.state, "ready", c.message)
+
+    def step0(self, c=None):
+        c = c or self.c
+        self.begin(c)
         n = 0
         while c.card and c.card["category"] == "step0":
             n += 1
@@ -150,8 +113,7 @@ class Collect9(unittest.TestCase):
             BGR["tweezers"] = keep
 
     def test_step0_retake_keeps_nothing_and_undo_forgets_the_measurement(self):
-        self.c.start()
-        self.c.step()
+        self.begin()
         self.shoot()                                                # the empty tray
         self.assertEqual(self.c.card["step0"]["tool"], "stick")
         self.shoot()
@@ -173,8 +135,7 @@ class Collect9(unittest.TestCase):
     def test_step0_a_tool_that_cannot_be_told_from_the_tray_is_flagged_not_trusted(self):
         BGR["tweezers"], keep = (176, 173, 169), BGR["tweezers"]    # exactly the tray colour
         try:
-            self.c.start()
-            self.c.step()
+            self.begin()
             while self.c.card["step0"]["tool"] != "tweezers":
                 self.shoot()
                 if self.c.state == "confirm0":
@@ -207,8 +168,7 @@ class Collect9(unittest.TestCase):
             c.set_target(k, v)
         for k in P.CAT_MIN:
             c.set_target(k, 0)
-        c.start()
-        c.step()
+        self.begin(c)
         area = c.area()
         seen_cards, n = [], 0
         while c.card is not None:
@@ -231,16 +191,14 @@ class Collect9(unittest.TestCase):
             self.assertGreaterEqual(cov.seen[t], 5, t)
             self.assertGreaterEqual(cov.top[t], 2, t)
             self.assertGreaterEqual(cov.under[t], 2, t)
-        self.assertEqual({k: v[0] for k, v in dict(alone=(1,), empty=(1,)).items()}, {"alone": 1, "empty": 1})
-        for tl, face, miss in [(t, f, m) for t, f, m in cov.need_alone(c.targets)]:
-            self.fail("alone still missing: %s %s" % (tl, face))
+        self.assertEqual(cov.need_alone(c.targets), [])
         self.assertGreaterEqual(cov.empty, 1)
         cats = {x["category"] for x in seen_cards}
         self.assertTrue({"alone", "empty"} <= cats)
         # the counters equal what a fresh scan of the disk finds (resume across days)
         fresh = P.Coverage.scan(self.root)
         self.assertEqual(fresh.snapshot(c.targets), cov.snapshot(c.targets))
-        # the truth on disk: relations, layers, faces, background
+        # the truth on disk: relations, layers, background
         day = os.path.join(self.root, c.day)
         stacked = None
         for d in sorted(os.listdir(day)):
@@ -296,8 +254,7 @@ class Collect9(unittest.TestCase):
         self.assertIn("same kind", P.check_card({"category": "apart", "tools": ["stick", "stick"], "relations": [],
                                                   "faces": {}, "sketch": [1, 2]}))
         c = self.make(rng=2, seeded=True)
-        c.start()
-        c.step()
+        self.begin(c)
         c.card = dict(c.card, tools=["stick", "stick"], sketch=[{"tool": "stick", "u": 300, "v": 200, "angle": 0, "layer": 0}] * 2)
         ok, why = c.ready()
         self.assertFalse(ok)
@@ -328,7 +285,7 @@ class Collect9(unittest.TestCase):
                 json.dump({"n": i, "category": cat, "card": {"tools": tools, "top": top, "under": under, "relation": rel},
                            "truth": {"on_tray": [{"type": P.TYPES[t], "tool": t} for t in tools], "top": None,
                                      "top_tool": top, "under_tool": under, "relation": rel}, "shots": []}, f)
-        c = self.make(seeded=True)                                    # a new day, a new Collector
+        c = self.make(seeded=True)                                    # a new day, a new collector
         cov = c.cov
         self.assertEqual((cov.seen["scissors"], cov.seen["stick"], cov.seen["round box"]), (3, 3, 2))
         self.assertEqual((cov.top["round box"], cov.under["scissors"], cov.top["stick"]), (1, 2, 1))
@@ -343,14 +300,13 @@ class Collect9(unittest.TestCase):
         prof = self.make(seeded=True).profiles
         giant = dict(length=640.0, width=420.0, hull=[[-320, -210], [320, -210], [320, 210], [-320, 210]])
         prof.data["tools"]["scissors_large"]["light"].update(giant)
-        area = (73, 54, 780, 421)
+        area = tuple(CROP)
         rng = random.Random(5)
         sp = P.Spec("apart", ["scissors_large", "stick"])
         self.assertIsNone(P.layout(sp, area, prof, rng))             # it does not fit: the card is never used
         c = self.make(seeded=True)
         c.profiles.data["tools"]["scissors_large"]["light"].update(giant)
-        c.start()
-        c.step()
+        self.begin(c)
         for _ in range(25):
             card = c.next_card()
             self.assertNotIn("scissors_large", card["tools"] if card else [])
@@ -362,15 +318,14 @@ class Collect9(unittest.TestCase):
         self.assertEqual([w.split(":")[0] for w in warns if "NO card fits" in w][:6],
                          ["All apart", "Touching", "On top", "Stacked (3 levels)", "Through a ring", "Cluttered"])
         self.assertEqual(info["clutter"]["max"], 0)
-        # a normal tray: clutter (5-6 tools) fits only sometimes; the study says how much
+        # a normal tray: the study says how much fits
         info, warns = P.fit_study(area, self.make(seeded=True).profiles, random.Random(1), samples=6, tries=14)
         self.assertGreater(info["apart"]["max"], 3)
         self.assertEqual(set(info), set(P.MULTI))
 
     def test_the_plan_is_computed_in_the_background_and_the_page_gets_it(self):
         c = self.make(seeded=True, enabled=True)
-        c.start()
-        c.step()
+        self.begin(c)
         c.wait_plan(90)
         s = c.snapshot()
         self.assertTrue(120 <= s["estimate"]["scenes"] <= 200, s["estimate"])
@@ -403,12 +358,11 @@ class Collect9(unittest.TestCase):
             cov.bg["tweezers"][bg] += 1
         self.assertAlmostEqual(bgs.count("dark") / 40.0, 0.8, delta=0.06)      # very low contrast: 80 % on the dark sheet
         self.assertEqual(P.pick_background(["stick", "scissors"], cov, c.profiles.levels()), "light")
-        c.start()
-        c.step()
+        self.begin(c)
         c.card = c._card(P.Spec("alone", ["tweezers"]), [{"tool": "tweezers", "u": 300.0, "v": 240.0, "angle": 30.0, "layer": 0}])
         self.assertEqual(c.card["title"], "TWEEZERS ALONE")
         self.shoot(c)
-        with open(os.path.join(c.day_dir, c.scenes[0]["dir"], "shot_2.json")) as f:
+        with open(os.path.join(c.day_dir, c.scenes[0]["dir"], "shot_2", "shot.json")) as f:
             tr = json.load(f)["truth"]
         self.assertEqual((tr["on_tray"][0]["tool"], tr["on_tray"][0]["yolo"]), ("tweezers", 5))
         self.assertIn(tr["background"], ("light", "dark"))

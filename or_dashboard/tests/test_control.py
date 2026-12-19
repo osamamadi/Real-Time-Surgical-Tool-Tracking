@@ -22,7 +22,7 @@ from or_dashboard import detector as D                           # noqa: E402
 from or_dashboard import robot_link as RL                        # noqa: E402
 from or_dashboard.replay_camera import ReplayCamera              # noqa: E402
 from or_dashboard.server import serve                            # noqa: E402
-from or_dashboard.tests.test_robot import FakeDashboard, free_port, wait_for   # noqa: E402
+from or_dashboard.tests.helpers import FakeDashboard, free_port, wait_for   # noqa: E402
 
 
 def make_shots(folder, n=2):
