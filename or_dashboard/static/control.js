@@ -214,6 +214,88 @@
       var err = $("err"); err.hidden = false; err.textContent = "Lost the dashboard: " + e.message;
     }).then(function () { setTimeout(tick, 500); });
   }
+  /* ---------- the live picture: never black ----------
+     The <img> starts on /control/frame.jpg (set in the HTML), so a refresh shows the newest picture at once. The
+     Motion-JPEG stream is read here with fetch(), one whole JPEG at a time; every frame is decoded off-screen
+     (a hidden Image) and only then swapped in, so the visible picture is never empty or half-drawn. If no frame
+     arrives for STALL_MS, or the stream ends or fails, the last picture stays and the stream is reopened (new ?t=)
+     every RETRY_MS, for ever. A hidden tab closes its stream and reopens it when it is shown again. */
+  var STALL_MS = 2000, RETRY_MS = 2000;
+  var vid = $("video"), recon = $("recon");
+  var st = { gen: 0, ctl: null, last: 0, retry: null, shown: null, nShown: 0, nMade: 0 };
+
+  function swapIn(url, n) {                                  // decode first, then show: no black gap, no half picture
+    var im = new Image();
+    im.onload = function () {
+      if (n < st.nShown) { URL.revokeObjectURL(url); return; }   // an older frame finished late: drop it
+      var old = st.shown;
+      vid.src = url; st.shown = url; st.nShown = n;
+      if (old) URL.revokeObjectURL(old);
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); };
+    im.src = url;
+  }
+  function gotFrame(bytes) {
+    st.last = Date.now(); recon.hidden = true;
+    swapIn(URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })), ++st.nMade);
+  }
+  function concat(a, b) { var c = new Uint8Array(a.length + b.length); c.set(a, 0); c.set(b, a.length); return c; }
+  function parseParts(buf) {                                 // the server writes: --frame, headers incl. Content-Length, blank line, JPEG
+    for (;;) {
+      var i = -1;
+      for (var k = 0; k + 3 < buf.length && k < 400; k++) {
+        if (buf[k] === 13 && buf[k + 1] === 10 && buf[k + 2] === 13 && buf[k + 3] === 10) { i = k; break; }
+      }
+      if (i < 0) return buf;
+      var m = /Content-Length:\s*(\d+)/i.exec(String.fromCharCode.apply(null, buf.subarray(0, i)));
+      if (!m) { buf = buf.subarray(i + 4); continue; }
+      var total = i + 4 + Number(m[1]);
+      if (buf.length < total) return buf;
+      gotFrame(buf.slice(i + 4, total));
+      buf = buf.subarray(total);
+    }
+  }
+  function stopStream() {
+    st.gen++;
+    if (st.retry) { clearTimeout(st.retry); st.retry = null; }
+    if (st.ctl) { try { st.ctl.abort(); } catch (e) { /* already closed */ } st.ctl = null; }
+  }
+  function startStream() {
+    stopStream();
+    var gen = st.gen, ctl = new AbortController();
+    st.ctl = ctl; st.last = Date.now();
+    function again() { if (gen === st.gen && !document.hidden) { stopStream(); st.retry = setTimeout(startStream, RETRY_MS); } }
+    fetch("/control/stream.mjpg?t=" + Date.now(), { cache: "no-store", signal: ctl.signal }).then(function (r) {
+      if (!r.ok || !r.body) throw new Error("stream " + r.status);
+      var rd = r.body.getReader(), buf = new Uint8Array(0);
+      return (function pump() {
+        return rd.read().then(function (x) {
+          if (gen !== st.gen) return;
+          if (x.done) throw new Error("stream ended");
+          buf = parseParts(concat(buf, x.value));
+          return pump();
+        });
+      })();
+    }).catch(function () { /* any failure: fall through to reconnect */ }).then(again);
+  }
+  function showLatest() {                                     // newest picture now, whatever the stream is doing
+    fetch("/control/frame.jpg?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.blob() : null; })
+      .then(function (b) { if (b) swapIn(URL.createObjectURL(b), ++st.nMade); }).catch(function () { /* keep what is shown */ });
+  }
+  setInterval(function () {                                   // watchdog: no new frame for STALL_MS -> reconnect
+    if (document.hidden) return;
+    if (Date.now() - st.last > STALL_MS) {
+      recon.hidden = false;
+      if (st.ctl) { stopStream(); st.retry = setTimeout(startStream, 0); }
+    }
+  }, 500);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { stopStream(); return; }
+    showLatest(); startStream();
+  });
+  window.addEventListener("pagehide", stopStream);
+  if (!document.hidden) startStream();
+
   buildRows();
   tick();
 })();
