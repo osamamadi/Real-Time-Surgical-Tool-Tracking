@@ -7,19 +7,24 @@
   var S = null, redoId = null, testMode = false, picUrl = null, busy = false, lastKey = "";
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function say(text, kind) { var m = $("msg"); m.textContent = text || ""; m.className = "msg" + (kind ? " " + kind : ""); }
-  function fmt3(v) { return v ? v.map(function (x) { return x.toFixed(1); }).join(", ") : "-"; }
-  function post(path, body) {
-    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
-      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server " + r.status }; }); })
-      .catch(function (e) { return { ok: false, error: "no answer from the dashboard (" + e.message + ")" }; });
+  function say(text, kind) {                                       // the bar at the top stays on screen while you scroll; the time shows a NEW message
+    var m = $("msg"); m.textContent = text ? new Date().toLocaleTimeString() + "  " + text : ""; m.className = "msg" + (kind ? " " + kind : "");
   }
-  function act(path, body, okText) {                              // one request at a time; show the answer
-    if (busy) return Promise.resolve(null);
+  function inline(id, text, kind) { var e = $(id); e.textContent = text || ""; e.className = "res" + (kind ? " " + kind : ""); }
+  function fmt3(v) { return v ? v.map(function (x) { return x.toFixed(1); }).join(", ") : "-"; }
+  function post(path, body, ms) {
+    var ctl = new AbortController(), limit = ms || 20000, timer = setTimeout(function () { ctl.abort(); }, limit);
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}), signal: ctl.signal })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server " + r.status }; }); })
+      .catch(function (e) { return { ok: false, error: e.name === "AbortError" ? "no answer from the dashboard within " + Math.round(limit / 1000) + " s" : "no answer from the dashboard (" + e.message + ")" }; })
+      .then(function (r) { clearTimeout(timer); return r; });
+  }
+  function act(path, body, okText, failPrefix, ms) {              // one request at a time; show the answer
+    if (busy) { say("Still busy with the previous request - try again in a moment.", "warn"); return Promise.resolve(null); }
     busy = true;
-    return post(path, body).then(function (r) {
+    return post(path, body, ms).then(function (r) {
       busy = false;
-      if (!r.ok) say(r.error || "failed", "bad");
+      if (!r.ok) say((failPrefix || "") + (r.error || "failed"), "bad");
       else if (okText) { var t = typeof okText === "function" ? okText(r) : okText; if (t) say(t, "good"); }
       refresh();
       return r;
@@ -68,7 +73,7 @@
   function setRows(tbl, rows) { var tb = $(tbl).querySelector("tbody"); tb.textContent = ""; rows.forEach(function (r) { tb.appendChild(r); }); }
   function cell(tr, text, cls) { var td = el("td", cls || "", text); tr.appendChild(td); return td; }
   function btn(text, fn, cls, disabled) {
-    var b = el("button", "small" + (cls ? " " + cls : ""), text); b.type = "button"; b.disabled = !!disabled; b.addEventListener("click", fn); return b;
+    var b = el("button", "small" + (cls ? " " + cls : ""), text); b.type = "button"; b.disabled = !!disabled; b.addEventListener("click", function (ev) { fn(ev); }); return b;
   }
 
   function light() {                                              // every poll: chips, buttons that depend on the arm, the live TCP line, the hint
@@ -117,7 +122,7 @@
       var r = S.robot[String(p.id)], tr = el("tr", r && r.warn ? "warn" : "");
       cell(tr, String(p.id)); cell(tr, fmt3(p.cam_mm)); cell(tr, r ? fmt3(r.robot_mm) : "-");
       cell(tr, r ? r.orient_diff_deg.toFixed(1) + " deg" + (r.warn ? " (!)" : "") : "-", r && r.warn ? "warn" : "");
-      var td = el("td"); td.appendChild(btn(r ? "Record again" : "Record", function () { record(p.id); }, r ? "quiet" : "", !S.locked)); tr.appendChild(td); return tr;
+      var td = el("td"); td.appendChild(btn(r ? "Record again" : "Record", function (ev) { record(p.id, ev.currentTarget); }, r ? "quiet" : "", !S.locked)); tr.appendChild(td); return tr;
     }));
 
     /* 3 */
@@ -149,13 +154,23 @@
     } else $("test-sum").textContent = can ? "" : "Available after a saved fit made at this capture pose.";
   }
 
-  function record(id) {
-    var name = $("tcp-name").value;
+  function record(id, b) {
+    if (busy) { say("Still busy with the previous request - try again in a moment.", "warn"); return; }
+    var label = b.textContent;
+    b.textContent = "Recording ..."; b.disabled = true;                       // you see the click arrive
     say("Recording point " + id + " (0.5 s, hold the arm still) ...", "warn");
-    act("/api/calib/record", { id: id, tcp_name: name }, function (r) {
+    inline("rec-msg", "Point " + id + ": recording ...", "");
+    act("/api/calib/record", { id: id, tcp_name: $("tcp-name").value }, function (r) {
       var p = r.point;
-      if (p.warn) { say("Point " + id + " recorded, but the tool is tilted " + p.orient_diff_deg + " deg against the first point (limit 3): redo it with the same rotation.", "warn"); return null; }
-      return "Point " + id + " recorded: " + fmt3(p.robot_mm) + " mm (TCP offset " + fmt3(p.tcp_offset_mm) + ", " + p.tcp_source + ").";
+      if (p.warn) {
+        var w = "Point " + id + " recorded, but the tool is tilted " + p.orient_diff_deg + " deg against the first point (limit 3): redo it with the same rotation.";
+        say(w, "warn"); inline("rec-msg", w, "warn"); return null;
+      }
+      var ok = "Point " + id + " recorded: " + fmt3(p.robot_mm) + " mm (TCP offset " + fmt3(p.tcp_offset_mm) + ", " + p.tcp_source + ").";
+      inline("rec-msg", ok, "good"); return ok;
+    }, "Point " + id + " NOT recorded: ").then(function (r) {
+      if (r && !r.ok) inline("rec-msg", "Point " + id + " NOT recorded: " + (r.error || "failed"), "bad");
+      b.textContent = label; b.disabled = !(S && S.locked);                  // a refusal changes no data, so the table is not rebuilt: restore the button here
     });
   }
 
@@ -164,10 +179,10 @@
     if (window.confirm("Unlock deletes all recorded robot points. Continue?")) act("/api/calib/unlock", {}, "Unlocked.");
   });
   $("b-grip").addEventListener("click", function () {
-    if (window.confirm("Send GRIP now? The fingers close (the arm does not move). Keep hands and tools out of the gripper.")) act("/api/calib/gripper", { word: "GRIP", confirm: true }, function (r) { return "Gripper: " + r.reply; });
+    if (window.confirm("Send GRIP now? The fingers close (the arm does not move). Keep hands and tools out of the gripper.")) act("/api/calib/gripper", { word: "GRIP", confirm: true }, function (r) { return "Gripper: " + r.reply; }, "Gripper: ", 40000);
   });
   $("b-release").addEventListener("click", function () {
-    if (window.confirm("Send RELEASE now? The fingers open (the arm does not move).")) act("/api/calib/gripper", { word: "RELEASE", confirm: true }, function (r) { return "Gripper: " + r.reply; });
+    if (window.confirm("Send RELEASE now? The fingers open (the arm does not move).")) act("/api/calib/gripper", { word: "RELEASE", confirm: true }, function (r) { return "Gripper: " + r.reply; }, "Gripper: ", 40000);
   });
   $("b-fit").addEventListener("click", function () {
     act("/api/calib/fit", {}, function (r) { return r.fit.saved ? "Saved data/calib/camera_to_robot_usb.json (max " + r.fit.max_mm + " mm)." : ""; }).then(function (r) {

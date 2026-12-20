@@ -12,7 +12,8 @@ h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
 .chip { padding: 3px 10px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 700; }
 .chip[data-ok="yes"] { color: var(--green); } .chip[data-ok="warn"] { color: var(--orange); } .chip[data-ok="no"] { color: var(--red); }
 .safe { color: var(--muted); margin: 6px 0; font-size: 13px; }
-.msg { min-height: 1.4em; margin: 4px 0 10px; font-weight: 700; }
+.msg { min-height: 1.4em; margin: 4px 0 10px; padding: 6px 10px; border-radius: 8px; font-weight: 700; position: sticky; top: 0; z-index: 10;
+       background: var(--ground); box-shadow: 0 2px 0 var(--line); }   /* stays on screen while you scroll to the robot table */
 .msg.bad { color: var(--red); } .msg.good { color: var(--green); } .msg.warn { color: var(--orange); }
 .cols { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
@@ -44,7 +45,7 @@ table[hidden] { display: none; }
 .live { margin: 4px 0; font-size: 13px; color: var(--muted); }
 .live.warn { color: var(--orange); font-weight: 700; }
 .res { margin: 6px 0; font-weight: 700; }
-.res.bad { color: var(--red); } .res.good { color: var(--green); }
+.res.bad { color: var(--red); } .res.good { color: var(--green); } .res.warn { color: var(--orange); } .res:empty { display: none; }
 #mk circle { fill: rgba(79, 157, 255, .25); stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; }
 #mk circle.done { stroke: var(--green); fill: rgba(63, 210, 139, .25); }
 #mk circle.test { stroke: var(--orange); fill: rgba(255, 154, 46, .25); }
