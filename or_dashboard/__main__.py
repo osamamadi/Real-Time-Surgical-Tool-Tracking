@@ -70,6 +70,10 @@ def parser():
     ap.add_argument("--robot-port", type=int, default=50007, help="port the robot connects to (default 50007)")
     ap.add_argument("--dash-port", type=int, default=29999, help="robot status server port (default 29999)")
     ap.add_argument("--no-robot", action="store_true", help="do not listen on 50007 and do not talk to the robot")
+    ap.add_argument("--capture-pose", default=None, help=argparse.SUPPRESS)      # developer / tests: another capture_pose.json
+    ap.add_argument("--no-pose-gate", action="store_true",
+                    help="developer: use every camera frame even when the arm is not at the saved capture pose "
+                         "(default: the wrist camera's frames count only at data/calib/capture_pose.json, within 0.1 deg)")
     # developer only, hidden from --help: --camera replay plays saved pictures (read only) instead of the RealSense
     ap.add_argument("--camera", choices=("usb", "replay"), default="usb", help=argparse.SUPPRESS)
     ap.add_argument("--replay-folder", default=REPLAY_ROOT, help=argparse.SUPPRESS)
@@ -134,12 +138,23 @@ def build(argv=None):
         cam.close()
         log.close()
         raise SystemExit("REFUSED TO START: %s" % e)
-    loop = DetectionLoop(cam, detector)
+    ip = a.robot_ip or robot_ip_from_env() or ROBOT_IP
+
+    page_cam = cam                                          # what the detector and the page see; /collect keeps the raw camera
+    if a.camera != "replay" and cam.alive() and not a.no_pose_gate:
+        from .camera.pose_gate import ArmPose, PoseGate, TOL_DEG, load_capture
+        capture = load_capture(a.capture_pose or paths.CAPTURE_POSE)
+        if capture is None:
+            say("pose gate: OFF - no capture pose saved yet (python -m or_dashboard.tools.capture_pose save)")
+        else:
+            page_cam = PoseGate(cam, ArmPose(ip).start(), capture).start()
+            say("pose gate: ON - frames count only within %.2f deg of the capture pose saved %s (reads the robot on %s:30013, read only)"
+                % (TOL_DEG, capture.get("saved"), ip))
+    loop = DetectionLoop(page_cam, detector)
 
     robot = gripper = None
     if not a.no_robot:
         from .robot_link import GripperProbe, RobotLink
-        ip = a.robot_ip or robot_ip_from_env() or ROBOT_IP
         robot = RobotLink(ip, port=a.robot_port, dash_port=a.dash_port, log=log.add)
         gripper = GripperProbe(ip, enabled=lambda: robot.status is not None, log=log.add)
 
@@ -147,7 +162,7 @@ def build(argv=None):
     thresholds = Thresholds(os.path.join(a.data, "thresholds.json"))
     if thresholds.error:
         say(thresholds.error)
-    app = ControlApp(cam, loop, detector, robot=robot, gripper=gripper,
+    app = ControlApp(page_cam, loop, detector, robot=robot, gripper=gripper,
                      calib_path=os.path.join(a.data, "camera_to_robot_usb.json"), replay=a.camera == "replay", log=say,
                      weights_dir=a.weights_dir, thresholds=thresholds,
                      loader=None if a.no_model else (lambda path: YoloDetector(path, conf=a.conf, say=say)))

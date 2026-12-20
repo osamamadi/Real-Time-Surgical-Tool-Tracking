@@ -218,6 +218,7 @@ class ControlApp:
                 "fps": round(self.cam.fps, 1) if self.cam.alive() else 0,
                 "detections": det, "counts": counts, "total": sum(c["n"] for c in counts),
                 "detections_age_s": round(now - det["t"], 2) if det["t"] else None,
+                "arm": self.cam.pose_status() if hasattr(self.cam, "pose_status") else {"enabled": False, "at_pose": True},
                 "overlay": ov, "updating": ov["stale"] or ov["cleared"],
                 "thresholds": self.thresholds.to_json(), "motion": False}
 
@@ -237,14 +238,17 @@ class ControlApp:
         seq, last = 0, 0.0
         try:
             while True:
-                f = self.cam.wait_new(seq, timeout=2.0)
+                f = self.cam.wait_new(seq, timeout=1.0)
                 if f is None:
                     if not self.cam.alive():
                         return
-                    continue
-                seq = f.seq
-                if time.time() - last < 1.0 / max_fps:
-                    continue
+                    f = self.cam.newest()                 # nothing new (e.g. the arm is off the capture pose): repeat the last
+                    if f is None or time.time() - last < 1.0:      # good picture once a second, so the page never sees a dead stream
+                        continue
+                else:
+                    seq = f.seq
+                    if time.time() - last < 1.0 / max_fps:
+                        continue
                 last = time.time()
                 jpeg = cv2.imencode(".jpg", f.color, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
                 h.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg))

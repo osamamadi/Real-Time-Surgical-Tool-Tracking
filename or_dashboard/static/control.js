@@ -198,6 +198,9 @@
     if (model && model.models && model.models.error && !model.models.loading) msgs.push(model.models.error);
     if (s.detections.error) msgs.push(s.detections.error);
     if (cam && !cam.ok) msgs.push("The camera is not streaming.");
+    $("paused").hidden = !(armPaused() && !s.frame.seq);       // no good picture yet: say why the box is empty
+    if (s.arm && s.arm.enabled && !s.arm.at_pose)
+      msgs.push("Arm not at capture pose: " + (s.arm.reason || "unknown") + ". The picture and the detection are paused (last good picture shown); no 3D / robot values.");
     $("err").hidden = !msgs.length; $("err").textContent = msgs.join("  ");
     drawOverlay(s.detections, s.frame, s.overlay);
     drawCounts(s.counts, s.total, s.updating);
@@ -224,11 +227,15 @@
   var vid = $("video"), recon = $("recon");
   var st = { gen: 0, ctl: null, last: 0, retry: null, shown: null, nShown: 0, nMade: 0 };
 
+  function noPicture() { if (!st.shown) vid.style.visibility = "hidden"; }    // no broken-image icon while there is no picture yet
+  vid.addEventListener("error", noPicture);
+  if (vid.complete && !vid.naturalWidth) noPicture();
   function swapIn(url, n) {                                  // decode first, then show: no black gap, no half picture
     var im = new Image();
     im.onload = function () {
       if (n < st.nShown) { URL.revokeObjectURL(url); return; }   // an older frame finished late: drop it
       var old = st.shown;
+      vid.style.visibility = "";                         // a real picture now (it was hidden while there was none)
       vid.src = url; st.shown = url; st.nShown = n;
       if (old) URL.revokeObjectURL(old);
     };
@@ -282,8 +289,10 @@
     fetch("/control/frame.jpg?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.blob() : null; })
       .then(function (b) { if (b) swapIn(URL.createObjectURL(b), ++st.nMade); }).catch(function () { /* keep what is shown */ });
   }
+  function armPaused() { return !!(S && S.arm && S.arm.enabled && !S.arm.at_pose); }   // the pose gate is closed ON PURPOSE
   setInterval(function () {                                   // watchdog: no new frame for STALL_MS -> reconnect
     if (document.hidden) return;
+    if (armPaused()) { st.last = Date.now(); recon.hidden = true; return; }   // no frames because the arm is away, not a dead stream
     if (Date.now() - st.last > STALL_MS) {
       recon.hidden = false;
       if (st.ctl) { stopStream(); st.retry = setTimeout(startStream, 0); }

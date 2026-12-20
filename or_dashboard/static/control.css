@@ -66,6 +66,9 @@ body { overflow: auto; }
 .live .recon { position: absolute; left: 10px; top: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55);
   color: var(--muted); font-size: 13px; font-weight: 700; }
 .live .recon[hidden] { display: none; }
+.live .paused { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 0 24px; color: var(--muted); font-size: 20px; font-weight: 700; }
+.live .paused[hidden] { display: none; }
 .poly { fill-opacity: .16; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .lab { font-weight: 800; font-size: 15px; paint-order: stroke; stroke: #000; stroke-width: 4px; stroke-linejoin: round; }
 #over.late .poly { fill-opacity: .08; stroke-opacity: .5; stroke-dasharray: 6 5; }

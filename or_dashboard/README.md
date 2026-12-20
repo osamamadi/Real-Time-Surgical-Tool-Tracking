@@ -85,7 +85,7 @@ Nothing here can move the arm or the fingers.
 | `detector.py` | the YOLO model (crop, by-name class check, mapping back to full frame, `DetectionLoop`) |
 | `pose3d.py` | 3D measurements per tool from mask + depth (step 2 study; step 3 will show them) |
 | `robot_link.py`, `looklog.py` | the robot link on port 50007 (PING only), the gripper probe, the look log |
-| `camera/` | `realsense.py` (D415 + keepalive), `rs_keepalive.py` (helper process), `usb_camera.py`, `replay_camera.py` |
+| `camera/` | `realsense.py` (D415 + keepalive), `rs_keepalive.py` (helper process), `usb_camera.py`, `replay_camera.py`, `pose_gate.py` (wrist camera: frames only at the capture pose) |
 | `collect/` | `usb.py` (the USB collector) on top of `collector.py` (cards, step 0, Undo), `plan.py`, `profile.py`, `clean_guard.py` |
 | `brain/` | the pick-order brain + simulator (kept for the pick step; **not used by the app yet**), `tools.json` |
 | `tools/` | run by hand: `batch_detect`, `analyze_batch`, `pose_study` (below) |
@@ -96,5 +96,15 @@ Nothing here can move the arm or the fingers.
     .venv\Scripts\python -m or_dashboard.tools.batch_detect [--split test,val] [--imgsz 480]   the model on every saved frame -> data/reports/batch_*/
     .venv\Scripts\python -m or_dashboard.tools.analyze_batch data\reports\batch_<...>           exact counts by TEST / VAL / TRAIN + contact sheets
     .venv\Scripts\python -m or_dashboard.tools.pose_study                                      the 3D study -> data/reports/pose_study/
+    .venv\Scripts\python -m or_dashboard.tools.capture_pose show|save                        the wrist camera's capture pose (joints, read only) -> data/calib/capture_pose.json
 
 The saved frames are the training pictures, so these numbers are optimistic except for the TEST scenes.
+
+## The wrist camera and the capture pose
+
+The D415 is on the robot's wrist, so a picture only means something when the arm stands where it stood when the pose was saved.
+`capture_pose save` reads the joints from the robot's read-only port 30013 (the arm must stand still; it never moves it).
+While `data/calib/capture_pose.json` exists, the detector, the main page and the picture stream get a frame only when EVERY joint is
+within 0.1 deg of it and has been for 0.3 s; otherwise the last good picture stays, the page says "Arm not at capture pose" and
+nothing new reaches 3D or robot code. If the joints cannot be read the gate stays closed. `--no-pose-gate` (developer) turns it off;
+`/collect` always uses the raw camera. `data/` is git-ignored: back the file up by hand.
