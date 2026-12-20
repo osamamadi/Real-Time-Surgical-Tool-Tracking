@@ -55,8 +55,10 @@ body { overflow: auto; }
 
 /* ---- picture ---- */
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 12px; flex: 1; align-items: start; }
-.live { position: relative; margin: 0; background: #000; border-radius: 16px; overflow: hidden; }
+/* live.css (older page) also styles .live: it fades the box in from transparent on every load = a dark flash */
+.live { position: relative; margin: 0; background: #000; border-radius: 16px; overflow: hidden; animation: none; }
 .live img, .live svg { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.live img { max-height: calc(100vh - 80px); background: #000; }   /* the whole frame always fits the window, letterboxed; the overlay shares this box */
 .live svg { position: absolute; inset: 0; height: 100%; pointer-events: none; }
 .live figcaption { position: absolute; right: 10px; bottom: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55);
   color: var(--muted); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -66,8 +68,8 @@ body { overflow: auto; }
 .live .recon[hidden] { display: none; }
 .poly { fill-opacity: .16; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .lab { font-weight: 800; font-size: 15px; paint-order: stroke; stroke: #000; stroke-width: 4px; stroke-linejoin: round; }
-#over.stale .poly { fill-opacity: .08; stroke-opacity: .5; stroke-dasharray: 6 5; }
-#over.stale .lab { opacity: .5; }
+#over.late .poly { fill-opacity: .08; stroke-opacity: .5; stroke-dasharray: 6 5; }
+#over.late .lab { opacity: .5; }
 .croparea { fill: none; stroke: rgba(255, 255, 255, .4); stroke-width: 2; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; }
 
 /* ---- the count: the main thing ---- */

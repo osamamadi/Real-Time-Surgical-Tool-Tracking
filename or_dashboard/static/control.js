@@ -92,7 +92,7 @@
   function drawOverlay(det, frame, ov) {
     var svg = $("over");
     ov = ov || {};
-    svg.classList.toggle("stale", !!ov.stale && !ov.cleared);
+    svg.classList.toggle("late", !!ov.stale && !ov.cleared);   // not "stale": live.css has a global .stale badge (light, centred) that made this layer a white box
     var w = det.width || frame.width || 640, h = det.height || frame.height || 480;
     svg.setAttribute("viewBox", "0 0 " + w + " " + h);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
