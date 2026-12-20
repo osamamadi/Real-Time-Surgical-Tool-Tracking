@@ -70,6 +70,7 @@ def parser():
     ap.add_argument("--robot-port", type=int, default=50007, help="port the robot connects to (default 50007)")
     ap.add_argument("--dash-port", type=int, default=29999, help="robot status server port (default 29999)")
     ap.add_argument("--no-robot", action="store_true", help="do not listen on 50007 and do not talk to the robot")
+    ap.add_argument("--calib-dir", default=None, help=argparse.SUPPRESS)          # developer / tests: another data/calib folder
     ap.add_argument("--capture-pose", default=None, help=argparse.SUPPRESS)      # developer / tests: another capture_pose.json
     ap.add_argument("--no-pose-gate", action="store_true",
                     help="developer: use every camera frame even when the arm is not at the saved capture pose "
@@ -141,6 +142,7 @@ def build(argv=None):
     ip = a.robot_ip or robot_ip_from_env() or ROBOT_IP
 
     page_cam = cam                                          # what the detector and the page see; /collect keeps the raw camera
+    capture = None
     if a.camera != "replay" and cam.alive() and not a.no_pose_gate:
         from .camera.pose_gate import ArmPose, PoseGate, TOL_DEG, load_capture
         capture = load_capture(a.capture_pose or paths.CAPTURE_POSE)
@@ -166,6 +168,10 @@ def build(argv=None):
                      calib_path=os.path.join(a.data, "camera_to_robot_usb.json"), replay=a.camera == "replay", log=say,
                      weights_dir=a.weights_dir, thresholds=thresholds,
                      loader=None if a.no_model else (lambda path: YoloDetector(path, conf=a.conf, say=say)))
+
+    if capture is not None and page_cam is not cam:     # the pose gate is on: the /calib page (camera -> robot calibration)
+        from .calib import CalibApp
+        app.calib = CalibApp(page_cam, page_cam.arm, capture, a.calib_dir or paths.CALIB_DIR, robot=robot, log=say)
 
     if cam.alive():                                    # /collect and /usb need a real stream
         from .collect.usb import UsbCollector
@@ -213,6 +219,8 @@ def main(argv=None):
     print("Dashboard running (stage 1: looks only, nothing can move the arm)%s" % ("  [dev: replay]" if a.camera == "replay" else ""))
     print("  control page:  http://localhost:%d/" % a.port)
     print("  collect data:  http://localhost:%d/collect" % a.port)
+    if app.calib is not None:
+        print("  calibration:   http://localhost:%d/calib   (camera -> robot, by hand in freedrive; the software moves nothing)" % a.port)
     if a.host == "0.0.0.0":
         for ip in lan_addresses():
             print("  from another screen: http://%s:%d" % (ip, a.port))

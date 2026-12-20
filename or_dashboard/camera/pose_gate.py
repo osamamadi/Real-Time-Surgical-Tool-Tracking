@@ -56,6 +56,7 @@ class ArmPose:
         self.ip, self.port, self.clock = ip, port, clock
         self._lock = threading.Lock()
         self._hist = collections.deque(maxlen=400)        # (t, [6 deg]) - about 3 s at 125 Hz
+        self._tcp_hist = collections.deque(maxlen=400)    # (t, [x y z rx ry rz]) of the ACTIVE TCP (m / rad), same readings
         self._stop = threading.Event()
         self._thread = None
         self.error = "not started"
@@ -81,9 +82,11 @@ class ArmPose:
                         size = struct.unpack(">i", head)[0]
                         if not 492 <= size <= 4096:
                             raise ConnectionError("unexpected state packet (%d bytes)" % size)
-                        q, _tcp = parse_packet(head + _exactly(s, size - 4))
+                        q, tcp = parse_packet(head + _exactly(s, size - 4))
                         with self._lock:
-                            self._hist.append((self.clock(), [math.degrees(v) for v in q]))
+                            now = self.clock()
+                            self._hist.append((now, [math.degrees(v) for v in q]))
+                            self._tcp_hist.append((now, list(tcp)))
             except (OSError, ConnectionError, struct.error) as e:
                 self.error = "cannot read the robot on %s:%d (%s)" % (self.ip, self.port, str(e) or e.__class__.__name__)
                 self._stop.wait(1.0)
@@ -97,6 +100,16 @@ class ArmPose:
         """All (time, joints) readings from time t on."""
         with self._lock:
             return [(ts, list(q)) for ts, q in self._hist if ts >= t]
+
+    def latest_tcp(self):
+        """([x y z rx ry rz] of the active TCP in m / rad, time of the reading) or (None, 0.0)."""
+        with self._lock:
+            return (list(self._tcp_hist[-1][1]), self._tcp_hist[-1][0]) if self._tcp_hist else (None, 0.0)
+
+    def tcp_since(self, t):
+        """All (time, [x y z rx ry rz]) readings of the active TCP from time t on."""
+        with self._lock:
+            return [(ts, list(p)) for ts, p in self._tcp_hist if ts >= t]
 
 
 def check(arm, capture_q, tol=TOL_DEG, still=STILL_S, fresh=FRESH_S, now=None):
@@ -158,6 +171,10 @@ class PoseGate:
                     self._cv.notify_all()
             else:
                 self.dropped += 1
+
+    @property
+    def arm(self):
+        return self._arm
 
     # -- the camera's own interface
     def newest(self):

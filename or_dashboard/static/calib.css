@@ -1,0 +1,51 @@
+/* The calibration page. Its own small dark theme (it does not load live.css: that old sheet has global .live / .stale classes). */
+:root { --ground: #0f1a1d; --surface: #15252a; --line: #24393f; --ink: #e8f1f1; --muted: #8ea6a8; --green: #3fd28b; --orange: #ff9a2e;
+        --red: #ff5c5c; --blue: #4f9dff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.4 system-ui, "Segoe UI", sans-serif; }
+.page { padding: 12px 16px 24px; max-width: 1700px; margin: 0 auto; }
+.top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+h1 { font-size: 20px; margin: 0 12px 0 0; }
+h2 { font-size: 17px; margin: 0 0 4px; }
+h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.back { margin-left: auto; color: var(--muted); }
+.chip { padding: 3px 10px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 700; }
+.chip[data-ok="yes"] { color: var(--green); } .chip[data-ok="warn"] { color: var(--orange); } .chip[data-ok="no"] { color: var(--red); }
+.safe { color: var(--muted); margin: 6px 0; font-size: 13px; }
+.msg { min-height: 1.4em; margin: 4px 0 10px; font-weight: 700; }
+.msg.bad { color: var(--red); } .msg.good { color: var(--green); } .msg.warn { color: var(--orange); }
+.cols { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(420px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+.frame { position: relative; width: min(100%, calc((100vh - 150px) * 4 / 3)); aspect-ratio: 4 / 3; background: #000; border-radius: 12px;
+         overflow: hidden; cursor: crosshair; }
+.frame img, .frame svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.frame img { object-fit: fill; }                       /* the box is exactly 4:3: a click maps straight to the 640x480 picture */
+.frame svg { pointer-events: none; }
+.nopic { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+         color: var(--muted); font-weight: 700; font-size: 18px; padding: 0 20px; pointer-events: none; }
+.nopic[hidden] { display: none; }
+.hint { color: var(--muted); margin: 6px 0 0; }
+.step { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); border-radius: 12px; padding: 10px 14px 12px; margin-bottom: 12px; }
+.step.off { opacity: .55; }
+.how { color: var(--muted); margin: 2px 0 8px; font-size: 13px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+button { font: inherit; font-weight: 700; padding: 6px 12px; border-radius: 9px; border: 0; background: var(--blue); color: #06121a; cursor: pointer; }
+button.quiet { background: var(--line); color: var(--ink); }
+button.small { padding: 2px 8px; font-size: 13px; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button[hidden] { display: none; }
+.tcp { color: var(--muted); font-size: 13px; margin-left: auto; }
+.tcp input { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); width: 160px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+td.warn, tr.warn td { color: var(--orange); } td.bad, tr.bad td { color: var(--red); font-weight: 700; } td.good { color: var(--green); }
+table[hidden] { display: none; }
+.live { margin: 4px 0; font-size: 13px; color: var(--muted); }
+.live.warn { color: var(--orange); font-weight: 700; }
+.res { margin: 6px 0; font-weight: 700; }
+.res.bad { color: var(--red); } .res.good { color: var(--green); }
+#mk circle { fill: rgba(79, 157, 255, .25); stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#mk circle.done { stroke: var(--green); fill: rgba(63, 210, 139, .25); }
+#mk circle.test { stroke: var(--orange); fill: rgba(255, 154, 46, .25); }
+#mk text { fill: #fff; font-size: 13px; font-weight: 800; paint-order: stroke; stroke: #000; stroke-width: 3px; }

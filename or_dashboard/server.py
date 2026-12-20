@@ -5,6 +5,7 @@
     /collect     collect training pictures with the USB camera (collect/usb.py)
     /usb         camera check, colour + depth side by side (linked from /collect)
 
+/calib is the camera -> robot calibration page (calib.py; /api/calib/*).
 /api/control/* and /control/* belong to the main page (control.py). /api/collect/* and /collect/pic belong to /collect,
 /api/usb/* and /usb/*.jpg to /usb. Anything else is 404.
 """
@@ -16,11 +17,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import HERE
 
 STATIC = os.path.join(HERE, "static")
-PAGES = {"/": "control.html", "/index.html": "control.html", "/collect": "collect.html", "/usb": "usb.html"}
+PAGES = {"/": "control.html", "/index.html": "control.html", "/collect": "collect.html", "/usb": "usb.html", "/calib": "calib.html"}
 FILES = {"live.css": "text/css", "monitor.css": "text/css",      # live.css + monitor.css: /collect's look
          "control.js": "application/javascript", "control.css": "text/css",
          "collect.js": "application/javascript", "collect.css": "text/css",
-         "usb.js": "application/javascript", "usb.css": "text/css"}
+         "usb.js": "application/javascript", "usb.css": "text/css",
+         "calib.js": "application/javascript", "calib.css": "text/css"}
 MAX_BODY = 64 * 1024
 LOCAL_ONLY = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
@@ -55,7 +57,7 @@ def make_handler(engine):
             if path in PAGES:
                 return self._file(PAGES[path], "text/html")
             ctl = getattr(engine, "control", None)
-            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/control/")):
+            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/control/") or path.startswith("/api/calib/")):
                 return ctl.http_get(self, path, self.path.split("?", 1)[1] if "?" in self.path else "")
             if path.startswith("/static/") and path[8:] in FILES and os.path.exists(os.path.join(STATIC, path[8:])):
                 return self._file(path[8:], FILES[path[8:]])
@@ -87,7 +89,7 @@ def make_handler(engine):
         def do_POST(self):
             path = self.path.split("?", 1)[0]
             ctl = getattr(engine, "control", None)
-            if ctl is not None and path.startswith("/api/control/"):
+            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/api/calib/")):
                 return ctl.http_post(self, path)
             try:
                 n = int(self.headers.get("Content-Length") or 0)

@@ -179,6 +179,32 @@ class RobotLink:
                 self._drop()
                 return False
 
+    def gripper(self, word, timeout=30.0):
+        """GRIP or RELEASE (the fingers only, no arm motion), for the /calib page's confirmed buttons. -> (ok, reply line).
+        Goes through robot_guard (allow_gripper); nothing else can be sent from here."""
+        if word not in ("GRIP", "RELEASE"):
+            raise ValueError("only GRIP and RELEASE")
+        with self.io:
+            if self.conn is None:
+                return False, "the robot is not connected (press Play on test.urp)"
+            try:
+                guarded_send(self.conn, word, self.log, allow_gripper=True)
+                end = time.monotonic() + timeout
+                while time.monotonic() < end:
+                    line = self._readline(max(0.1, end - time.monotonic()))
+                    self.log("<- " + line)
+                    if line.startswith("OK " + word):
+                        return True, line
+                    if line.startswith(("ERR " + word, "ERR unknown_command")):
+                        return False, line
+                return False, "no answer within %d s" % timeout
+            except socket.timeout:
+                return False, "no answer within %d s" % timeout
+            except (OSError, ConnectionError) as e:
+                self.log("link lost: %s" % e)
+                self._drop()
+                return False, "link lost: %s" % e
+
     # -- what the page shows
     def state(self):
         word, detail = robot_word(self.status, self.conn is not None)

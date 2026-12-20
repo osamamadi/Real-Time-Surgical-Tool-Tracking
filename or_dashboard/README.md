@@ -85,6 +85,7 @@ Nothing here can move the arm or the fingers.
 | `detector.py` | the YOLO model (crop, by-name class check, mapping back to full frame, `DetectionLoop`) |
 | `pose3d.py` | 3D measurements per tool from mask + depth (step 2 study; step 3 will show them) |
 | `robot_link.py`, `looklog.py` | the robot link on port 50007 (PING only), the gripper probe, the look log |
+| `calib.py`, `static/calib.*` | the `/calib` page: camera -> robot calibration for the wrist camera (clicks, robot points read by hand, Kabsch fit, test mode); moves nothing |
 | `camera/` | `realsense.py` (D415 + keepalive), `rs_keepalive.py` (helper process), `usb_camera.py`, `replay_camera.py`, `pose_gate.py` (wrist camera: frames only at the capture pose) |
 | `collect/` | `usb.py` (the USB collector) on top of `collector.py` (cards, step 0, Undo), `plan.py`, `profile.py`, `clean_guard.py` |
 | `brain/` | the pick-order brain + simulator (kept for the pick step; **not used by the app yet**), `tools.json` |
@@ -108,3 +109,11 @@ While `data/calib/capture_pose.json` exists, the detector, the main page and the
 within 0.1 deg of it and has been for 0.3 s; otherwise the last good picture stays, the page says "Arm not at capture pose" and
 nothing new reaches 3D or robot code. If the joints cannot be read the gate stays closed. `--no-pose-gate` (developer) turns it off;
 `/collect` always uses the raw camera. `data/` is git-ignored: back the file up by hand.
+
+### The /calib page
+
+Needs the pose gate (a saved capture pose) and the arm at that pose for the camera clicks. Start the app as usual and open
+http://localhost:8080/calib . Steps: click the stickers (6-11, some on a raised block) -> Lock -> close the fingers -> freedrive the
+fingertip onto each sticker (tool vertical, same rotation) and Record -> Fit (saved to `data/calib/camera_to_robot_usb.json` only if
+every point is within 5 mm) -> Test mode. The PC only READS the robot (port 30013, RTDE `tcp_offset`); the two finger buttons need a
+confirm and the robot link (not `--no-robot`). Depth is missing in the left ~95 px of the picture: keep stickers to the right of it.

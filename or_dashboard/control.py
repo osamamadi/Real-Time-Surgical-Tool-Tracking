@@ -63,6 +63,7 @@ class ControlApp:
         self.robot, self.gripper = robot, gripper
         self.calib_path = calib_path
         self.usb, self.collector = usb, collector
+        self.calib = None                        # CalibApp (the /calib page), set by __main__ when the pose gate is on
         self.replay = replay
         self.log = log
         self.busy = Busy()
@@ -262,6 +263,10 @@ class ControlApp:
     def http_get(self, h, path, query):
         if path == "/api/control/state":
             return h._json(self.state())
+        if path.startswith("/api/calib/"):
+            if self.calib is None:
+                return h._json({"enabled": False, "reason": "needs the pose gate: save a capture pose first (python -m or_dashboard.tools.capture_pose save)"})
+            return self.calib.http_get(h, path)
         if path == "/control/frame.jpg":
             jpeg = self.jpeg()
             return h._send(200, jpeg, "image/jpeg") if jpeg else h._send(503, "no picture yet", "text/plain")
@@ -270,8 +275,10 @@ class ControlApp:
         return h._send(404, "not found", "text/plain")
 
     def http_post(self, h, path):
-        """Only the model menu and the thresholds. Nothing here reaches the robot."""
-        if path not in ("/api/control/model", "/api/control/thresholds"):
+        """The model menu and the thresholds (nothing here reaches the robot), and /api/calib/* (calib.py: reads the robot; only the
+        confirmed GRIP / RELEASE buttons reach the gripper; the arm never moves)."""
+        calib = path.startswith("/api/calib/")
+        if not calib and path not in ("/api/control/model", "/api/control/thresholds"):
             return h._send(404, "not found", "text/plain")
         if h.client_address[0] not in LOCAL_ONLY:
             return h._json({"ok": False, "error": "change this on the dashboard PC"}, 403)
@@ -287,6 +294,10 @@ class ControlApp:
             return h._json({"ok": False, "error": "bad request"}, 400)
         if not isinstance(body, dict):
             return h._json({"ok": False, "error": "bad request"}, 400)
+        if calib:
+            if self.calib is None:
+                return h._json({"ok": False, "error": "the calibration needs the pose gate (no capture pose saved)"})
+            return self.calib.http_post(h, path, body)
         if path == "/api/control/model":
             if self.loader is None or not self.weights_dir:
                 return h._json({"ok": False, "error": "model menu not available in this mode"})

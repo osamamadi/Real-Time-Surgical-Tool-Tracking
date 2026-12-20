@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Calibration: camera to robot</title>
+<link rel="stylesheet" href="/static/calib.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1>Calibration: camera &rarr; robot</h1>
+    <span class="chip" id="c-gate"></span>
+    <span class="chip" id="c-link"></span>
+    <span class="chip" id="c-cal"></span>
+    <a class="back" href="/">Main page</a>
+  </header>
+  <p class="safe">Nothing on this page moves the arm. You move it by hand (freedrive); the PC only reads. Only the two finger buttons
+    (after a confirm) reach the gripper.</p>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  <main class="cols">
+    <section class="left">
+      <div class="frame" id="frame">
+        <img id="pic" alt="">
+        <svg id="mk" viewBox="0 0 640 480" aria-hidden="true"></svg>
+        <p class="nopic" id="nopic">Waiting for a picture at the capture pose</p>
+      </div>
+      <p class="hint" id="hint"></p>
+    </section>
+    <section class="right">
+      <div class="step" id="s1">
+        <h2>1 &middot; Camera points <small>(arm at the capture pose)</small></h2>
+        <p class="how">Click the centre of each sticker on the picture: 6-8 on the table and 2-3 on a raised block (30-60 mm).</p>
+        <table id="t1"><thead><tr><th>#</th><th>pixel</th><th>camera x, y, z (mm)</th><th></th></tr></thead><tbody></tbody></table>
+        <div class="row"><button id="b-lock" type="button">Lock camera points</button><button id="b-unlock" type="button" class="quiet" hidden>Unlock (deletes the robot points)</button></div>
+      </div>
+      <div class="step" id="s2">
+        <h2>2 &middot; Robot points <small>(by hand, freedrive)</small></h2>
+        <p class="how">Close the fingers, then for each sticker: freedrive the fingertip onto it (tool vertical, the SAME rotation every time), hold still, press Record.</p>
+        <div class="row">
+          <button id="b-grip" type="button">Close fingers (GRIP)</button>
+          <button id="b-release" type="button" class="quiet">Open fingers (RELEASE)</button>
+          <label class="tcp">TCP name on the tablet <input id="tcp-name" type="text" maxlength="40" placeholder="e.g. grip_cam_pen"></label>
+        </div>
+        <p class="live" id="live"></p>
+        <table id="t2"><thead><tr><th>#</th><th>camera (mm)</th><th>robot x, y, z (mm)</th><th>tool tilt vs first</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="step" id="s3">
+        <h2>3 &middot; Fit</h2>
+        <div class="row"><button id="b-fit" type="button">Fit and save</button></div>
+        <p class="res" id="fit-sum"></p>
+        <table id="t3" hidden><thead><tr><th>#</th><th>error (mm)</th><th>without it (mm)</th><th>tilt vs first</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="step" id="s4">
+        <h2>4 &middot; Test <small>(nothing moves)</small></h2>
+        <p class="how">Freedrive the fingertip onto ANY spot of the table (put a small mark there), hold still, then click that spot in the picture.</p>
+        <div class="row"><button id="b-test" type="button">Test mode: off</button></div>
+        <p class="res" id="test-sum"></p>
+        <table id="t4" hidden><thead><tr><th>#</th><th>predicted x, y, z</th><th>real x, y, z</th><th>difference x, y, z</th><th>xy</th><th>total</th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/calib.js"></script>
+</body>
+</html>
