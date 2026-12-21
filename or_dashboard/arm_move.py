@@ -15,6 +15,7 @@ The limits are ALSO on the robot (setup.script, made from the same hand_eye.json
 the robot refuses again. The tablet's e-stop is the real safety stop.
 """
 import json
+import math
 import os
 import secrets
 import socket
@@ -31,6 +32,7 @@ import re
 
 from . import calib as C
 from . import grasp as G
+from . import grasp_orientation as O
 from . import reach as R
 from .camera.pose_gate import joint_diff
 
@@ -252,6 +254,7 @@ class ArmMove:
         self._reach = (None, None, None)          # (key, map, shapes in picture pixels)
         self.tools = tools
         self.grasp_path = grasp_path or os.path.join(os.path.dirname(hand_eye_path), "grasp.json")
+        self.orient_path = os.path.join(os.path.dirname(hand_eye_path), "orientation.json")     # {"rotate": true} turns the jaws (default: only shown)
         self.held, self.dry_held = False, False   # an object is in the jaws (robot's word) / pretend, while rehearsing in dry-run
         self.grip = None                          # {"pos", "reply", "time"} of the last gripper move
         self.gripping = False                     # an Open / Close is running
@@ -355,6 +358,11 @@ class ArmMove:
         intr = dict(f.intr)
         extra = {"kind": "move"}
         warnings = [cfg_err] if cfg_err else []
+        ocfg, oerr = O.settings(self.orient_path)
+        if oerr:
+            warnings.append(oerr)
+        ax = O.tool_axis(det.mask, lim["T"], intr, lim["table_z_mm"]) if det is not None else None         # the tool's long axis (base frame)
+        jaw_grasp = O.target_jaw(lim["ref_rotvec"], cfg["jaw_axis"], ax) if (ax is not None and ocfg["rotate"]) else None   # None: the fixed REF jaw line
         refused = ""
         if det is not None:                                        # PICK: the grasp point inside the mask, across the jaw line
             dz = self._dz(dz_mm)
@@ -362,7 +370,7 @@ class ArmMove:
                 raise ArmError("something is held: Place back or Open first")
             ys, xs = det.mask.nonzero()
             cu, cv = float(xs.mean()), float(ys.mean())
-            jpx, ppm = G.jaw_in_picture(cu, cv, lim["T"], intr, lim["table_z_mm"], jaw)
+            jpx, ppm = G.jaw_in_picture(cu, cv, lim["T"], intr, lim["table_z_mm"], jaw if jaw_grasp is None else jaw_grasp)
             g = G.grasp_point(det.mask, jpx, ppm, cfg["min_width_mm"], cfg["max_width_mm"])
             extra = {"kind": "pick", "class": det.class_name, "score": round(float(det.score), 2), "dz_mm": dz}
             if g is None:
@@ -394,7 +402,10 @@ class ArmMove:
         except C.CalibError as e:
             raise ArmError(str(e))
         x_mm, y_mm = int(round(base[0])), int(round(base[1]))
+        orient = self._orientation(det, ax, ocfg, extra, refused, lim, intr, cfg["jaw_axis"], cfg["opening_mm"], x_mm, y_mm, warnings) if det is not None else None
         bad = refused or check_xy(x_mm, y_mm, lim)
+        if not bad and orient and orient["rotate"] and orient["refused"]:     # rotation is ON and the arm cannot turn the jaws across this tool here
+            bad = orient["refused"]
         now = self.clock()
         rm, _shapes = self.reach_data()
         code = R.lookup(rm, x_mm, y_mm)
@@ -404,10 +415,12 @@ class ArmMove:
         if warn:
             warnings.append(warn)
         command = ("PICK#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"])) if extra["kind"] == "pick" else command_xy(x_mm, y_mm)
+        if orient and orient["applied"]:
+            command += "%d#" % orient["rot_deg"]                         # PICK#x#y#dz#a#: the robot refuses a != 0 unless ROTATE_OK in its script
         with self.lock:
             plan = dict(extra, token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
                         x_mm=x_mm, y_mm=y_mm, cam_mm=[round(float(c), 1) for c in cam_xyz], depth=facts, command=command,
-                        above_z_mm=round(lim["table_z_mm"] + 100.0, 1), jaw_axis=cfg["jaw_axis"],
+                        above_z_mm=round(lim["table_z_mm"] + 100.0, 1), jaw_axis=cfg["jaw_axis"], orient=orient,
                         jaw_px=G.jaw_line_px(u, v, lim["T"], intr, lim["table_z_mm"], jaw, cfg["opening_mm"]),
                         created=now, not_before=now + self.countdown_s, expires=now + PLAN_TTL_S, countdown_s=self.countdown_s,
                         allowed=not bad, refused=bad, dry_run=self.dry_run, reach=reach, reach_warning=warn, warnings=warnings)
@@ -415,6 +428,21 @@ class ArmMove:
             self._event("plan", kind=plan["kind"], cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
                         command=command, allowed=not bad, refused=bad, reach=reach, warnings=warnings)
             return self._public(plan)           # a refused target is still SHOWN (x, y, marker) - but it has no countdown and cannot be sent
+
+    def _orientation(self, det, ax, ocfg, extra, refused, lim, intr, jaw_axis, opening_mm, x_mm, y_mm, warnings):
+        """The jaw orientation for the grasp at (x_mm, y_mm) (the point grasp.py chose is an INPUT here): see grasp_orientation.py. Adds its
+        warnings to `warnings`. None when there is no grasp (refused) or the capture joints are unknown."""
+        q = (self.capture or {}).get("joints_rad") or [math.radians(v) for v in (self.capture or {}).get("joints_deg", [])]
+        if refused or len(q) != 6:
+            return None
+        o = O.plan(det.mask, lim["T"], intr, lim["table_z_mm"], lim["ref_rotvec"], jaw_axis, opening_mm, (x_mm, y_mm), extra["dz_mm"], q, ocfg, ax)
+        if o["applied"]:
+            warnings[:] = [w for w in warnings if "ALONG" not in w]       # the jaws will be turned across it
+        elif o["rotate"] and not o["reliable"]:
+            warnings.append("orientation not used (%s): the jaws stay in the REF orientation" % o["reason"])
+        if o["note"]:
+            warnings.append(o["note"])
+        return o
 
     def _gate_and_picture_gate(self):
         self._gate_and_picture()
@@ -463,6 +491,7 @@ class ArmMove:
             self.plan_ = None
             if p["kind"] == "pick":
                 info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel")}
+                info["rot_deg"] = (p.get("orient") or {}).get("rot_deg") if (p.get("orient") or {}).get("applied") else 0
                 return self._start("PICK", p["command"], info)
             return self._start("MOVEABOVE", p["command"], {"x_mm": p["x_mm"], "y_mm": p["y_mm"]})
 
@@ -609,7 +638,7 @@ class ArmMove:
                 pos = m(r"\bpos=(\d+)", reply)
                 self._event("pick", cls=info.get("class"), x_mm=info.get("x_mm"), y_mm=info.get("y_mm"), dz_mm=info.get("dz_mm"),
                             pos=None if pos is None else int(pos), result=result, reply=reply, width_mm=info.get("width_mm"),
-                            axis_deg=info.get("axis_deg"), pixel=info.get("pixel"))
+                            axis_deg=info.get("axis_deg"), rot_deg=info.get("rot_deg"), pixel=info.get("pixel"))
             if pc_side is not None:
                 self.log("arm: %s -> %s | robot saw: stop channel open=%s, heartbeat silence at start=%s, worst during the move=%s | PC sent %d heartbeats in %.1f s, longest gap %.2f s"
                          % (cmd, reply, robot_side["ch"], robot_side["hb_age_at_start"], robot_side["hb_max"], pc_side["hb_sent"], pc_side["seconds"], pc_side["longest_gap_s"]))
