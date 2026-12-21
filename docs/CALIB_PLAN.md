@@ -58,7 +58,7 @@ all the time**, and the tool pointing the same way (section 3). The 25 mm in x m
   intrinsics of that frame (`fx, fy, ppx, ppy`, aligned depth). Optionally refine the click to the sticker's centroid (OpenCV, sub-pixel).
 * Robot side: freedrive the closed fingertip onto each sticker, press Record, read the TCP position over 30013 / RTDE (read only).
 * Fit: Kabsch (SVD) rigid transform camera -> base on the 3D-3D pairs; report per-point error and mean / max; refuse to save if max > 5 mm.
-* File: `data/calib/camera_to_robot_usb.json` with date, camera serial, intrinsics, the points, per-point error, mean / max, the TCP
+* File: `data/calib/hand_eye.json` (was camera_to_robot_usb.json) with date, camera serial, intrinsics, the points, per-point error, mean / max, the TCP
   offset that was active, and (case A) the capture pose in joints.
 
 ## 2. Case A: eye-in-hand (D415 on the wrist), fixed capture pose

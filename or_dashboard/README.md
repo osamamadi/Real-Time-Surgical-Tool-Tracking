@@ -113,7 +113,13 @@ nothing new reaches 3D or robot code. If the joints cannot be read the gate stay
 ### The /calib page
 
 Needs the pose gate (a saved capture pose) and the arm at that pose for the camera clicks. Start the app as usual and open
-http://localhost:8080/calib . Steps: click the stickers (6-11, some on a raised block) -> Lock -> close the fingers -> freedrive the
-fingertip onto each sticker (tool vertical, same rotation) and Record -> Fit (saved to `data/calib/camera_to_robot_usb.json` only if
-every point is within 5 mm) -> Test mode. The PC only READS the robot (port 30013, RTDE `tcp_offset`); the two finger buttons need a
+http://localhost:8080/calib . Steps: click the stickers (6-11, some on a raised block; each click = median of a 5x5 window over 10
+pictures, refused in the left ~95 px and with under 80 % valid depth) -> Lock -> close the fingers -> freedrive the fingertip onto
+each sticker (tool vertical) and Record. Record 1 first: every later point must keep point 1's tool rotation within 1.0 deg (the page
+shows the live value; over it Record turns red and is blocked, "Record anyway" overrides). Each point stores the full TCP pose, the
+flange pose, the active TCP offset and a timestamp. "Unlock / clear all robot points" forgets the robot points only; the camera
+points stay locked (their own Unlock also clears the robot points). Fit shows xy / z error per point, mean / max and leave-one-out, and
+saves `data/calib/hand_eye.json` (old file backed up as `hand_eye_backup_<date-time>.json`) only if every point is within 5 mm with
+>= 6 points. Test mode: arm at the capture pose, click a pixel -> predicted base x, y, z; freedrive the fingertip onto the spot and press
+Compare -> error against the TCP. The PC only READS the robot (port 30013, RTDE `tcp_offset`); the two finger buttons need a
 confirm and the robot link (not `--no-robot`). Depth is missing in the left ~95 px of the picture: keep stickers to the right of it.

@@ -44,6 +44,8 @@ td.warn, tr.warn td { color: var(--orange); } td.bad, tr.bad td { color: var(--r
 table[hidden] { display: none; }
 .live { margin: 4px 0; font-size: 13px; color: var(--muted); }
 .live.warn { color: var(--orange); font-weight: 700; }
+.live.bad { color: var(--red); font-weight: 700; }
+button.bad { background: var(--red); color: #1a0606; }
 .res { margin: 6px 0; font-weight: 700; }
 .res.bad { color: var(--red); } .res.good { color: var(--green); } .res.warn { color: var(--orange); } .res:empty { display: none; }
 #mk circle { fill: rgba(79, 157, 255, .25); stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; }
