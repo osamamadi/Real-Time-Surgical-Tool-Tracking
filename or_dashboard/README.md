@@ -114,7 +114,8 @@ nothing new reaches 3D or robot code. If the joints cannot be read the gate stay
 
 Needs the pose gate, `data/calib/hand_eye.json` and the arm at the capture pose. **Dry-run is ON at every start** (nothing is sent). Live moves
 also need script v9 on the robot, the dashboard started WITHOUT `--no-robot` (it listens on 50007 and 50008) and the program Played afterwards.
-Click -> target x, y + marker -> 3 s countdown with Cancel -> `MOVEABOVE`; then Lower / Home; big red STOP (Space). Review note and deploy
+Click -> target x, y + marker -> 3 s countdown with Cancel -> `MOVEABOVE`; on a detected tool -> one-click `PICK` (then Place back / Open / Home);
+big red STOP (Space). `grasp.py` finds the grasp point inside the mask and draws the fixed jaw line (check `jaw_axis` once). Review note and deploy
 checklist: `docs/ARM_MOVE_V9.md`. The tablet e-stop is the real safety stop.
 
 ### The /calib page

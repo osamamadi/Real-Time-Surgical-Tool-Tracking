@@ -181,7 +181,7 @@ def build(argv=None):
         from .arm_move import ArmMove, StopChannel
         stop_ch = StopChannel(ip, log=say).start() if robot is not None else None
         app.arm_move = ArmMove(page_cam, capture, os.path.join(a.calib_dir or paths.CALIB_DIR, HAND_EYE_FILE), robot=robot, stop_channel=stop_ch,
-                               log=say, log_path=os.path.join(a.data, "arm_commands.jsonl"))
+                               log=say, log_path=os.path.join(a.data, "arm_commands.jsonl"), tools=app.shown_tools)
 
     if cam.alive():                                    # /collect and /usb need a real stream
         from .collect.usb import UsbCollector
@@ -215,7 +215,7 @@ def banner(a, app):
         live = app.robot is not None
         out.append("Dashboard running - the main page CAN MOVE THE ARM (click-to-move, robot script v9). DRY-RUN IS ON at start: nothing is sent until you turn it off on the page%s%s"
                    % ("" if live else " (this run has no robot link: --no-robot, so it can only compute and show)", dev))
-        out.append("  control page:  http://localhost:%d/   (click a spot -> 3 s countdown -> the arm goes ABOVE it; red STOP / Space; the tablet e-stop is the real stop)" % a.port)
+        out.append("  control page:  http://localhost:%d/   (click a spot -> the arm goes ABOVE it; click a tool -> PICK it; 3 s countdown; red STOP / Space; the tablet e-stop is the real stop)" % a.port)
     else:
         out.append("Dashboard running (looks only: click-to-move needs the pose gate, so nothing on this run can move the arm)%s" % dev)
         out.append("  control page:  http://localhost:%d/" % a.port)

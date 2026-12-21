@@ -24,7 +24,7 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-OK_VERSION = "v4-monitor-robotiq-move"
+OK_VERSION = "v4-monitor-robotiq-move-pick"
 
 
 class Rig(ScriptRobot):
@@ -57,7 +57,7 @@ class Rig(ScriptRobot):
 
     def says(self):
         """the robot's OK / ERR lines, without the ` hb_max=N` diagnostics tail (tested on its own)"""
-        return [re.sub(r" hb_max=\d+", "", s) for s in self.sent if s.startswith(("OK", "ERR"))]
+        return [re.sub(r" hb_max=\d+", "", s) for s in self.sent if s.startswith(("OK", "ERR", "MISS"))]
 
     def targets(self):
         return [m[2] for m in self.moves if m[0] == "movel"]
@@ -102,7 +102,9 @@ class Limits(unittest.TestCase):
     def test_the_script_holds_the_limits_and_speeds_the_user_asked_for(self):
         with open(os.path.join(V9, "setup.script"), encoding="utf-8") as fh:
             text = fh.read()
-        for needle in ("global V_MOVE    = 0.05", "global V_LOWER   = 0.01", "global V_CAP     = 0.10", "global A_MOVE    = 0.2",
+        for needle in ("global V_MOVE    = 0.10", "global A_MOVE    = 0.3", "global V_CAP     = 0.15", "global V_SLOW    = 0.02",
+                       "global DZ_SLOW   = 0.030", "global JV_HOME   = 0.3", "global DZ_PICK_MIN = 0.003", "global DZ_PICK_MAX = 0.060",
+                       "global DZ_LIFT   = 0.050", "global F_LIMIT   = 15.0", "global RQ_MISS_POS = 225",
                        "global DZ_ABOVE  = 0.100", "global DZ_LOW    = 0.020", "global XY_TOL"):
             self.assertIn(needle, text)
 
@@ -152,12 +154,13 @@ class MoveAbove(unittest.TestCase):
         r = run("MOVEABOVE#-300#100#")
         self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100 z=85.86"])
         t = r.targets()
-        self.assertEqual(len(t), 2)
-        self.assertEqual([round(v, 5) for v in t[0][:3]], [CAPTURE_TCP[0], CAPTURE_TCP[1], round(Z_ABOVE, 5)])   # straight down where it stands ...
-        self.assertEqual([round(v, 5) for v in t[1][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])                       # ... then across at TABLE_Z + 100 mm
+        self.assertEqual(len(t), 3)
+        self.assertEqual([round(v, 5) for v in t[0][:3]], [CAPTURE_TCP[0], CAPTURE_TCP[1], round(Z_ABOVE + 0.030, 5)])   # straight down where it stands ...
+        self.assertEqual([round(v, 5) for v in t[1][:3]], [CAPTURE_TCP[0], CAPTURE_TCP[1], round(Z_ABOVE, 5)])           # ... the last 30 mm slow ...
+        self.assertEqual([round(v, 5) for v in t[2][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])                              # ... then across at TABLE_Z + 100 mm
         for m in r.moves:
             self.assertEqual(list(m[2][3:]), REF)                                          # always the reference orientation
-            self.assertEqual((m[3], m[4]), (0.2, 0.05))                                    # a = 0.2, v = 0.05
+        self.assertEqual([(m[3], m[4]) for m in r.moves], [(0.3, 0.1), (0.1, 0.02), (0.3, 0.1)])   # travel 0.10 / a 0.3, slow 0.02
         self.assertIn("cmd: MOVEABOVE#-300#100#", r.texts)
         self.assertTrue(all(m[2][2] >= Z_ABOVE - 1e-9 for m in r.moves))                   # never lower than the above height
 
@@ -231,10 +234,10 @@ class MoveAbove(unittest.TestCase):
         self.assertEqual([round(v, 5) for v in t[1][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])
         self.assertEqual(len(t), 2)
 
-    def test_the_speed_is_capped_at_0_1_whatever_the_constant_says(self):
-        r = run("MOVEABOVE#-300#100#", edit=set_const("V_MOVE", "global V_MOVE    = 0.05", "global V_MOVE    = 0.5"))
+    def test_the_speed_is_capped_at_0_15_whatever_the_constant_says(self):
+        r = run("MOVEABOVE#-300#100#", edit=set_const("V_MOVE", "global V_MOVE    = 0.10", "global V_MOVE    = 0.5"))
         self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100 z=85.86"])
-        self.assertEqual({m[4] for m in r.moves}, {0.1})
+        self.assertEqual({m[4] for m in r.moves}, {0.15, 0.02})
 
 
 class Reach(unittest.TestCase):
@@ -261,8 +264,8 @@ class Reach(unittest.TestCase):
         r.run()
         self.assertEqual(r.says(), ["OK MOVEABOVE x=-345 y=245 z=85.86"])
         t = r.targets()
-        self.assertEqual([round(v, 5) for v in t[0][:3]], [CAPTURE_TCP[0], CAPTURE_TCP[1], round(Z_ABOVE, 5)])
-        self.assertEqual([round(v, 5) for v in t[1][:3]], [-0.345, 0.245, round(Z_ABOVE, 5)])
+        self.assertEqual([round(v, 5) for v in t[1][:3]], [CAPTURE_TCP[0], CAPTURE_TCP[1], round(Z_ABOVE, 5)])
+        self.assertEqual([round(v, 5) for v in t[2][:3]], [-0.345, 0.245, round(Z_ABOVE, 5)])
         r = Rig(["MOVEABOVE#-345#245#"])                                           # and the OLD order (across at capture height) would not have worked
         r.ik_ok = self.high_is_far
         self.assertFalse(self.high_is_far([-0.345, 0.245, CAPTURE_TCP[2]]))
@@ -278,7 +281,7 @@ class Reach(unittest.TestCase):
         r.ik_ok = ok
         r.run()
         self.assertEqual(r.says()[0], "OK MOVEABOVE x=-345 y=245 z=75.86")                  # TABLE_Z + 90 mm
-        self.assertEqual([round(v, 5) for v in r.targets()[1][:3]], [-0.345, 0.245, round(TABLE_Z + 0.090, 5)])
+        self.assertEqual([round(v, 5) for v in r.targets()[2][:3]], [-0.345, 0.245, round(TABLE_Z + 0.090, 5)])
         self.assertTrue(r.says()[1].startswith("OK LOWER"), r.says())                      # LOWER starts from the height that was used
         self.assertTrue(all(z >= TABLE_Z + 0.080 - 1e-9 for z in asked[:mark[0]]))         # MOVEABOVE never even asks about a height below +80 mm
 
@@ -324,19 +327,18 @@ class Reach(unittest.TestCase):
 
 
 class Lower(unittest.TestCase):
-    def test_lower_only_from_the_above_point_straight_down_to_table_plus_20_mm_at_1_cm_per_second(self):
+    def test_lower_only_from_the_above_point_straight_down_to_table_plus_20_mm_the_last_30_mm_slow(self):
         r = run("LOWER", "MOVEABOVE#-300#100#", "LOWER", "LOWER")
         self.assertEqual(r.says()[0], "ERR LOWER not_at_an_above_point (MOVEABOVE first)")
         self.assertEqual(r.says()[1], "OK MOVEABOVE x=-300 y=100 z=85.86")
         self.assertTrue(r.says()[2].startswith("OK LOWER z=0.00586"), r.says())
-        self.assertEqual(r.says()[3], "ERR LOWER not_at_an_above_point (MOVEABOVE first)")       # never lower in this version
-        last = r.targets()[-1]
-        self.assertEqual([round(v, 5) for v in last[:3]], [-0.3, 0.1, round(Z_LOW, 5)])
-        self.assertEqual(list(last[3:]), REF)
-        low = [m for m in r.moves if m[2][2] < Z_ABOVE - 1e-6]
-        self.assertEqual(len(low), 1)
-        self.assertEqual((low[0][3], low[0][4]), (0.05, 0.01))                                 # a = 0.05, v = 0.01
-        self.assertTrue(all(m[2][2] >= Z_LOW - 1e-9 for m in r.moves))                          # nothing below TABLE_Z + 20 mm, ever
+        self.assertEqual(r.says()[3], "ERR LOWER not_at_an_above_point (MOVEABOVE first)")       # never lower from there
+        low = r.moves[3:]                                                                       # after the three MOVEABOVE legs
+        self.assertEqual([[round(v, 5) for v in m[2][:3]] for m in low], [[-0.3, 0.1, round(Z_LOW + 0.030, 5)], [-0.3, 0.1, round(Z_LOW, 5)]])
+        self.assertEqual([(m[3], m[4]) for m in low], [(0.3, 0.1), (0.1, 0.02)])
+        self.assertTrue(all(list(m[2][3:]) == REF for m in low))
+        self.assertTrue(all(m[2][2] >= Z_LOW - 1e-9 for m in r.moves))                          # nothing below TABLE_Z + 20 mm
+        self.assertEqual(r.zeros, 1)                                                            # the force guard was zeroed for this descent
 
     def test_lower_is_refused_if_the_arm_is_not_at_the_above_height_or_the_gripper_is_off(self):
         r = Rig(["MOVEABOVE#-300#100#", lambda robot: robot.tcp.__setitem__(2, 0.2), "LOWER"])
@@ -345,12 +347,12 @@ class Lower(unittest.TestCase):
         r = Rig(["MOVEABOVE#-300#100#", lambda robot: setattr(robot.gripper, "act", 0), "LOWER"])
         r.run()
         self.assertEqual(r.says()[1], "ERR LOWER gripper_not_activated")
-        self.assertEqual(len(r.moves), 2)
+        self.assertEqual(len(r.moves), 3)
 
     def test_a_new_moveabove_after_lower_rises_first(self):
         r = run("MOVEABOVE#-300#100#", "LOWER", "MOVEABOVE#-250#150#")
         self.assertEqual(r.says()[2], "OK MOVEABOVE x=-250 y=150 z=85.86")
-        after = r.targets()[3:]
+        after = r.targets()[5:]
         self.assertEqual([round(v, 5) for v in after[0][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])   # straight up first
         self.assertEqual([round(v, 5) for v in after[1][:3]], [-0.25, 0.15, round(Z_ABOVE, 5)])
 
@@ -362,15 +364,15 @@ class Home(unittest.TestCase):
         q = r.joint_moves[-1]
         for a, b in zip(q, CAP_Q):
             self.assertAlmostEqual(a, b, places=5)
-        self.assertEqual(len([m for m in r.moves if m[0] == "movel"]), 2)                       # no extra rise: it is not lower
+        self.assertEqual(len([m for m in r.moves if m[0] == "movel"]), 3)                       # no extra rise: it is not lower
         self.assertEqual(r.moves[-1][0], "movej")
 
     def test_home_from_lowered_goes_up_first_then_the_joint_move(self):
         r = run("MOVEABOVE#-300#100#", "LOWER", "HOME")
         self.assertEqual(r.says()[-1], "OK HOME")
         kinds = [m[0] for m in r.moves]
-        self.assertEqual(kinds, ["movel", "movel", "movel", "movel", "movej"])
-        up = r.moves[3]
+        self.assertEqual(kinds, ["movel"] * 6 + ["movej"])
+        up = r.moves[5]
         self.assertEqual([round(v, 5) for v in up[2][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])
         self.assertEqual(r.says().count("OK HOME"), 1)
 
@@ -437,6 +439,7 @@ class Stop(unittest.TestCase):
         self.assertEqual(r.says(), ["ERR MOVEABOVE stopped", "OK PING " + OK_VERSION, "ERR LOWER not_at_an_above_point (MOVEABOVE first)"])
         self.assertGreaterEqual(len(r.stopls), 2)                                           # stopl, kill_thread, stopl
         self.assertEqual(len(r.killed_threads), 1)
+        self.assertEqual(r.threads[r.killed_threads[0]]._target_name, "motion_thread")     # the MOTION thread, not the stop thread
         self.assertLessEqual(len([m for m in r.moves if m[0] == "movel"]), 1)               # the descent never started
         self.assertGreater(r.tcp[2], Z_ABOVE + 0.05)                                        # it is still up there
         self.assertFalse(math.isclose(r.tcp[0], -0.3, abs_tol=1e-4) and math.isclose(r.tcp[1], 0.1, abs_tol=1e-4))
@@ -480,7 +483,7 @@ class Stop(unittest.TestCase):
         r.run()
         self.assertEqual(r.says(), ["ERR GRIP busy", "OK PING " + OK_VERSION, "ERR HOME busy", "OK MOVEABOVE x=-300 y=100 z=85.86"])
         self.assertEqual(r.gripper.sets, [])                                                # a busy GRIP never reached the fingers
-        self.assertEqual(len(r.moves), 2)
+        self.assertEqual(len(r.moves), 3)
 
 
 class NotUrscript(unittest.TestCase):
@@ -538,7 +541,8 @@ class NotUrscript(unittest.TestCase):
         ours = {"say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose", "near_camera", "gripper_move",
                 "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test", "gripper_do", "rq_read",
                 "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
-                "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread"}
+                "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread", "force_thread", "gripper_run", "gripper_holding",
+                "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above", "rep_tail", "descend", "pick_run", "do_pick", "do_place"}
         kw = {"if", "elif", "while", "p", "and", "or", "not"}
         self.assertEqual(sorted(used - BUILTINS - ours - kw), [])
         for real in ("stopl", "get_tcp_offset", "get_inverse_kin", "get_forward_kin", "get_inverse_kin_has_solution", "textmsg", "sync", "socket_read_string"):

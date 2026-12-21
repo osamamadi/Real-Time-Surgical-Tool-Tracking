@@ -10,8 +10,9 @@
 # v9 = v7 + click-to-move: MOVEABOVE#x#y# / LOWER / HOME (new meaning, see wait_cmd.script) and a separate STOP channel
 # (its own socket to PC port 50008 and its own thread, so STOP works while the arm is moving). All limits are
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
+# v9 + PICK#x#y#dz# / PLACE: one-click pick with a force guard on every guarded descent (see do_pick / do_place / descend).
 
-global VERSION = "v4-monitor-robotiq-move"
+global VERSION = "v4-monitor-robotiq-move-pick"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -165,78 +166,7 @@ def near_camera(q):
   return sqrt(rel[3]*rel[3] + rel[4]*rel[4] + rel[5]*rel[5]) < NUDGE_ROT
 end
 
-# GRIP (closing = True) = position 255 (closed), RELEASE = position 0 (open), through the Robotiq URCap's driver on
-# this robot (127.0.0.1:63352, "GET x" / "SET x n"). NEVER activates: activation moves the fingers, so a gripper
-# that is not active is refused. ACT is never written. Anything doubtful after the command: GTO 0 (stop).
-def gripper_move(word, closing):
-  if not socket_open("127.0.0.1", RQ_PORT, "gripper"):
-    say(str_cat(str_cat("ERR ", word), " no_gripper_driver"))
-  else:
-    grip_err = ""
-    grip_sent = False
-    if socket_get_var("ACT", "gripper") != 1 or socket_get_var("STA", "gripper") != 3:
-      grip_err = " not_activated (activate the gripper on the tablet)"
-    elif socket_get_var("FLT", "gripper") != 0:
-      grip_err = str_cat(" fault=", socket_get_var("FLT", "gripper"))
-    end
-    grip_to = RQ_OPEN
-    if closing:
-      grip_to = RQ_CLOSED
-    end
-    if grip_err == "":
-      grip_cmd = str_cat("SET POS ", grip_to)
-      grip_cmd = str_cat(grip_cmd, str_cat(" SPE ", GRIP_SPEED))
-      grip_cmd = str_cat(grip_cmd, str_cat(" FOR ", GRIP_FORCE))
-      socket_send_line(str_cat(grip_cmd, " GTO 1"), "gripper")
-      grip_sent = True
-      grip_ack = socket_read_byte_list(3, "gripper", 2.0)
-      if grip_ack[0] != 3 or grip_ack[1] != 97 or grip_ack[2] != 99 or grip_ack[3] != 107:
-        grip_err = " no_answer_from_driver"
-      end
-    end
-    if grip_err == "":
-      grip_i = 0
-      while grip_i < 50 and socket_get_var("PRE", "gripper") != grip_to:
-        sleep(0.02)
-        grip_i = grip_i + 1
-      end
-      if socket_get_var("PRE", "gripper") != grip_to:
-        grip_err = " command_not_taken"
-      end
-    end
-    if grip_err == "":
-      grip_i = 0
-      while grip_i < GRIP_POLLS and socket_get_var("OBJ", "gripper") == 0:
-        sleep(0.02)
-        grip_i = grip_i + 1
-      end
-      grip_obj = socket_get_var("OBJ", "gripper")
-      if grip_obj == 0:
-        grip_err = " still_moving"
-      elif socket_get_var("FLT", "gripper") != 0:
-        grip_err = str_cat(" fault=", socket_get_var("FLT", "gripper"))
-      end
-    end
-    if grip_err != "":
-      if grip_sent:
-        socket_send_line("SET GTO 0", "gripper")          # stop the fingers
-      end
-      say(str_cat(str_cat("ERR ", word), grip_err))
-    else:
-      grip_pos = socket_get_var("POS", "gripper")
-      grip_msg = str_cat(str_cat("OK ", word), str_cat(" pos=", grip_pos))
-      if GRIP_STROKE_MM > 0:                               # opening in mm, approximate
-        grip_msg = str_cat(grip_msg, str_cat(" mm=", GRIP_STROKE_MM * (RQ_CLOSED - grip_pos) / 255.0))
-      end
-      if grip_obj == 1 or grip_obj == 2:                   # the fingers stopped on something
-        say(str_cat(grip_msg, " object=yes"))
-      else:
-        say(str_cat(grip_msg, " object=no"))
-      end
-    end
-    socket_close("gripper")
-  end
-end
+# GRIP / RELEASE: gripper_move() is defined with click-to-move below (PICK / PLACE use the same gripper_run()).
 
 # OnRobot 2FG7 path of v6, NOT USED: the gripper on this arm is a Robotiq (found 14 Dec 2026).
 # It asked on_tool_xmlrpc (GRIP_TOOL = 0, GRIP_FORCE = 20 N, GRIP_SPEED = 50 percent):
@@ -303,21 +233,31 @@ global CAP_Q    = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518
 global TCP_OFF  = [0.025, 0.0, 0.2]   # the active TCP offset the calibration was made with (m)
 # END HAND_EYE CONSTANTS
 
-# click-to-move limits. Orientation is ALWAYS REF_*: the PC cannot send one.
-global V_MOVE    = 0.05       # m/s straight moves
-global V_LOWER   = 0.01       # m/s the last 80 mm down
-global V_CAP     = 0.10       # m/s HARD CAP: no movel in this program ever uses more (see arm_run)
-global A_MOVE    = 0.2        # m/s^2
-global A_LOWER   = 0.05       # m/s^2
+# click-to-move limits. Orientation is ALWAYS REF_*: the PC cannot send one (no Rz: the real TCP is not measured yet).
+global V_MOVE    = 0.10       # m/s travel moves
+global A_MOVE    = 0.3        # m/s^2
+global V_SLOW    = 0.02       # m/s: the last DZ_SLOW of EVERY descent
+global A_SLOW    = 0.1        # m/s^2
+global V_CAP     = 0.15       # m/s HARD CAP: no movel in this program ever uses more (see motion_thread)
 global A_STOP    = 5.0        # m/s^2 for stopl
-global JV_HOME   = 0.15       # rad/s the one joint move of HOME (the capture pose)
+global JV_HOME   = 0.3        # rad/s the one joint move of HOME (the capture pose)
+global JV_CAP    = 0.3        # rad/s hard cap for that joint move
 global JA_HOME   = 0.3        # rad/s^2
+global DZ_SLOW   = 0.030      # the slow part at the end of a descent
 global DZ_ABOVE  = 0.100      # MOVEABOVE height above TABLE_Z
-global DZ_LOW    = 0.020      # LOWER height above TABLE_Z: NEVER lower than this
+global DZ_LOW    = 0.020      # LOWER height above TABLE_Z (MOVEABOVE / LOWER / HOME never command lower)
 global DZ_TOP    = 0.340      # nothing is ever commanded higher than TABLE_Z + this (the capture pose is at about +0.28)
 global DZ_PATH   = 0.050      # HOME's joint move must stay at least this far above the table
 global DZ_ABOVE_MIN = 0.080   # MOVEABOVE tries DZ_ABOVE, then 5 mm lower each time, down to this (never lower) if a height is out of reach
 global DZ_STEP   = 0.005
+global DZ_PICK_MIN = 0.003    # PICK / PLACE: the grasp height above TABLE_Z is clamped to this ...
+global DZ_PICK_MAX = 0.060    # ... and this. NOTHING is ever commanded lower than TABLE_Z + DZ_PICK_MIN
+global DZ_LIFT   = 0.050      # lift after a grasp / after a release
+global DZ_RETREAT = 0.020     # straight back up after a force contact
+global F_LIMIT   = 15.0       # N: |Fz| above this during a descent = contact (the sensor is zeroed just before)
+global F_ZERO_MAX = 5.0       # N: right after zeroing, the reading must be near zero or the sensor is not trusted
+global F_SAMPLES = 2          # readings in a row above F_LIMIT (a single spike is not a contact)
+global RQ_MISS_POS = 225      # a gripper closed this far holds nothing
 global XY_TOL    = 0.003      # m, "arrived" and "at the above point"
 global Z_TOL     = 0.005      # m
 global ORIENT_TOL = 0.05      # rad (about 3 deg): the arm must already stand in REF orientation (it never turns by itself)
@@ -330,29 +270,46 @@ global Z_ABOVE   = TABLE_Z + DZ_ABOVE
 global Z_LOW     = TABLE_Z + DZ_LOW
 global Z_TOP     = TABLE_Z + DZ_TOP
 global Z_ABOVE_MIN = TABLE_Z + DZ_ABOVE_MIN
+global Z_PICK_MIN = TABLE_Z + DZ_PICK_MIN
 global REF_P     = p[0, 0, 0, REF_RX, REF_RY, REF_RZ]
 
-# state shared by the main thread, the motion thread and the stop thread. LISTS, because a thread or function that assigns a
-# plain name might make a local copy; an element of a global list is always THE global.
-global S_STOP = 0     # 1 = STOP (or a lost stop channel) happened during this move
-global S_DONE = 1     # 1 = the move ended (finished or stopped)
+# state shared by the main thread, the motion thread, the stop thread and the force thread. LISTS, because a thread or function that
+# assigns a plain name might make a local copy; an element of a global list is always THE global.
+global S_STOP = 0     # 1 = the move was halted (STOP, lost stop channel or force contact)
+global S_DONE = 1     # 1 = the move ended (finished or halted)
 global S_RUN  = 2     # 1 = the motion thread is running
 global S_AGE  = 3     # silence of the stop channel (reset by every message from the PC)
 global S_CH   = 4     # 1 = the stop channel is open
 global S_ABOVE = 5    # 1 = the arm stands at an above-point reached by MOVEABOVE (LOWER allowed)
-global S_HBMAX = 6    # the largest stop-channel silence seen during this move (reported in the OK / ERR text)
-global st      = [0, 0, 0, 0, 0, 0, 0]
+global S_HBMAX = 6    # the largest stop-channel silence seen during this command (reported in the reply)
+global S_USER = 7     # 1 = STOP (or a lost stop channel): nothing else may move in this command
+global S_CONTACT = 8  # 1 = the force guard saw a contact
+global S_FARM = 9     # 1 = the force guard is armed (only while a guarded descent runs)
+global S_HELD = 10    # 1 = PICK grasped something and it has not been released
+global st      = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 global ab      = [0.0]                                  # the height (m) MOVEABOVE really used: LOWER starts from it
-global pl      = [0]                                    # number of straight legs plan_above() filled into mv_pts
+global hh      = [0.0]                                  # the above height find_above() chose
+global zf      = [0.0]                                  # the lowest z this command may command (set by cmd_begin)
+global pl      = [0]                                    # number of straight legs in mv_pts
 global dg      = [0, 0, 0.0, 0.0, 0.0, 0]               # why a line failed: leg, sample, x, y, z, 1 = a loose-tolerance IK found a solution
-global mv_pts  = [p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0]]
-global mv_cfg  = [0.0, 0.0, 0, 0]                    # v, a, number of straight moves, 1 = a joint move to mv_q follows
+global gp      = [0, 0]                                 # gripper position and object status after the last gripper move
+global pick_at = [0.0, 0.0, 0.0]                        # x, y, z of the last successful grasp (PLACE goes back there)
+global fc      = [0.0]                                  # the force reading that tripped the guard
+global mv_pts  = [p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0]]
+global mv_vv   = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]        # speed of each leg
+global mv_aa   = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]        # acceleration of each leg
+global mv_cfg  = [0, 0]                                 # number of straight legs, 1 = a joint move to mv_q follows
 global mv_q    = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 global mv_hd   = 0                                   # handle of the motion thread (mv_hd = run motion_thread(); kill mv_hd)
 global sp_hd   = 0                                   # handle of the stop thread
-global arg     = [0, 0, 0]                           # parsed MOVEABOVE x, y (mm) and 1 = parsed ok
+global fz_hd   = 0                                   # handle of the force thread
+global arg     = [0, 0, 0, 0]                        # parsed numbers of a command; arg[3] = 1 = parsed ok
 
+# why == "contact": the force guard (the command may still retreat); anything else is a STOP: nothing more moves in this command
 def arm_halt(why):
+  if why != "contact":
+    st[S_USER] = 1
+  end
   st[S_STOP] = 1                                     # first the flag: the motion thread issues no further movel
   stopl(A_STOP)                                      # then the arm decelerates at once
   ah_killed = False
@@ -398,34 +355,67 @@ thread stop_thread():
   end
 end
 
-# the motion thread: the straight moves in mv_pts, then (HOME) one joint move. Speed is capped HERE, whatever the caller set.
-thread motion_thread():
-  mt_v = mv_cfg[0]
-  if mt_v > V_CAP:
-    mt_v = V_CAP
+# the force guard: only while a guarded descent runs (S_FARM). |Fz| is the vertical force at the flange, base frame.
+thread force_thread():
+  ft_n = 0
+  while True:
+    if st[S_FARM] == 1 and st[S_RUN] == 1:
+      ft_w = get_tcp_force()
+      if norm(ft_w[2]) > F_LIMIT:
+        ft_n = ft_n + 1
+      else:
+        ft_n = 0
+      end
+      if ft_n >= F_SAMPLES:
+        st[S_FARM] = 0
+        st[S_CONTACT] = 1
+        fc[0] = ft_w[2]
+        arm_halt("contact")
+        ft_n = 0
+      end
+      sync()
+    else:
+      ft_n = 0
+      sleep(0.02)
+    end
   end
+end
+
+# the motion thread: the straight legs in mv_pts, then (HOME) one joint move. Speeds are capped HERE, whatever the caller set.
+thread motion_thread():
   mt_i = 0
-  while mt_i < mv_cfg[2] and st[S_STOP] == 0:
-    movel(mv_pts[mt_i], a=mv_cfg[1], v=mt_v)
+  while mt_i < mv_cfg[0] and st[S_STOP] == 0:
+    mt_v = mv_vv[mt_i]
+    if mt_v > V_CAP:
+      mt_v = V_CAP
+    end
+    movel(mv_pts[mt_i], a=mv_aa[mt_i], v=mt_v)
     mt_i = mt_i + 1
   end
-  if mv_cfg[3] == 1 and st[S_STOP] == 0:
-    movej(mv_q, a=JA_HOME, v=JV_HOME)
+  if mv_cfg[1] == 1 and st[S_STOP] == 0:
+    mt_j = JV_HOME
+    if mt_j > JV_CAP:
+      mt_j = JV_CAP
+    end
+    movej(mv_q, a=JA_HOME, v=mt_j)
   end
   st[S_RUN] = 0
   st[S_DONE] = 1
 end
 
-# run mv_pts[0 .. n-1] (+ the joint move if joint == 1) and wait. While it moves, PING is still answered and every other command
-# gets "ERR <cmd> busy" (the PC cannot queue anything behind a move). -> 1 if it was stopped.
-def arm_run(n, v, a, joint):
-  mv_cfg[0] = v
-  mv_cfg[1] = a
-  mv_cfg[2] = n
-  mv_cfg[3] = joint
-  st[S_STOP] = 0
+# run the n legs in mv_pts (+ the joint move if joint == 1) and wait. While it moves, PING is still answered and every other command
+# gets "ERR <cmd> busy" (the PC cannot queue anything behind a move). -> 1 if it was halted (or may not start).
+def arm_run(n, joint):
+  if st[S_AGE] > HB_OK:                              # nobody could press STOP: do not start
+    st[S_USER] = 1
+    st[S_STOP] = 1
+  end
+  if st[S_STOP] == 1:
+    return 1
+  end
+  mv_cfg[0] = n
+  mv_cfg[1] = joint
   st[S_DONE] = 0
-  st[S_HBMAX] = 0
   st[S_RUN] = 1
   mv_hd = run motion_thread()
   while st[S_DONE] == 0:
@@ -439,6 +429,97 @@ def arm_run(n, v, a, joint):
     sync()
   end
   return st[S_STOP]
+end
+
+# ------------------------------------------------------------------ gripper (Robotiq, 0 = open ... 255 = closed)
+# Open (closing = False) or close, and wait until the fingers stop. STOP ends it (SET GTO 0). -> "" done (gp = position, object
+# status), else the reason with a leading space. NEVER activates the gripper.
+def gripper_run(closing):
+  if not socket_open("127.0.0.1", RQ_PORT, "gripper"):
+    return " no_gripper_driver"
+  end
+  gr_err = ""
+  gr_sent = False
+  gr_obj = 0
+  if socket_get_var("ACT", "gripper") != 1 or socket_get_var("STA", "gripper") != 3:
+    gr_err = " not_activated (activate the gripper on the tablet)"
+  elif socket_get_var("FLT", "gripper") != 0:
+    gr_err = str_cat(" fault=", socket_get_var("FLT", "gripper"))
+  end
+  gr_to = RQ_OPEN
+  if closing:
+    gr_to = RQ_CLOSED
+  end
+  if gr_err == "" and st[S_STOP] == 1:
+    gr_err = " stopped"
+  end
+  if gr_err == "":
+    gr_cmd = str_cat("SET POS ", gr_to)
+    gr_cmd = str_cat(gr_cmd, str_cat(" SPE ", GRIP_SPEED))
+    gr_cmd = str_cat(gr_cmd, str_cat(" FOR ", GRIP_FORCE))
+    socket_send_line(str_cat(gr_cmd, " GTO 1"), "gripper")
+    gr_sent = True
+    gr_ack = socket_read_byte_list(3, "gripper", 2.0)
+    if gr_ack[0] != 3 or gr_ack[1] != 97 or gr_ack[2] != 99 or gr_ack[3] != 107:
+      gr_err = " no_answer_from_driver"
+    end
+  end
+  if gr_err == "":
+    gr_i = 0
+    while gr_i < 50 and st[S_STOP] == 0 and socket_get_var("PRE", "gripper") != gr_to:
+      sleep(0.02)
+      gr_i = gr_i + 1
+    end
+    if st[S_STOP] == 0 and socket_get_var("PRE", "gripper") != gr_to:
+      gr_err = " command_not_taken"
+    end
+  end
+  if gr_err == "":
+    gr_i = 0
+    while gr_i < GRIP_POLLS and st[S_STOP] == 0 and socket_get_var("OBJ", "gripper") == 0:
+      sleep(0.02)
+      gr_i = gr_i + 1
+    end
+    gr_obj = socket_get_var("OBJ", "gripper")
+    if st[S_STOP] == 1:
+      gr_err = " stopped"
+    elif gr_obj == 0:
+      gr_err = " still_moving"
+    elif socket_get_var("FLT", "gripper") != 0:
+      gr_err = str_cat(" fault=", socket_get_var("FLT", "gripper"))
+    end
+  end
+  if gr_err != "":
+    if gr_sent:
+      socket_send_line("SET GTO 0", "gripper")          # stop the fingers
+    end
+  else:
+    gp[0] = socket_get_var("POS", "gripper")
+    gp[1] = gr_obj
+  end
+  socket_close("gripper")
+  return gr_err
+end
+
+# GRIP / RELEASE (the two commands of v7, same replies)
+def gripper_move(word, closing):
+  gm_err = gripper_run(closing)
+  if gm_err != "":
+    say(str_cat(str_cat("ERR ", word), gm_err))
+  else:
+    if not closing:
+      st[S_HELD] = 0
+    end
+    gm_msg = str_cat(str_cat("OK ", word), str_cat(" pos=", gp[0]))
+    if GRIP_STROKE_MM > 0:                               # opening in mm, approximate
+      gm_msg = str_cat(gm_msg, str_cat(" mm=", GRIP_STROKE_MM * (RQ_CLOSED - gp[0]) / 255.0))
+    end
+    if gp[1] == 1 or gp[1] == 2:                         # the fingers stopped on something
+      say(str_cat(gm_msg, " object=yes"))
+    else:
+      say(str_cat(gm_msg, " object=no"))
+    end
+  end
 end
 
 # "" = the gripper is activated and fault free (read through the Robotiq driver; never activates), else the reason
@@ -457,6 +538,18 @@ def gripper_ready():
   return rdy
 end
 
+# the fingers were closing and stopped on something: they hold it (also after a program restart, when S_HELD is 0 again)
+def gripper_holding():
+  gh = False
+  if socket_open("127.0.0.1", RQ_PORT, "gripper"):
+    if socket_get_var("PRE", "gripper") == RQ_CLOSED and socket_get_var("OBJ", "gripper") == 2:
+      gh = True
+    end
+    socket_close("gripper")
+  end
+  return gh
+end
+
 # the active TCP is the one the table height was measured with (a shorter tool would put the real fingertip BELOW the limits)
 def tcp_ok():
   tk_t = get_tcp_offset()
@@ -467,7 +560,7 @@ def tcp_ok():
 end
 
 # "" = a click-to-move command may START now, else the reason. grip == 1: the gripper must be activated and fault free too
-# (MOVEABOVE, LOWER). HOME passes grip == 0: the way back to the capture pose must not depend on the fingers.
+# (MOVEABOVE, LOWER, PICK, PLACE). HOME passes grip == 0: the way back to the capture pose must not depend on the fingers.
 def arm_pre(grip):
   if st[S_CH] == 0:
     return "no_stop_channel"
@@ -484,11 +577,26 @@ def arm_pre(grip):
   return ""
 end
 
+# every command that can move starts here: clear the flags of the last one and set the lowest z this command may command.
+# If the arm already stands lower (e.g. stopped in the middle of a descent) it may only move UP from there.
+def cmd_begin(cb_floor):
+  st[S_STOP] = 0
+  st[S_USER] = 0
+  st[S_CONTACT] = 0
+  st[S_FARM] = 0
+  st[S_HBMAX] = 0
+  cb_cur = get_actual_tcp_pose()
+  zf[0] = cb_floor
+  if cb_cur[2] < cb_floor:
+    zf[0] = cb_cur[2]
+  end
+end
+
 # a pose z (and for use_box == 1 also x, y) inside the limits: "" or the reason
 def mv_limit(q, use_box):
   if use_box == 1 and (q[0] < BOX_X_LO or q[0] > BOX_X_HI or q[1] < BOX_Y_LO or q[1] > BOX_Y_HI):
     return "outside_box"
-  elif q[2] < Z_LOW - 0.0005:
+  elif q[2] < zf[0] - 0.0005:
     return "below_z_limit"
   elif q[2] > Z_TOP:
     return "above_z_limit"
@@ -551,19 +659,20 @@ def dig(ch):
   return -1
 end
 
-# "MOVEABOVE#x#y#" with x, y whole millimetres (an optional '-', 1-4 digits): arg[0], arg[1], arg[2] = 1 if exactly that
-def parse_xy(c):
-  arg[2] = 0
-  pa_n = str_len(c)
-  pa_i = 10                                          # the length of "MOVEABOVE#"
+# "<WORD>#a#b#...#" from position pn_start: exactly pn_n (1..3) whole numbers (an optional '-', 1-4 digits), each followed by '#'.
+# -> True and arg[0 ..], arg[3] = 1 if the command is exactly that
+def parse_nums(c, pn_start, pn_n):
+  arg[3] = 0
+  pa_len = str_len(c)
+  pa_i = pn_start
   pa_f = 0
   pa_sign = 1
   pa_val = 0
   pa_nd = 0
-  while pa_i < pa_n:
+  while pa_i < pa_len:
     pa_ch = str_at(c, pa_i)
     if pa_ch == "#":
-      if pa_nd == 0 or pa_f > 1:
+      if pa_nd == 0 or pa_f >= pn_n:
         return False
       end
       arg[pa_f] = pa_sign * pa_val
@@ -575,7 +684,7 @@ def parse_xy(c):
       pa_sign = -1
     else:
       pa_d = dig(pa_ch)
-      if pa_d < 0 or pa_f > 1:
+      if pa_d < 0 or pa_f >= pn_n:
         return False
       end
       pa_val = pa_val * 10 + pa_d
@@ -586,8 +695,8 @@ def parse_xy(c):
     end
     pa_i = pa_i + 1
   end
-  if pa_f == 2 and pa_nd == 0 and pa_sign == 1:
-    arg[2] = 1
+  if pa_f == pn_n and pa_nd == 0 and pa_sign == 1:
+    arg[3] = 1
     return True
   end
   return False
@@ -605,26 +714,51 @@ def near_turn(tgt, cur):
   return nt_v
 end
 
-# The legs to the above-point at height ph (m), into mv_pts / pl[0]: first STRAIGHT UP OR DOWN at the current x y to ph, then ACROSS at ph.
+# ------------------------------------------------------------------ legs
+def with_z(wz_q, wz_z):
+  return p[wz_q[0], wz_q[1], wz_z, wz_q[3], wz_q[4], wz_q[5]]
+end
+
+def add_leg(al_pose, al_v, al_a):
+  mv_pts[pl[0]] = al_pose
+  mv_vv[pl[0]] = al_v
+  mv_aa[pl[0]] = al_a
+  pl[0] = pl[0] + 1
+end
+
+# straight down from height ad_from to the pose ad_to: travel speed until DZ_SLOW above it, the last DZ_SLOW at V_SLOW
+def add_down(ad_from, ad_to):
+  if ad_from - ad_to[2] > DZ_SLOW + 0.001:
+    add_leg(with_z(ad_to, ad_to[2] + DZ_SLOW), V_MOVE, A_MOVE)
+  end
+  add_leg(ad_to, V_SLOW, A_SLOW)
+end
+
+# The legs to the above-point at height ph (m): first STRAIGHT UP OR DOWN at the current x y to ph, then ACROSS at ph.
 # (Across at the capture height does not work: the wrist is too high to stretch that far. 21 Dec 2026, offline kinematics.)
 # "" = every leg is inside the limits and reachable, else the reason (dg[] says where).
 def plan_above(pc, px, py, ph):
   pl[0] = 0
   pa_r = ""
-  pa_prev = pc
-  if norm(pc[2] - ph) > 0.002:
-    mv_pts[pl[0]] = p[pc[0], pc[1], ph, REF_RX, REF_RY, REF_RZ]
-    pl[0] = pl[0] + 1
+  pa_v = p[pc[0], pc[1], ph, REF_RX, REF_RY, REF_RZ]
+  if pc[2] - ph > 0.002:
+    add_down(pc[2], pa_v)
+  elif ph - pc[2] > 0.002:
+    add_leg(pa_v, V_MOVE, A_MOVE)
   end
   if norm(pc[0] - px) > 0.0005 or norm(pc[1] - py) > 0.0005:
-    mv_pts[pl[0]] = p[px, py, ph, REF_RX, REF_RY, REF_RZ]
-    pl[0] = pl[0] + 1
+    add_leg(p[px, py, ph, REF_RX, REF_RY, REF_RZ], V_MOVE, A_MOVE)
   end
+  pa_prev = pc
   pa_i = 0
   while pa_i < pl[0] and pa_r == "":
-    pa_r = mv_line(pa_prev, mv_pts[pa_i], 1)
-    dg[0] = pa_i + 1
-    pa_prev = mv_pts[pa_i]
+    pa_w = mv_pts[pa_i]
+    pa_r = mv_line(pa_prev, pa_w, 1)
+    dg[0] = 1                                        # 1 = a vertical leg, 2 = the leg across
+    if norm(pa_w[0] - pc[0]) > 0.0005 or norm(pa_w[1] - pc[1]) > 0.0005:
+      dg[0] = 2
+    end
+    pa_prev = pa_w
     pa_i = pa_i + 1
   end
   return pa_r
@@ -635,14 +769,72 @@ def why_unreachable():
   return str_cat(str_cat(str_cat(str_cat(str_cat(str_cat(" leg=", dg[0]), str_cat(" sample=", dg[1])), str_cat(" x=", dg[2] * 1000.0)), str_cat(" y=", dg[3] * 1000.0)), str_cat(" z=", dg[4] * 1000.0)), str_cat(" loose_ik=", dg[5]))
 end
 
+# the legs to above (x, y): at TABLE_Z + 100 mm, else 5 mm lower each time down to TABLE_Z + 80 mm (never lower).
+# -> "" and hh[0] = the height used (legs in mv_pts), else the reason
+def find_above(fa_cur, fa_x, fa_y):
+  hh[0] = Z_ABOVE
+  fa_r = plan_above(fa_cur, fa_x, fa_y, hh[0])
+  if fa_r == "unreachable":
+    fa_info = why_unreachable()                      # the highest height's failure is the one to report
+    textmsg(str_cat("unreachable at +100 mm:", fa_info))
+    while fa_r == "unreachable" and hh[0] > Z_ABOVE_MIN + 0.0001:
+      hh[0] = hh[0] - DZ_STEP
+      fa_r = plan_above(fa_cur, fa_x, fa_y, hh[0])
+      textmsg(str_cat(str_cat("tried z (mm) ", hh[0] * 1000.0), str_cat(" -> ", fa_r)))
+    end
+    if fa_r == "unreachable":
+      fa_r = str_cat(str_cat("unreachable (tried z=", hh[0] * 1000.0), str_cat(str_cat(" ... ", (TABLE_Z + DZ_ABOVE) * 1000.0), str_cat(" mm)", fa_info)))
+    end
+  end
+  return fa_r
+end
+
+# the end of a PICK / PLACE reply: is something held, and the worst stop-channel silence
+def rep_tail():
+  return str_cat(str_cat(" held=", st[S_HELD]), str_cat(" hb_max=", st[S_HBMAX]))
+end
+
+# guarded straight descent from height dc_from to the pose dc_to: zero the force sensor, then down (last 30 mm slow) with the force
+# guard armed. -> "" arrived, "contact" (stopped and retreated 20 mm up), "stopped" (STOP), or another reason (nothing moved)
+def descend(dc_from, dc_to):
+  zero_ftsensor()
+  sleep(0.1)
+  dc_f = get_tcp_force()
+  if norm(dc_f[2]) > F_ZERO_MAX:
+    return "force_sensor (not near zero after zeroing)"
+  end
+  pl[0] = 0
+  add_down(dc_from, dc_to)
+  say("STEP Arm -> descending (force guard on)")
+  st[S_FARM] = 1
+  dc_s = arm_run(pl[0], 0)
+  st[S_FARM] = 0
+  if st[S_USER] == 1:
+    return "stopped"
+  elif st[S_CONTACT] == 1:
+    textmsg(str_cat("CONTACT Fz (N) = ", fc[0]))
+    st[S_STOP] = 0                                   # a contact is not a STOP: the 20 mm retreat may run
+    dc_cur = get_actual_tcp_pose()
+    pl[0] = 0
+    add_leg(with_z(dc_cur, dc_cur[2] + DZ_RETREAT), V_SLOW, A_SLOW)
+    say("STEP Arm -> retreating after contact")
+    if arm_run(pl[0], 0) == 1:
+      return "stopped"
+    end
+    return "contact"
+  elif dc_s == 1:
+    return "stopped"
+  end
+  return ""
+end
+
 def do_moveabove(cmd):
+  cmd_begin(Z_LOW)
   ma_r = arm_pre(1)
   ma_cur = get_actual_tcp_pose()
-  ma_info = ""
-  ma_h = Z_ABOVE
   if ma_r != "":
     say(str_cat("ERR MOVEABOVE ", ma_r))
-  elif not parse_xy(cmd):
+  elif not parse_nums(cmd, 10, 2):
     say("ERR MOVEABOVE bad_arguments (MOVEABOVE#x#y# whole mm)")
   else:
     ma_x = arg[0] / 1000.0
@@ -654,37 +846,24 @@ def do_moveabove(cmd):
     elif mv_limit(ma_cur, 0) != "":
       ma_r = "start_z_outside_limits"
     else:
-      ma_r = plan_above(ma_cur, ma_x, ma_y, ma_h)
-      if ma_r == "unreachable":
-        ma_info = why_unreachable()                  # the highest height's failure is the one to report
-        textmsg(str_cat("MOVEABOVE unreachable at +100 mm:", ma_info))
-        while ma_r == "unreachable" and ma_h > Z_ABOVE_MIN + 0.0001:
-          ma_h = ma_h - DZ_STEP                      # 5 mm lower, but never lower than TABLE_Z + 80 mm
-          ma_r = plan_above(ma_cur, ma_x, ma_y, ma_h)
-          textmsg(str_cat(str_cat("MOVEABOVE tried z (mm) ", ma_h * 1000.0), str_cat(" -> ", ma_r)))
-        end
-      end
+      ma_r = find_above(ma_cur, ma_x, ma_y)
     end
     if ma_r != "":
-      if ma_r == "unreachable":
-        say(str_cat(str_cat("ERR MOVEABOVE unreachable (tried z=", ma_h * 1000.0), str_cat(str_cat(" ... ", (TABLE_Z + DZ_ABOVE) * 1000.0), str_cat(" mm)", ma_info))))
-      else:
-        say(str_cat("ERR MOVEABOVE ", ma_r))
-      end
+      say(str_cat("ERR MOVEABOVE ", ma_r))
     else:
       st[S_ABOVE] = 0
       textmsg(str_cat("MOVEABOVE x y (mm): ", arg))
-      say(str_cat(str_cat(str_cat("STEP Arm -> above target z=", ma_h * 1000.0), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
-      if arm_run(pl[0], V_MOVE, A_MOVE, 0) == 1:
+      say(str_cat(str_cat(str_cat("STEP Arm -> above target z=", hh[0] * 1000.0), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
+      if arm_run(pl[0], 0) == 1:
         say(str_cat("ERR MOVEABOVE stopped hb_max=", st[S_HBMAX]))
       else:
         ma_end = get_actual_tcp_pose()
-        if norm(ma_end[0] - ma_x) > XY_TOL or norm(ma_end[1] - ma_y) > XY_TOL or norm(ma_end[2] - ma_h) > Z_TOL:
+        if norm(ma_end[0] - ma_x) > XY_TOL or norm(ma_end[1] - ma_y) > XY_TOL or norm(ma_end[2] - hh[0]) > Z_TOL:
           say("ERR MOVEABOVE not_at_target")
         else:
           st[S_ABOVE] = 1
-          ab[0] = ma_h
-          say(str_cat(str_cat(str_cat(str_cat("OK MOVEABOVE x=", arg[0]), str_cat(" y=", arg[1])), str_cat(" z=", ma_h * 1000.0)), str_cat(" hb_max=", st[S_HBMAX])))
+          ab[0] = hh[0]
+          say(str_cat(str_cat(str_cat(str_cat("OK MOVEABOVE x=", arg[0]), str_cat(" y=", arg[1])), str_cat(" z=", hh[0] * 1000.0)), str_cat(" hb_max=", st[S_HBMAX])))
         end
       end
     end
@@ -692,6 +871,7 @@ def do_moveabove(cmd):
 end
 
 def do_lower():
+  cmd_begin(Z_LOW)
   lo_r = arm_pre(1)
   lo_cur = get_actual_tcp_pose()
   if lo_r == "":
@@ -703,17 +883,18 @@ def do_lower():
       lo_r = "orientation_not_ref"
     end
   end
+  lo_to = p[lo_cur[0], lo_cur[1], Z_LOW, REF_RX, REF_RY, REF_RZ]
   if lo_r == "":
-    mv_pts[0] = p[lo_cur[0], lo_cur[1], Z_LOW, REF_RX, REF_RY, REF_RZ]
-    lo_r = mv_line(lo_cur, mv_pts[0], 1)
+    lo_r = mv_line(lo_cur, lo_to, 1)
   end
   if lo_r != "":
     say(str_cat("ERR LOWER ", lo_r))
   else:
     st[S_ABOVE] = 0
     say("STEP Arm -> lowering")
-    if arm_run(1, V_LOWER, A_LOWER, 0) == 1:
-      say("ERR LOWER stopped")
+    lo_d = descend(lo_cur[2], lo_to)
+    if lo_d != "":
+      say(str_cat("ERR LOWER ", lo_d))
     else:
       lo_end = get_actual_tcp_pose()
       if norm(lo_end[2] - Z_LOW) > Z_TOL:
@@ -726,11 +907,12 @@ def do_lower():
 end
 
 def do_home():
+  cmd_begin(Z_LOW)
   ho_r = arm_pre(0)
   ho_cur = get_actual_tcp_pose()
-  ho_n = 0
   ho_h = Z_ABOVE
   ho_qa = get_actual_joint_positions()
+  pl[0] = 0
   if ho_r == "":
     if ho_cur[2] > Z_TOP:
       ho_r = "above_z_limit"
@@ -739,13 +921,12 @@ def do_home():
   if ho_r == "":
     ho_done = False                                  # lower than the above height: straight up first (keeps its orientation).
     while not ho_done:                               # If that height is out of reach, try 5 mm lower, never lower than where the arm is.
-      ho_n = 0
+      pl[0] = 0
       if ho_cur[2] >= ho_h - 0.002:
         ho_done = True                               # high enough already
         ho_qa = get_actual_joint_positions()
       else:
-        mv_pts[0] = p[ho_cur[0], ho_cur[1], ho_h, ho_cur[3], ho_cur[4], ho_cur[5]]
-        ho_n = 1
+        add_leg(p[ho_cur[0], ho_cur[1], ho_h, ho_cur[3], ho_cur[4], ho_cur[5]], V_MOVE, A_MOVE)
         ho_r = mv_line(ho_cur, mv_pts[0], 0)
         if ho_r == "":
           ho_done = True
@@ -789,7 +970,7 @@ def do_home():
   else:
     st[S_ABOVE] = 0
     say(str_cat(str_cat(str_cat("STEP Arm -> capture pose ch=", st[S_CH]), str_cat(" hb_age=", st[S_AGE])), str_cat(" rise_to_z=", ho_h * 1000.0)))
-    if arm_run(ho_n, V_MOVE, A_MOVE, 1) == 1:
+    if arm_run(pl[0], 1) == 1:                       # HOME never touches the gripper: a held object stays held
       say(str_cat("ERR HOME stopped hb_max=", st[S_HBMAX]))
     else:
       ho_end = get_actual_joint_positions()
@@ -810,6 +991,166 @@ def do_home():
   end
 end
 
+# the grasp part of PICK, after every check passed: open, go above (legs in mv_pts), down, close, lift
+def pick_run(pr_x, pr_y, pr_to, pr_info):
+  say("STEP Gripper opening")
+  pr_g = gripper_run(False)
+  if pr_g != "":
+    say(str_cat(str_cat("ERR PICK release", pr_g), rep_tail()))
+  else:
+    say(str_cat(str_cat(str_cat("STEP Arm -> above target z=", hh[0] * 1000.0), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
+    if arm_run(pl[0], 0) == 1:
+      say(str_cat("ERR PICK stopped (above)", rep_tail()))
+    else:
+      pr_end = get_actual_tcp_pose()
+      if norm(pr_end[0] - pr_x) > XY_TOL or norm(pr_end[1] - pr_y) > XY_TOL or norm(pr_end[2] - hh[0]) > Z_TOL:
+        say(str_cat("ERR PICK not_at_above_point", rep_tail()))
+      else:
+        pr_d = descend(pr_end[2], pr_to)
+        if pr_d != "":
+          say(str_cat(str_cat("ERR PICK ", pr_d), rep_tail()))
+        else:
+          pr_end = get_actual_tcp_pose()
+          if norm(pr_end[2] - pr_to[2]) > Z_TOL:
+            say(str_cat("ERR PICK not_at_grasp_height", rep_tail()))
+          else:
+            say("STEP Gripper closing")
+            pr_g = gripper_run(True)
+            if pr_g != "":
+              say(str_cat(str_cat("ERR PICK grip", pr_g), rep_tail()))
+            else:
+              pr_pos = gp[0]
+              pr_miss = pr_pos >= RQ_MISS_POS
+              if not pr_miss:
+                st[S_HELD] = 1                       # from here on the object counts as held, whatever happens next
+                pick_at[0] = pr_to[0]
+                pick_at[1] = pr_to[1]
+                pick_at[2] = pr_to[2]
+              end
+              pl[0] = 0
+              add_leg(with_z(pr_to, pr_to[2] + DZ_LIFT), V_MOVE, A_MOVE)
+              say("STEP Arm -> lifting")
+              if arm_run(pl[0], 0) == 1:
+                say(str_cat("ERR PICK stopped (lift)", rep_tail()))
+              elif pr_miss:
+                say("STEP Gripper opening")
+                pr_g = gripper_run(False)
+                if pr_g != "":
+                  say(str_cat(str_cat("ERR PICK release", pr_g), rep_tail()))
+                else:
+                  say(str_cat(str_cat(str_cat("MISS pos=", pr_pos), pr_info), rep_tail()))
+                end
+              else:
+                say(str_cat(str_cat(str_cat("OK PICK pos=", pr_pos), pr_info), rep_tail()))
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+# PICK#x#y#dz#: every check (limits, reach of every leg, grasp and lift) BEFORE anything moves or opens
+def do_pick(cmd):
+  cmd_begin(Z_PICK_MIN)
+  pk_r = arm_pre(1)
+  pk_cur = get_actual_tcp_pose()
+  if pk_r != "":
+    say(str_cat("ERR PICK ", pk_r))
+  elif not parse_nums(cmd, 5, 3):
+    say("ERR PICK bad_arguments (PICK#x#y#dz# whole mm)")
+  elif st[S_HELD] == 1 or gripper_holding():
+    say("ERR PICK already_holding (PLACE or Open first)")
+  else:
+    pk_x = arg[0] / 1000.0
+    pk_y = arg[1] / 1000.0
+    pk_dz = arg[2] / 1000.0
+    pk_note = ""
+    if pk_dz < DZ_PICK_MIN:
+      pk_dz = DZ_PICK_MIN
+      pk_note = str_cat(" dz_clamped_from=", arg[2])
+    elif pk_dz > DZ_PICK_MAX:
+      pk_dz = DZ_PICK_MAX
+      pk_note = str_cat(" dz_clamped_from=", arg[2])
+    end
+    if ref_dev(pk_cur) > ORIENT_TOL:
+      pk_r = "orientation_not_ref"
+    elif mv_limit(p[pk_x, pk_y, Z_ABOVE, 0, 0, 0], 1) != "":
+      pk_r = mv_limit(p[pk_x, pk_y, Z_ABOVE, 0, 0, 0], 1)
+    elif mv_limit(pk_cur, 0) != "":
+      pk_r = "start_z_outside_limits"
+    else:
+      pk_r = find_above(pk_cur, pk_x, pk_y)
+    end
+    pk_gz = TABLE_Z + pk_dz
+    pk_to = p[pk_x, pk_y, pk_gz, REF_RX, REF_RY, REF_RZ]
+    if pk_r == "":
+      pk_top = p[pk_x, pk_y, hh[0], REF_RX, REF_RY, REF_RZ]
+      pk_r = mv_line(pk_top, pk_to, 1)
+      if pk_r == "":
+        pk_r = mv_line(pk_to, with_z(pk_to, pk_to[2] + DZ_LIFT), 1)
+      end
+      if pk_r != "":
+        pk_r = str_cat("grasp_", pk_r)
+      end
+    end
+    if pk_r != "":
+      say(str_cat("ERR PICK ", pk_r))
+    else:
+      st[S_ABOVE] = 0
+      textmsg(str_cat("PICK x y dz (mm): ", arg))
+      pick_run(pk_x, pk_y, pk_to, str_cat(str_cat(str_cat(" z=", pk_to[2] * 1000.0), str_cat(" dz=", pk_dz * 1000.0)), pk_note))
+    end
+  end
+end
+
+# PLACE: back down to where the object was picked (only from right above that spot), open, lift
+def do_place():
+  cmd_begin(Z_PICK_MIN)
+  pc_r = arm_pre(1)
+  pc_cur = get_actual_tcp_pose()
+  if pc_r == "":
+    if st[S_HELD] != 1:
+      pc_r = "nothing_held (PICK first)"
+    elif norm(pc_cur[0] - pick_at[0]) > XY_TOL or norm(pc_cur[1] - pick_at[1]) > XY_TOL or norm(pc_cur[2] - (pick_at[2] + DZ_LIFT)) > Z_TOL:
+      pc_r = "not_above_the_pick_spot (PLACE only right after PICK)"
+    elif ref_dev(pc_cur) > ORIENT_TOL:
+      pc_r = "orientation_not_ref"
+    end
+  end
+  pc_to = p[pick_at[0], pick_at[1], pick_at[2], REF_RX, REF_RY, REF_RZ]
+  if pc_r == "":
+    pc_r = mv_line(pc_cur, pc_to, 1)
+  end
+  if pc_r != "":
+    say(str_cat(str_cat("ERR PLACE ", pc_r), rep_tail()))
+  else:
+    st[S_ABOVE] = 0
+    say("STEP Arm -> placing")
+    pc_d = descend(pc_cur[2], pc_to)
+    if pc_d != "":
+      say(str_cat(str_cat("ERR PLACE ", pc_d), rep_tail()))
+    else:
+      say("STEP Gripper opening")
+      pc_g = gripper_run(False)
+      if pc_g != "":
+        say(str_cat(str_cat("ERR PLACE release", pc_g), rep_tail()))
+      else:
+        st[S_HELD] = 0
+        pl[0] = 0
+        add_leg(with_z(pc_to, pc_to[2] + DZ_LIFT), V_MOVE, A_MOVE)
+        say("STEP Arm -> lifting")
+        if arm_run(pl[0], 0) == 1:
+          say(str_cat("ERR PLACE stopped (lift)", rep_tail()))
+        else:
+          say(str_cat(str_cat("OK PLACE z=", pc_to[2] * 1000.0), rep_tail()))
+        end
+      end
+    end
+  end
+end
+
 if not socket_open(PC_IP, PC_PORT, "pc"):
   textmsg("setup: cannot connect to PC - is the PC program running?")
   halt
@@ -821,6 +1162,7 @@ if socket_open(PC_IP, STOP_PORT, "stop"):
   st[S_CH] = 1
   st[S_AGE] = 0
   sp_hd = run stop_thread()
+  fz_hd = run force_thread()
   textmsg("setup: stop channel open")
 else:
   textmsg("setup: NO stop channel (PC port 50008 is not listening): MOVEABOVE, LOWER and HOME are refused")

@@ -221,6 +221,13 @@ class ControlApp:
         shown = [d for d in det.get("detections") or [] if self.thresholds.passes(d["class"], d["score"])]
         return shown, count_tools(shown, self.detector.info().get("known"))
 
+    def shown_tools(self):
+        """The newest detections that pass their threshold, WITH their masks (click-to-pick needs them; never sent to the page)."""
+        if self.loop is None or not hasattr(self.loop, "detections"):
+            return []
+        dets, _seq = self.loop.detections()
+        return [d for d in dets if self.thresholds.passes(d.class_name, d.score)]
+
     def overlay(self, f, det):
         """How the masks relate to the newest frame: lag_s = newest frame time - the detected frame's time.
         stale = lag over STALE_S (draw faded); cleared = replay showed a NEW picture since the detection (draw none)."""

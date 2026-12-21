@@ -35,6 +35,46 @@ class P(list):
 
 
 # ------------------------------------------------------------------ translate
+def global_names(texts):
+    """Names URScript treats as global: declared `global`, or assigned on the first scope level (manual, Scoping rules)."""
+    names = set()
+    for text in texts:
+        for raw in text.splitlines():
+            line = strip_comment(raw)
+            m = re.match(r"^(?:global\s+)?([A-Za-z_]\w*)\s*=(?!=)", line) or re.match(r"^\s*global\s+([A-Za-z_]\w*)\s*=(?!=)", line)
+            if m:
+                names.add(m.group(1))
+    return names
+
+
+def add_globals(python, names):
+    """URScript: assigning a name inside a function or thread assigns THE GLOBAL if there is one (Python would make a local)."""
+    lines = python.splitlines()
+    out, i = [], 0
+    while i < len(lines):
+        m = re.match(r"^def\s+\w+\((.*)\):\s*$", lines[i])
+        out.append(lines[i])
+        i += 1
+        if not m:
+            continue
+        params = {x.strip() for x in m.group(1).split(",") if x.strip()}
+        body = []
+        while i < len(lines) and (lines[i].startswith(" ") or not lines[i].strip()):
+            body.append(lines[i])
+            i += 1
+        assigned = set()
+        for line in body:
+            a = re.match(r"^\s+([A-Za-z_]\w*)\s*=(?!=)", line)
+            if a:
+                assigned.add(a.group(1))
+        both = sorted((assigned & names) - params)
+        if both and body:
+            indent = len(body[0]) - len(body[0].lstrip(" "))
+            out.append(" " * indent + "global " + ", ".join(both))
+        out.extend(body)
+    return "\n".join(out) + "\n"
+
+
 def to_python(text):
     out = []
     for raw in text.splitlines():
@@ -181,6 +221,10 @@ def free_names(code):
     return loads, stores
 
 
+class Later(str):
+    """A command the PC sends only when the robot is waiting in its main loop again (not while it is busy with a move)."""
+
+
 # ------------------------------------------------------------------ the robot
 class ScriptRobot:
     """Runs setup.script, then wait_cmd.script for ever, like test.urp. Commands come from a list (an item may
@@ -189,12 +233,16 @@ class ScriptRobot:
     def __init__(self, version="v8", commands=(), port=None, camera=None, items=(), edit=None, step_s=0.0):
         folder = os.path.join(REPO, "robot", "versions", version)
         self.code = {}
+        texts = {}
         for name in ("setup", "wait_cmd", "collect", "report"):
             with open(os.path.join(folder, name + ".script"), encoding="utf-8") as f:
                 text = f.read()
             if edit:                                          # e.g. a taught pose, or "the TCP is measured"
                 text = edit(name, text)
-            self.code[name] = compile(to_python(text), name + ".script", "exec")
+            texts[name] = text
+        names = global_names(texts.values())
+        for name, text in texts.items():
+            self.code[name] = compile(add_globals(to_python(text), names), name + ".script", "exec")
         # a name the script reads must be a URScript builtin, glue, or something the scripts define: otherwise it is NOT URScript
         # (the robot says "Compile error: name 'kill_thread' is not defined" at Play, and so does this fake now, at construction)
         reads, writes = set(), set()
@@ -212,8 +260,11 @@ class ScriptRobot:
         self.offset, self.joint_bias, self.on_move = list(ACTIVE_TCP), [0.0] * 6, None
         # v9: the stop channel (a queue the test fills), threads, and a movel that takes step_s * 10 seconds and can be stopped
         self.step_s, self.stop_in, self.stop_out, self.stop_channel = step_s, queue.Queue(), [], True
-        self.threads, self.shutdown, self._moving, self._stop_req = [], False, False, False
+        self.threads, self.shutdown = [], False
+        self._movers, self._stopped = set(), set()            # threads with a motion running / motions a stopl() has ended
         self.stopls, self.killed_threads, self.texts = [], [], []
+        # the flange force sensor: force_fn(robot) = the true vertical force (N); zero_ftsensor() subtracts the reading at that moment
+        self.force_fn, self.f_zero, self.zero_works, self.zeros, self._main = None, 0.0, True, 0, None
 
     # ---- the arm: self.tcp is the pose of the ACTIVE TCP; TCPs here only shift, they do not rotate
     def _shift(self, pose, offset, sign):
@@ -274,7 +325,7 @@ class ScriptRobot:
             raise ThreadKilled()
         if timeout < 1.0 and not self.sock:                     # a poll (v9 waits for a move this way): "" when nothing is there
             time.sleep(0.002)
-            if self.commands:
+            if self.commands and not isinstance(self.commands[0], Later):
                 c = self.commands.pop(0)
                 if callable(c):
                     c(self)
@@ -296,7 +347,7 @@ class ScriptRobot:
                 c(self)
                 continue
             self.log.append("-> " + c)
-            return c
+            return str(c)
         raise Halt()
 
     def socket_get_var(self, var, name):
@@ -308,22 +359,27 @@ class ScriptRobot:
         return [3, 97, 99, 107] if self.gripper.answers else [0, -1, -1, -1]
 
     def _travel(self, to):
-        """Go to `to` in 10 steps of step_s seconds. stopl() ends it early; kill_thread() ends the calling thread."""
+        """Go to `to` in 10 steps of step_s seconds. stopl() ends the motions that are RUNNING (not the next one, as on the robot);
+        kill_thread() ends the calling thread."""
         start = P(self.tcp)
         if self.step_s <= 0:
             self.tcp = P(to)
             return
-        self._moving = True
+        me = threading.get_ident()
+        self._stopped.discard(me)
+        self._movers.add(me)
         try:
             for i in range(1, 11):
                 self._check_killed()
-                if self._stop_req:
-                    self._stop_req = False
+                if me in self._stopped:
                     return
                 time.sleep(self.step_s)
+                self._check_killed()
+                if me in self._stopped:
+                    return
                 self.tcp = P([start[k] + (to[k] - start[k]) * i / 10.0 for k in range(6)])
         finally:
-            self._moving = False
+            self._movers.discard(me)
 
     def movel(self, pose, a, v):
         if self.on_move:
@@ -337,6 +393,25 @@ class ScriptRobot:
         self.joint_moves = getattr(self, "joint_moves", []) + [list(q)]
         self._travel(to)
 
+    def true_fz(self):
+        return float(self.force_fn(self)) if self.force_fn else 0.0
+
+    def zero_ftsensor(self):
+        self.zeros += 1
+        if self.zero_works:
+            self.f_zero = self.true_fz()
+
+    def get_tcp_force(self):
+        return [0.0, 0.0, self.true_fz() - self.f_zero, 0.0, 0.0, 0.0]
+
+    def _pause(self, s=0.0005):
+        """sleep() / sync() of a thread: give the other fake threads a turn (the main program's sleeps stay instant)."""
+        if threading.current_thread() is not self._main:
+            self._check_killed()
+            if self.shutdown:
+                raise ThreadKilled()
+            time.sleep(min(max(float(s), 0.0005), 0.002))
+
     # ---- v9 threads
     def start_thread(self, fn):
         def body():
@@ -348,6 +423,7 @@ class ScriptRobot:
                 pass
         t = threading.Thread(target=body, daemon=True)
         t.killed = False
+        t._target_name = getattr(fn, "__name__", "?")
         self.threads.append(t)
         t.start()
         return len(self.threads) - 1
@@ -358,12 +434,13 @@ class ScriptRobot:
 
     def stopl(self, a):
         self.stopls.append(a)
-        if self._moving:
-            self._stop_req = True
+        self._stopped |= set(self._movers)
 
     def run(self):
+        self._main = threading.current_thread()
         g = {
-            "P": P, "Halt": Halt, "sqrt": math.sqrt, "norm": abs, "sync": lambda: None, "sleep": lambda s: None,
+            "P": P, "Halt": Halt, "sqrt": math.sqrt, "norm": abs, "sync": lambda: self._pause(), "sleep": self._pause,
+            "get_tcp_force": self.get_tcp_force, "zero_ftsensor": self.zero_ftsensor,
             "textmsg": lambda *a: None, "socket_open": self.socket_open, "socket_send_line": self.socket_send_line,
             "socket_read_string": self.socket_read_string, "socket_close": lambda name: None,
             "socket_get_var": self.socket_get_var, "socket_read_byte_list": self.socket_read_byte_list,

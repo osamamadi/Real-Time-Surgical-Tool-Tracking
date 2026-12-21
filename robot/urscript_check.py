@@ -19,7 +19,9 @@ except ImportError:                                     # pragma: no cover
 OURS = {"say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose", "near_camera", "gripper_move",
         "gripper_do", "rq_read", "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test",
         "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
-        "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread"}
+        "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread",
+        "force_thread", "gripper_run", "gripper_holding", "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above",
+        "rep_tail", "descend", "pick_run", "do_pick", "do_place"}
 KNOWN = BUILTINS | OURS                                 # (kept: older callers import it)
 THREAD_CALL = re.compile(r"\b(start_thread|kill_thread|join_thread)\b")
 

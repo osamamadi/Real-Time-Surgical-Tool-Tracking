@@ -8,6 +8,47 @@ Branch `v9-click-to-move`, not merged until the lab test passes.**
 Deploy v9 again: `..\.venv\Scripts\python deploy.py --from versions/v9`. (`robot/*.script` in this folder are still v7; `--from` reads a version folder directly.)
 The tablet's **e-stop is the real safety stop.** The software STOP is a second layer: it depends on this PC, the cable and the dashboard.
 
+## One-click PICK (written and tested on fakes, **NOT deployed**: the robot keeps the v9 you tested until you say "deploy")
+Click a **detected tool** -> PICK. Click **empty table** -> MOVEABOVE as before. One click, 3 s countdown with Cancel, then the whole sequence (no Lower needed).
+**Place back** (PLACE), **Open**, **Close**, **Home**, a **grasp height** field (dz, default 10 mm, 3-60), the last gripper position (0-255), STOP always.
+
+| Command | Robot does |
+|---|---|
+| `PICK#x#y#dz#` | **every check first** (stop channel, TCP, gripper, box, REF, reach of every leg + grasp + lift, nothing already held) -> open (wait) -> above x, y (same legs and limits as MOVEABOVE) -> **guarded descent** to TABLE_Z + dz (clamped 3...60 mm) -> close until the fingers stop -> read position -> lift 50 mm -> `OK PICK pos=N z=<grasp TCP z mm> dz=N held=1`. Position >= 225 (closed on nothing): lift 50 mm, open, `MISS pos=N ... held=0`. |
+| `PLACE` | only right above the pick spot, holding: guarded descent to the same z -> open -> lift 50 mm -> `OK PLACE z= held=0` |
+| `GRIP` / `RELEASE` | the v7 commands (page: Close / Open); STOP now ends a finger movement (`SET GTO 0`) |
+| `HOME` | as before; never touches the gripper (a held object stays held) |
+
+**Force guard** (every guarded descent: PICK, PLACE, LOWER): at the above-point `zero_ftsensor()`, then a thread reads `get_tcp_force()`; |Fz| > 15 N twice in a row ->
+`stopl`, kill the motion thread, 20 mm straight up, `ERR PICK contact` (no grip). If the sensor does not read near zero (< 5 N) after zeroing, nothing descends (`force_sensor`).
+**Speeds:** travel `movel` v 0.10 m/s, a 0.3 (hard cap 0.15 in the motion thread); the **last 30 mm of every descent** at 0.02 m/s (a 0.1); HOME's joint move 0.3 rad/s (capped at 0.3).
+**Grasp point** (`or_dashboard/grasp.py`): a pixel inside the tool's mask, at least 3 mm thick along the jaw line and spanning no more than 70 mm over the finger-pad width
+(+-10 mm), the closest such pixel to the mask centroid, centred between the edges; none -> refused ("no grasp point"). XY uses the median depth of the whole mask
+(thin and shiny tools have holes in a 5x5 window). No Rz: the orientation is always REF.
+**Jaw line - CHECK THIS BEFORE THE FIRST PICK.** The picture's jaw line assumes the fingers close along the **tool y axis** (with your calibration: a line running
+up-down in the picture). The calibration cannot know it. At the capture pose the gripper is in REF, so look at the real fingers: if they close left-right in the picture,
+create `data/calib/grasp.json` with `{"jaw_axis": "x"}` (read at every click, no restart). The line turns orange when the tool's long axis is within 30 deg of it.
+
+**Added on my own (say if you want any removed)**
+1. PICK refuses while something is held (the flag, or the driver's own PRE = 255 with OBJ = 2, which also holds after a program restart): a second PICK would open and drop it.
+2. The force sensor is zeroed at the above-point, so the 15 N is measured from there (payload errors cancel).
+3. LOWER uses the same force guard (it now moves faster than the old 0.01 m/s).
+4. After a STOP low down, only upward moves are accepted (the floor follows the arm), so HOME can always get out.
+5. PLACE only from right above the pick spot: after HOME it answers `not_above_the_pick_spot`.
+6. The PC refuses PICK / PLACE unless the robot's script is the new one (`-pick` in its version).
+
+**Not testable without the robot:** `get_tcp_force` / `zero_ftsensor` readings with this payload, the contact stop and retreat, `stopl` from the force thread
+(same assumption as A below), the jaw axis, the 225 closed-position threshold (v7 test: closed empty = 228).
+
+**Pick lab test (hand on the e-stop, speed slider 10-25 %, each step with your go)**
+1. Capture pose: compare the drawn jaw line with the real fingers (set `jaw_axis` if needed). TCP `grip_cam_pen`, gripper activated.
+2. Dry-run: click each tool: check the grasp point, the jaw line, the warnings; click empty table: still a MOVEABOVE.
+3. Live: Open, Close, Open; the position shows (about 3 open, about 228 closed empty).
+4. **Force guard first:** pick a soft block (foam) 40 mm tall with dz = 10: the arm must stop on contact, go up 20 mm, `ERR PICK contact`.
+5. Pick nothing: hide a tool's spot after the click (remove the tool during the countdown): `MISS pos=228`, lifts, opens.
+6. STOP during a descent (and Space); then HOME.
+7. Real pick of the round box, then **Place back**; then scissors, tweezers (dz 3-10).
+
 ## 21 Dec 2026: first Play failed - "Compile error: name 'kill_thread' is not defined" - and the audit that followed
 **Cause:** I used `start_thread()` / `kill_thread()`. They do not exist in URScript (threads are `thrd = run myThread()`, `kill thrd`, `join thrd`), and my fake robot
 handed the script those two names, so the tests passed. Nothing moved. **Fixed:** `mv_hd = run motion_thread()`, `sp_hd = run stop_thread()`, `kill mv_hd`; thread handles are
@@ -59,7 +100,7 @@ the log of every move shows what the robot side saw (stop channel open, heartbea
 HOME's rise to +100 mm now also steps down if +100 is out of reach, never below where the arm already is.
 
 ## What it does
-Click on the main page's picture (or on a detected tool: its grasp point if the detection has one, else its mask centroid) ->
+Click on the main page's picture (on a detected tool: PICK, see above) ->
 pixel -> camera XYZ (the /calib depth rule: 5x5 median over 10 fresh pictures, no left 95 px, >= 80 % valid) -> base X, Y with
 `data/calib/hand_eye.json` -> target shown + marker -> 3 s countdown with Cancel -> `MOVEABOVE#x#y#` (whole mm, XY only).
 Then **Lower** (only after `OK MOVEABOVE`), **Home**, and a big red **STOP** (also the Space key). **Dry-run is ON at every start**:
@@ -67,14 +108,14 @@ everything is computed and shown, nothing is sent.
 
 | Command (framed `<...>`) | Robot does |
 |---|---|
-| `MOVEABOVE#x#y#` | to x, y at z = TABLE_Z + 100 mm, orientation REF. **First straight up or down at the arm's current x y to that height, then across at that height** (from the capture pose: down first). If a leg is out of reach it tries 5 mm lower, down to TABLE_Z + 80 mm and never lower, and answers `OK MOVEABOVE x= y= z=<height used, mm> hb_max=N`. `movel` a 0.2, v 0.05 |
-| `LOWER` | only from the above-point reached by MOVEABOVE (whatever height it used): straight down to TABLE_Z + 20 mm, a 0.05, v 0.01. Nothing in the program can command a lower z. |
+| `MOVEABOVE#x#y#` | to x, y at z = TABLE_Z + 100 mm, orientation REF. **First straight up or down at the arm's current x y to that height, then across at that height** (from the capture pose: down first). If a leg is out of reach it tries 5 mm lower, down to TABLE_Z + 80 mm and never lower, and answers `OK MOVEABOVE x= y= z=<height used, mm> hb_max=N`. `movel` a 0.3, v 0.10, the last 30 mm down 0.02 |
+| `LOWER` | only from the above-point reached by MOVEABOVE (whatever height it used): straight down to TABLE_Z + 20 mm (v 0.10, the last 30 mm 0.02), force guard on. Only PICK / PLACE may go lower (never below TABLE_Z + 3 mm). |
 | `HOME` | straight up to TABLE_Z + 100 mm if lower, then `movej` to the capture joints (each joint the turn nearest to where it is) |
 | `STOP` | **own socket (PC port 50008) and own thread**: `stopl`, kill the motion thread, `stopl`, reply `STOPPED` |
 
 Limits on the ROBOT (`setup.script`, block `HAND_EYE CONSTANTS`, made from hand_eye.json by `python -m robot.motion_constants --write`):
 TABLE_Z -0.01414 m, REF 2.1774 2.2573 -0.0857, XY box x -0.5221 ... -0.1739, y -0.0811 ... 0.2706 (bbox of the 9 points + 30 mm),
-capture joints, TCP offset 25/0/200 mm. Hard speed cap 0.1 m/s inside the motion thread. The PC checks the same box first.
+capture joints, TCP offset 25/0/200 mm. Hard speed cap 0.15 m/s inside the motion thread. The PC checks the same box first.
 Refusals: `ERR <cmd> outside_box | below_z_limit | above_z_limit | unreachable | orientation_not_ref | busy | gripper_not_activated | gripper_fault |
 no_gripper_driver (not for HOME) | no_stop_channel | stop_channel_silent | active_tcp_is_not_the_calibrated_one | bad_arguments | not_at_an_above_point`.
 Every command is logged on the robot (`textmsg "cmd: ..."`, shows in the tablet log) and on the PC (`data/app/arm_commands.jsonl`).
@@ -89,7 +130,7 @@ Every command is logged on the robot (`textmsg "cmd: ..."`, shows in the tablet 
    Checked offline for the capture pose: the robot's own stored TCP pose there is **0.0005 deg** from REF (REF is point 1, taken at that pose's orientation);
    nominal UR3e forward kinematics of the capture joints with TCP 25/0/200 gives 0.37 deg (model error, not real). So every MOVEABOVE from the capture
    pose passes and no reorientation leg is needed. The 9 calibration points are 0 ... 1.18 deg from REF.
-4. **HOME's joint path is sampled** (forward kinematics, 10 points): refused if it dips within 50 mm of the table. HOME's `movej` runs at 0.15 rad/s,
+4. **HOME's joint path is sampled** (forward kinematics, 10 points): refused if it dips within 50 mm of the table. HOME's `movej` runs at 0.3 rad/s,
    a 0.3 (v7's HOME used 0.25). Joint-space paths are not straight lines, hence the check.
 5. **While a move runs** the robot answers PING and says `ERR <cmd> busy` to everything else (robot-side "busy").
 
@@ -99,7 +140,6 @@ Every command is logged on the robot (`textmsg "cmd: ..."`, shows in the tablet 
 - **HOME replaces v7's HOME** (back to the Eyes camera pose; it could only answer `no_camera_pose` because Eyes is not connected).
 - **Wire format is `MOVEABOVE#x#y#`**, not `MOVEABOVE x y`: same style as HOVER/NUDGE, exact-match, whole millimetres (1 mm is far below the 2.5 mm calibration error).
 - `table_z_mm` = mean Z of ALL 9 robot points (they are all flat, -12.9 ... -15.35 mm, so no raised-block bias in this calibration).
-- Live detections have **no grasp point** today (only the offline pose study computes one), so a click on a tool always uses the mask centroid.
 - The main page never had the "Nothing on this page moves the arm" text (it is only on /calib, where it stays true). The main page now says it can move the arm.
 
 **Assumptions I could not test (fake robot only) - the checklist tests each at low speed**

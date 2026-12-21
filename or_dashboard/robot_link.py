@@ -206,14 +206,15 @@ class RobotLink:
                 return False, "link lost: %s" % e
 
     def motion(self, cmd, timeout=90.0, on_line=None, first_reply_timeout=None):
-        """MOVEABOVE#x#y# / LOWER / HOME (robot script v9; the arm MOVES). -> (ok, reply line).
+        """MOVEABOVE#x#y# / PICK#x#y#dz# / PLACE / LOWER / HOME (robot script v9; the arm MOVES). -> (ok, reply line). A PICK that
+        closed on nothing ends with `MISS pos=N ...`: (False, that line).
         Goes through robot_guard (allow_motion): nothing else can be sent from here. The robot answers STEP ... while it moves and
         `OK <word>` on arrival or `ERR <word> <reason>`. STOP is NOT sent here (it has its own channel, or_dashboard/arm_move.py).
         on_line(line) is called for every line the robot sends (the page learns that the move STARTED from the first STEP line). If the robot sends
         NOTHING within first_reply_timeout seconds the answer is (False, "no reply ...") - the caller then stops the arm to be safe."""
         word = cmd.split("#", 1)[0]
-        if word not in ("MOVEABOVE", "LOWER", "HOME"):
-            raise ValueError("only MOVEABOVE, LOWER and HOME")
+        if word not in ("MOVEABOVE", "PICK", "PLACE", "LOWER", "HOME"):
+            raise ValueError("only MOVEABOVE, PICK, PLACE, LOWER and HOME")
         with self.io:
             if self.conn is None:
                 return False, "the robot is not connected (press Play on test.urp)"
@@ -240,7 +241,7 @@ class RobotLink:
                             pass
                     if line.startswith("OK " + word):
                         return True, line
-                    if line.startswith(("ERR " + word, "ERR unknown_command")):
+                    if line.startswith(("ERR " + word, "ERR unknown_command")) or (word == "PICK" and line.startswith("MISS ")):
                         return False, line
                 return False, "no answer within %d s" % timeout
             except (OSError, ConnectionError) as e:

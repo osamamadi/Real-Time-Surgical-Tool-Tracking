@@ -164,37 +164,11 @@
     });
     var t = document.createElementNS(NS, "text"); t.setAttribute("x", u + 14); t.setAttribute("y", v - 12); t.setAttribute("class", "armlab");
     t.textContent = "x " + p.x_mm + "  y " + p.y_mm + " mm"; svg.appendChild(t);
-  }
-  function pointInPoly(u, v, poly) {
-    var inside = false, i, j;
-    for (i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
-      if (((yi > v) !== (yj > v)) && (u < (xj - xi) * (v - yi) / (yj - yi) + xi)) inside = !inside;
+    if (p.jaw_px) {                                          // the fixed jaw closing line (REF orientation): does the tool lie across it?
+      var j = document.createElementNS(NS, "line");
+      j.setAttribute("x1", p.jaw_px[0][0]); j.setAttribute("y1", p.jaw_px[0][1]); j.setAttribute("x2", p.jaw_px[1][0]); j.setAttribute("y2", p.jaw_px[1][1]);
+      j.setAttribute("class", "jawline" + (p.warnings && p.warnings.some(function (w) { return w.indexOf("ALONG") >= 0; }) ? " warn" : "")); svg.appendChild(j);
     }
-    return inside;
-  }
-  function centroid(poly) {                                  // area-weighted polygon centroid; the mean of the points if the area is ~0
-    var a = 0, cx = 0, cy = 0, i, j;
-    for (i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      var f = poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
-      a += f; cx += (poly[j][0] + poly[i][0]) * f; cy += (poly[j][1] + poly[i][1]) * f;
-    }
-    if (Math.abs(a) < 1e-6) {
-      return [poly.reduce(function (s, q) { return s + q[0]; }, 0) / poly.length, poly.reduce(function (s, q) { return s + q[1]; }, 0) / poly.length];
-    }
-    return [cx / (3 * a), cy / (3 * a)];
-  }
-  function clickTarget(u, v) {                               // -> {u, v, source}
-    var dets = (S && S.detections && S.detections.detections) || [], k;
-    for (k = 0; k < dets.length; k++) {
-      var d = dets[k];
-      if (d.polygon && d.polygon.length > 2 && pointInPoly(u, v, d.polygon)) {
-        if (d.grasp_px) return { u: d.grasp_px[0], v: d.grasp_px[1], source: "grasp" };
-        var c = centroid(d.polygon);
-        return { u: c[0], v: c[1], source: "mask_centroid" };
-      }
-    }
-    return { u: u, v: v, source: "click" };
   }
   function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
     var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;
@@ -218,23 +192,27 @@
     if (countingDown() || armBusy) { armSay("A target is waiting: Cancel it first.", "bad"); return; }
     var xy = pictureXY(e);
     if (!xy) return;
-    var t = clickTarget(xy.u, xy.v);
     armBusy = true; armSay("Measuring the spot (10 pictures) ...", "count");
-    armPost("/api/arm/plan", { u: t.u, v: t.v, source: t.source }).then(function (r) {
+    armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value }).then(function (r) {
       armBusy = false;
       if (!r.ok) { planInfo = null; armSay(r.error || "refused", "bad"); return; }
       var p = r.plan;
       planInfo = { plan: p, t0: performance.now() };
-      if (!p.allowed) { armSay("Target x " + p.x_mm + ", y " + p.y_mm + " mm: REFUSED - " + p.refused, "bad"); return; }
+      if (!p.allowed) { armSay(describe(p) + ": REFUSED - " + p.refused, "bad"); return; }
       armTick();
       countTimer = setInterval(armTick, 100);
     });
   });
+  function describe(p) {                                     // what the click means, in words
+    if (p.kind === "pick") return "PICK " + p["class"] + " at x " + p.x_mm + ", y " + p.y_mm + " mm, grasp height " + p.dz_mm + " mm" + (p.width_mm ? " (" + p.width_mm + " mm wide across the jaws)" : "");
+    return "Go above x " + p.x_mm + ", y " + p.y_mm + " mm";
+  }
   function armTick() {
     if (!planInfo) { stopCount(); return; }
     var p = planInfo.plan, left = p.countdown_s - (performance.now() - planInfo.t0) / 1000;
     var what = (A && A.dry_run) ? "DRY-RUN: nothing will be sent. " : "The arm will MOVE. ";
-    if (left > 0) { armSay("Target x " + p.x_mm + ", y " + p.y_mm + " mm (" + (p.source === "click" ? "clicked spot" : p.source.replace("_", " ")) + "). " + what + "Sending in " + left.toFixed(1) + " s ..." + (p.reach_warning ? "  WARNING: " + p.reach_warning + "." : ""), "count"); drawArm(A); return; }
+    var warn = (p.warnings && p.warnings.length) ? "  WARNING: " + p.warnings.join("; ") + "." : "";
+    if (left > 0) { armSay(describe(p) + ". " + what + "Sending in " + left.toFixed(1) + " s ..." + warn, "count"); drawArm(A); return; }
     stopCount();
     var plan = planInfo; armBusy = true;
     armPost("/api/arm/go", { token: p.token }).then(function (r) {
@@ -259,6 +237,16 @@
   $("arm-lower").addEventListener("click", function () {
     armPost("/api/arm/lower", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent LOWER." : "Sent LOWER.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
   });
+  $("arm-place").addEventListener("click", function () {
+    planInfo = null;
+    armPost("/api/arm/place", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent PLACE." : "Sent PLACE.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
+  });
+  function gripperButton(word, label) {
+    planInfo = null; armSay(label + " ...", "count");
+    armPost("/api/arm/gripper", { word: word }).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent " + word + "." : label + " done.") : "Gripper: " + (r.error || "failed"), r.ok ? "" : "bad"); });
+  }
+  $("arm-open").addEventListener("click", function () { gripperButton("RELEASE", "Open"); });
+  $("arm-close").addEventListener("click", function () { gripperButton("GRIP", "Close"); });
   $("arm-home").addEventListener("click", function () {
     planInfo = null;
     armPost("/api/arm/home", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent HOME." : "Sent HOME.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
@@ -286,8 +274,12 @@
                           " mm; above-point z " + A.limits.above_z_mm + " mm, lowest z " + A.limits.lowest_z_mm + " mm. No clicks in the left " + A.no_depth_left_px + " px.");
     $("arm-how").textContent = (S && S.arm && S.arm.enabled && !S.arm.at_pose ? "Arm not at the capture pose: clicks are refused. " : "") + how.join("  ");
     $("arm-cancel").hidden = !countingDown();
-    $("arm-lower").disabled = !A.can_lower || mv || down || (!A.dry_run && !A.ready);
-    $("arm-home").disabled = mv || down || (!A.dry_run && !A.ready);
+    var gbusy = !!A.gripping;
+    $("arm-lower").disabled = !A.can_lower || mv || down || gbusy || (!A.dry_run && !A.ready);
+    $("arm-home").disabled = mv || down || gbusy || (!A.dry_run && !A.ready);
+    $("arm-place").disabled = !A.holding || mv || down || gbusy || (!A.dry_run && !A.pick_ready);
+    $("arm-open").disabled = $("arm-close").disabled = mv || down || gbusy;
+    $("arm-grip").textContent = (A.gripper ? "gripper position " + A.gripper.pos + " (0 open, 255 closed)" : "gripper position unknown") + (A.holding ? " - HOLDING an object" : "");
     if (A.reach_available && String(A.reach_key) !== reach.key) loadReach(String(A.reach_key));
     $("arm-legend").hidden = !reach.paths;
     // what the robot is doing, from the STATE (never from what we sent): "moving" only after the robot says STEP; every refusal stays in red
@@ -296,8 +288,8 @@
     else live.textContent = "";
     var last = A.last, res = $("arm-result");
     if (!mv && last) {
-      res.textContent = last.dry_run ? last.reply : (last.ok ? "Robot: " + last.reply : (last.no_reply ? "NO REPLY from the robot (" + last.reply + "). STOP was sent to be safe. " : "ROBOT REFUSED / FAILED: ") + (last.no_reply ? "" : last.reply));
-      res.className = "arm-result" + (last.dry_run ? "" : (last.ok ? " good" : " bad"));
+      res.textContent = last.dry_run ? last.reply : (last.ok ? "Robot: " + last.reply : last.miss ? "MISSED (nothing in the jaws): " + last.reply : (last.no_reply ? "NO REPLY from the robot (" + last.reply + "). STOP was sent to be safe. " : "ROBOT REFUSED / FAILED: ") + (last.no_reply ? "" : last.reply));
+      res.className = "arm-result" + (last.dry_run ? "" : (last.ok ? " good" : (last.miss ? " warn" : " bad")));
     } else { res.textContent = ""; res.className = "arm-result"; }
     $("arm-last").textContent = last ? "Last: " + last.time + (last.z_mm != null ? "  (above-height used: z " + last.z_mm + " mm)" : "") : "";
   }

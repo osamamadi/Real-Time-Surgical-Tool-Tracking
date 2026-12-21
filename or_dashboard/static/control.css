@@ -127,6 +127,12 @@ body { overflow: auto; }
 .arm-legend .sw.red { background: rgba(255, 60, 60, .55); } .arm-legend .sw.orange { background: rgba(255, 170, 0, .55); } .arm-legend .sw.grey { background: rgba(120, 120, 120, .55); }
 #over .reach-red { fill: rgba(255, 60, 60, .30); stroke: none; } #over .reach-orange { fill: rgba(255, 170, 0, .28); stroke: none; }
 #over .reach-out { fill: rgba(0, 0, 0, .50); fill-rule: evenodd; stroke: none; }
+.arm-dz { display: block; font-size: 14px; margin: 4px 0; }
+.arm-dz input { width: 64px; font: inherit; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--muted); background: var(--surface); color: var(--ink, #e8f1f1); }
+.arm-grip { align-self: center; font-size: 14px; color: var(--muted); }
+.arm-result.warn { color: var(--orange); }
+#over .jawline { stroke: #35e0ff; stroke-width: 3; vector-effect: non-scaling-stroke; fill: none; }
+#over .jawline.warn { stroke: #ffb020; }
 .arm-row { display: flex; gap: 8px; margin: 6px 0; }
 .arm button { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--blue, #4f9dff); color: #06121a; cursor: pointer; }
 .arm button:disabled { opacity: .4; cursor: not-allowed; }

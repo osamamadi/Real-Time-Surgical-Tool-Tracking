@@ -1,11 +1,13 @@
-"""arm_move.py - click on the main page's picture -> the arm goes ABOVE that spot (robot script v9). THIS MOVES THE ARM.
+"""arm_move.py - click on the main page's picture -> the arm goes ABOVE that spot, or PICKS the tool there (robot script v9). THIS MOVES THE ARM.
 
 What the PC does (and what it never does):
     click -> pixel -> camera XYZ (the /calib depth rule: median of a 5x5 window over 10 fresh pictures, no left strip, >= 80 % valid)
           -> base X, Y through data/calib/hand_eye.json  -> "MOVEABOVE#x#y#"  (whole mm, XY ONLY: the robot picks z and orientation)
     plan()    computes and shows the target; sends nothing.
     go()      only after the 3 s countdown, and only if the arm still stands at the capture pose with a fresh picture; sends MOVEABOVE.
-    lower()   LOWER, only after the robot answered OK MOVEABOVE.     home()  HOME.
+    lower()   LOWER, only after the robot answered OK MOVEABOVE.     home()  HOME (never touches the gripper).
+    A click on a DETECTED TOOL plans a PICK instead: the grasp point inside its mask (grasp.py), the fixed jaw line, a warning when the tool
+          lies along the jaws; go() sends "PICK#x#y#dz#". place() puts the object back (PLACE); gripper() is Open / Close (RELEASE / GRIP).
     stop()    <STOP> on its OWN socket (PC port 50008, robot script v9 connects to it), always allowed, never queued behind a move.
     DRY-RUN is ON at every start: everything is computed and shown, nothing is sent (except STOP, which is harmless).
 
@@ -28,6 +30,7 @@ from robot.robot_guard import SafetyViolation, guarded_stop_send
 import re
 
 from . import calib as C
+from . import grasp as G
 from . import reach as R
 
 STOP_PORT = 50008
@@ -39,6 +42,8 @@ NO_REPLY_S = 5.0                 # the robot says nothing at all after a command
 MOVE_TIMEOUT_S = 90.0
 HB_EVERY_S = 0.25                # heartbeat on the stop channel: the robot stops a move when it goes silent
 NEEDS_SCRIPT = "-move"           # the robot's PING answer must carry this (script v9): older scripts cannot do any of this
+NEEDS_PICK = "-pick"             # ... and this for PICK / PLACE
+DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = 10, 3, 60     # grasp height above TABLE_Z (the robot clamps to the same range)
 SAME_POSE_DEG = 0.01
 
 
@@ -229,8 +234,9 @@ class StopChannel:
 # ------------------------------------------------------------------------------------------------------------------ the app
 class ArmMove:
     def __init__(self, cam, capture, hand_eye_path, robot=None, stop_channel=None, log=print, log_path=None, clock=time.time,
-                 countdown_s=COUNTDOWN_S, reach_path=None):
-        """cam: the pose-gated camera. robot: RobotLink or None (None = dry-run only). stop_channel: StopChannel or None."""
+                 countdown_s=COUNTDOWN_S, reach_path=None, tools=None, grasp_path=None):
+        """cam: the pose-gated camera. robot: RobotLink or None (None = dry-run only). stop_channel: StopChannel or None.
+        tools: () -> the detections the page shows, with their masks (None: every click is a plain move)."""
         self.cam, self.capture, self.path = cam, capture, hand_eye_path
         self.robot, self.stop_ch = robot, stop_channel
         self.log, self.log_path, self.clock, self.countdown_s = log, log_path, clock, countdown_s
@@ -243,6 +249,11 @@ class ArmMove:
         self._lim = (None, None, None)            # (mtime key, limits, error)
         self.reach_path = reach_path or os.path.join(os.path.dirname(hand_eye_path), "reach_map.json")
         self._reach = (None, None, None)          # (key, map, shapes in picture pixels)
+        self.tools = tools
+        self.grasp_path = grasp_path or os.path.join(os.path.dirname(hand_eye_path), "grasp.json")
+        self.held, self.dry_held = False, False   # an object is in the jaws (robot's word) / pretend, while rehearsing in dry-run
+        self.grip = None                          # {"pos", "reply", "time"} of the last gripper move
+        self.gripping = False                     # an Open / Close is running
 
     # -- helpers
     def _event(self, event, **kw):
@@ -270,8 +281,8 @@ class ArmMove:
                 self._lim = (key, None, str(e))
         return self._lim[1], self._lim[2]
 
-    def not_ready(self):
-        """Why a LIVE move cannot be sent right now ([] = it can). Dry-run does not need any of this."""
+    def not_ready(self, word=None):
+        """Why a LIVE move (`word`: MOVEABOVE, PICK, ...) cannot be sent right now ([] = it can). Dry-run does not need any of this."""
         why = []
         lim, err = self.limits()
         if lim is None:
@@ -286,6 +297,8 @@ class ArmMove:
             why.append("the robot program is not playing")
         elif NEEDS_SCRIPT not in (st.get("script") or ""):
             why.append("the robot script is %s: click-to-move needs script v9 (deploy it first)" % (st.get("script") or "unknown"))
+        elif word in ("PICK", "PLACE") and NEEDS_PICK not in (st.get("script") or ""):
+            why.append("the robot script is %s: PICK / PLACE need the new v9 (deploy it first)" % (st.get("script") or "unknown"))
         if self.stop_ch is None or not self.stop_ch.connected():
             why.append("the STOP channel (port %d) is not connected: STOP would not reach the robot%s"
                        % (STOP_PORT, " (%s)" % self.stop_ch.error if self.stop_ch is not None and self.stop_ch.error else ""))
@@ -308,41 +321,98 @@ class ArmMove:
         return f
 
     # -- 1. plan: show the target, send nothing
-    def plan(self, u, v, source="click"):
+    @staticmethod
+    def _dz(dz_mm):
+        if dz_mm is None or dz_mm == "":
+            return DZ_DEFAULT_MM
+        v = float(dz_mm)
+        if v != int(v) or not DZ_MIN_MM <= v <= DZ_MAX_MM:
+            raise ArmError("grasp height must be a whole number of mm from %d to %d" % (DZ_MIN_MM, DZ_MAX_MM))
+        return int(v)
+
+    def holding(self):
+        return self.dry_held if self.dry_run else self.held
+
+    def plan(self, u, v, source="click", dz_mm=None):
+        """Show what a click means: a plain MOVEABOVE, or (on a detected tool) a PICK. Sends nothing."""
         with self.lock:
-            if self.moving:
-                raise ArmError("the arm is moving: STOP it or wait")
+            if self.moving or self.gripping:
+                raise ArmError("the arm or the gripper is moving: STOP it or wait")
             lim, err = self.limits()
             if lim is None:
                 raise ArmError(err)
             f = self._gate_and_picture()
-            if f.depth_mm is not None:
-                h, w = f.depth_mm.shape
-                try:
-                    C._pixel_ok(int(round(u)), int(round(v)), w, h)           # the no-depth strip is refused BEFORE waiting for pictures
-                except C.CalibError as e:
-                    raise ArmError(str(e))
+            h, w = f.depth_mm.shape if f.depth_mm is not None else (480, 640)
+            if not (0 <= u < w and 0 <= v < h):
+                raise ArmError("that is outside the picture")
+        det = G.tool_at(self.tools() if self.tools else [], u, v)
+        cfg, cfg_err = G.settings(self.grasp_path)
+        try:
+            jaw = G.jaw_direction(lim["ref_rotvec"], cfg["jaw_axis"])
+        except ValueError as e:
+            raise ArmError(str(e))
+        intr = dict(f.intr)
+        extra = {"kind": "move"}
+        warnings = [cfg_err] if cfg_err else []
+        refused = ""
+        if det is not None:                                        # PICK: the grasp point inside the mask, across the jaw line
+            dz = self._dz(dz_mm)
+            if self.holding():
+                raise ArmError("something is held: Place back or Open first")
+            ys, xs = det.mask.nonzero()
+            cu, cv = float(xs.mean()), float(ys.mean())
+            jpx, ppm = G.jaw_in_picture(cu, cv, lim["T"], intr, lim["table_z_mm"], jaw)
+            g = G.grasp_point(det.mask, jpx, ppm, cfg["min_width_mm"], cfg["max_width_mm"])
+            extra = {"kind": "pick", "class": det.class_name, "score": round(float(det.score), 2), "dz_mm": dz}
+            if g is None:
+                u, v = cu, cv
+                refused = ("no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line"
+                           % (det.class_name, cfg["min_width_mm"], cfg["max_width_mm"]))
+            else:
+                u, v = g["u"], g["v"]
+                extra["width_mm"] = round(g["width_mm"], 1)
+                angle, ratio = G.long_axis(det.mask, lim["T"], intr, lim["table_z_mm"], jaw)
+                extra["axis_deg"] = round(angle) if ratio >= G.ELONGATED else None
+                if ratio >= G.ELONGATED and angle < G.ALONG_WARN_DEG:
+                    warnings.append("the %s lies ALONG the jaw line (%.0f deg): the fingers may not close on it - turn the tool" % (det.class_name, angle))
+        ui, vi = int(round(u)), int(round(v))
+        try:
+            C._pixel_ok(ui, vi, w, h)                              # the no-depth strip is refused BEFORE waiting for pictures
+        except C.CalibError as e:
+            raise ArmError(str(e))
         try:
             frames, intr = C.grab_frames(self.cam, gate=self._gate_and_picture_gate)
-            base, cam_xyz, facts = base_xy([x.depth_mm for x in frames], intr, u, v, lim["T"])
+            depths = [x.depth_mm for x in frames]
+            zmask = G.mask_depth_mm(depths, det.mask) if det is not None else None
+            if zmask is not None:                                  # a thin or shiny tool: the depth of its WHOLE mask, not of 25 pixels
+                cam_xyz = [(ui - intr["ppx"]) / intr["fx"] * zmask, (vi - intr["ppy"]) / intr["fy"] * zmask, zmask]
+                base = [float(c) for c in lim["T"][:3, :3] @ np.array(cam_xyz) + lim["T"][:3, 3]]
+                facts = {"from": "mask", "z_mm": round(zmask, 1)}
+            else:
+                base, cam_xyz, facts = base_xy(depths, intr, u, v, lim["T"])
         except C.CalibError as e:
             raise ArmError(str(e))
         x_mm, y_mm = int(round(base[0])), int(round(base[1]))
-        bad = check_xy(x_mm, y_mm, lim)
+        bad = refused or check_xy(x_mm, y_mm, lim)
         now = self.clock()
         rm, _shapes = self.reach_data()
         code = R.lookup(rm, x_mm, y_mm)
         reach = {2: "ok", 1: "lower", 0: "no"}.get(code)
         warn = {"lower": "this spot is only reachable BELOW +100 mm: the robot will use the highest height that works (never below +80 mm)",
                 "no": "this spot is probably OUT OF REACH (reach map): the robot will most likely answer ERR unreachable"}.get(reach, "")
+        if warn:
+            warnings.append(warn)
+        command = ("PICK#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"])) if extra["kind"] == "pick" else command_xy(x_mm, y_mm)
         with self.lock:
-            plan = {"token": secrets.token_hex(8), "pixel": [round(float(u), 1), round(float(v), 1)], "source": source,
-                    "x_mm": x_mm, "y_mm": y_mm, "cam_mm": [round(c, 1) for c in cam_xyz], "depth": facts,
-                    "command": command_xy(x_mm, y_mm), "above_z_mm": round(lim["table_z_mm"] + 100.0, 1), "created": now,
-                    "not_before": now + self.countdown_s, "expires": now + PLAN_TTL_S, "countdown_s": self.countdown_s,
-                    "allowed": not bad, "refused": bad, "dry_run": self.dry_run, "reach": reach, "reach_warning": warn}
+            plan = dict(extra, token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
+                        x_mm=x_mm, y_mm=y_mm, cam_mm=[round(float(c), 1) for c in cam_xyz], depth=facts, command=command,
+                        above_z_mm=round(lim["table_z_mm"] + 100.0, 1), jaw_axis=cfg["jaw_axis"],
+                        jaw_px=G.jaw_line_px(u, v, lim["T"], intr, lim["table_z_mm"], jaw, cfg["opening_mm"]),
+                        created=now, not_before=now + self.countdown_s, expires=now + PLAN_TTL_S, countdown_s=self.countdown_s,
+                        allowed=not bad, refused=bad, dry_run=self.dry_run, reach=reach, reach_warning=warn, warnings=warnings)
             self.plan_ = plan if not bad else None
-            self._event("plan", pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm, command=plan["command"], allowed=not bad, refused=bad, reach=reach)
+            self._event("plan", kind=plan["kind"], cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
+                        command=command, allowed=not bad, refused=bad, reach=reach, warnings=warnings)
             return self._public(plan)           # a refused target is still SHOWN (x, y, marker) - but it has no countdown and cannot be sent
 
     def _gate_and_picture_gate(self):
@@ -372,8 +442,10 @@ class ArmMove:
                 raise ArmError("the plan expired: click the target again")
             if now < p["not_before"]:
                 raise ArmError("the %.0f s countdown is not over yet" % self.countdown_s)
-            if self.moving:
-                raise ArmError("the arm is moving")
+            if self.moving or self.gripping:
+                raise ArmError("the arm or the gripper is moving")
+            if p["kind"] == "pick" and self.holding():
+                raise ArmError("something is held: Place back or Open first")
             try:
                 self._gate_and_picture()                  # the arm must STILL be at the capture pose, with a fresh picture
             except ArmError:
@@ -388,31 +460,88 @@ class ArmMove:
                 self.plan_ = None
                 raise ArmError(bad)
             self.plan_ = None
+            if p["kind"] == "pick":
+                info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel")}
+                return self._start("PICK", p["command"], info)
             return self._start("MOVEABOVE", p["command"], {"x_mm": p["x_mm"], "y_mm": p["y_mm"]})
 
     def lower(self):
         with self.lock:
-            if self.moving:
-                raise ArmError("the arm is moving")
+            if self.moving or self.gripping:
+                raise ArmError("the arm or the gripper is moving")
             if not self.can_lower:
                 raise ArmError("Lower is only possible after the robot answered OK MOVEABOVE")
             return self._start("LOWER", "LOWER", {})
 
     def home(self):
         with self.lock:
-            if self.moving:
-                raise ArmError("the arm is moving")
+            if self.moving or self.gripping:
+                raise ArmError("the arm or the gripper is moving")
             return self._start("HOME", "HOME", {})
+
+    def place(self):
+        """Put the held object back where it was picked (the robot refuses unless it stands above that spot)."""
+        with self.lock:
+            if self.moving or self.gripping:
+                raise ArmError("the arm or the gripper is moving")
+            if not self.holding():
+                raise ArmError("nothing is held: Place back is only after a pick")
+            return self._start("PLACE", "PLACE", {})
+
+    def gripper(self, word):
+        """Open (RELEASE) or Close (GRIP): the fingers only. Any time the arm is not moving."""
+        if word not in ("GRIP", "RELEASE"):
+            raise ArmError("only GRIP and RELEASE")
+        with self.lock:
+            if self.moving or self.gripping:
+                raise ArmError("the arm or the gripper is moving")
+            self.plan_ = None
+            if self.dry_run:
+                if word == "RELEASE":
+                    self.dry_held = False
+                self.last = {"cmd": word, "command": word, "ok": True, "dry_run": True,
+                             "reply": "DRY RUN: would send %s (nothing was sent)" % word, "time": C.now_iso()}
+                self._event("dry_run", command=word)
+                return {"sent": False, "dry_run": True, "command": word}
+            if self.robot is None:
+                raise ArmError("started with --no-robot: use the gripper buttons on the tablet")
+            st = self.robot.state()
+            if not st.get("linked"):
+                raise ArmError("the robot is not connected to this PC (press Play on test.urp)")
+            self.gripping = True
+            self._event("send", command=word)
+        try:
+            ok, reply = self.robot.gripper(word)
+        except Exception as e:                           # noqa: BLE001
+            ok, reply = False, "error: %s" % e
+        finally:
+            self.gripping = False
+        with self.lock:
+            self._gripper_reading(reply)
+            if ok and word == "RELEASE":
+                self.held = False
+            self.last = {"cmd": word, "command": word, "ok": bool(ok), "dry_run": False, "reply": reply, "time": C.now_iso()}
+            self._event("reply", command=word, ok=bool(ok), reply=reply, pos=None if self.grip is None else self.grip["pos"])
+            return {"sent": True, "dry_run": False, "command": word, "reply": reply, "done": bool(ok)}
+
+    def _gripper_reading(self, reply):
+        m = re.search(r"\bpos=(\d+)", reply or "")
+        if m:
+            self.grip = {"pos": int(m.group(1)), "reply": reply, "time": C.now_iso()}
 
     def _start(self, word, cmd, info):
         """Called with the lock held. Dry-run: show, send nothing. Live: checks, then a worker thread sends and waits."""
         if self.dry_run:
+            if word == "PICK":
+                self.dry_held = True
+            elif word == "PLACE":
+                self.dry_held = False
             self.can_lower = word == "MOVEABOVE"
             self.last = {"cmd": word, "command": cmd, "ok": True, "dry_run": True, "reply": "DRY RUN: would send %s (nothing was sent)" % cmd,
                          "time": C.now_iso(), **info}
             self._event("dry_run", command=cmd)
             return {"sent": False, "dry_run": True, "command": cmd}
-        why = self.not_ready()
+        why = self.not_ready(word)
         if why:
             self._event("refused", command=cmd, why=why)
             raise ArmError("cannot send: " + "; ".join(why))
@@ -446,12 +575,25 @@ class ArmMove:
         robot_side = {"step": step, "ch": m(r"\bch=(\d+)", step), "hb_age_at_start": m(r"\bhb_age=(\d+)", step), "hb_max": m(r"\bhb_max=(\d+)", reply)}
         pc_side = self.stop_ch.since(mark) if (self.stop_ch is not None and mark is not None) else None
         z = m(r"\bz=(-?[\d.]+)", reply)
+        miss = reply.startswith("MISS")
+        result = "OK" if ok else ("MISS" if miss else ("NO REPLY" if no_reply else "ERR"))
+        held = m(r"\bheld=([01])", reply)
         with self.lock:
             self.moving = None
             self.can_lower = bool(ok and word == "MOVEABOVE")
-            self.last = {"cmd": word, "command": cmd, "ok": bool(ok), "dry_run": False, "reply": reply, "time": C.now_iso(), "z_mm": float(z) if z else None,
-                         "no_reply": no_reply, **info}
+            if held is not None:
+                self.held = held == "1"                      # the robot's own word
+            elif word == "PICK" and ok:
+                self.held = True
+            self._gripper_reading(reply)
+            self.last = {"cmd": word, "command": cmd, "ok": bool(ok), "miss": miss, "result": result, "dry_run": False, "reply": reply,
+                         "time": C.now_iso(), "z_mm": float(z) if z else None, "no_reply": no_reply, **info}
             self._event("reply", command=cmd, ok=bool(ok), reply=reply, robot_side=robot_side, pc_side=pc_side)
+            if word == "PICK":
+                pos = m(r"\bpos=(\d+)", reply)
+                self._event("pick", cls=info.get("class"), x_mm=info.get("x_mm"), y_mm=info.get("y_mm"), dz_mm=info.get("dz_mm"),
+                            pos=None if pos is None else int(pos), result=result, reply=reply, width_mm=info.get("width_mm"),
+                            axis_deg=info.get("axis_deg"), pixel=info.get("pixel"))
             if pc_side is not None:
                 self.log("arm: %s -> %s | robot saw: stop channel open=%s, heartbeat silence at start=%s, worst during the move=%s | PC sent %d heartbeats in %.1f s, longest gap %.2f s"
                          % (cmd, reply, robot_side["ch"], robot_side["hb_age_at_start"], robot_side["hb_max"], pc_side["hb_sent"], pc_side["seconds"], pc_side["longest_gap_s"]))
@@ -473,6 +615,7 @@ class ArmMove:
                     raise ArmError("cannot leave dry-run: " + "; ".join(why))
             self.dry_run = bool(flag)
             self.plan_ = None
+            self.dry_held = False
             self.can_lower = self.can_lower and bool(flag)
             self._event("dry_run_on" if flag else "dry_run_off")
             return self.dry_run
@@ -504,7 +647,10 @@ class ArmMove:
             p = self.plan_
             link = None if self.robot is None else self.robot.state()
             why = self.not_ready()
+            pick_why = self.not_ready("PICK")
             return {"enabled": lim is not None, "reason": err, "dry_run": self.dry_run, "ready": not why, "not_ready": why,
+                    "pick_ready": not pick_why, "holding": self.holding(), "gripper": self.grip, "gripping": self.gripping,
+                    "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [DZ_MIN_MM, DZ_MAX_MM],
                     "stop_channel": None if self.stop_ch is None else {"connected": self.stop_ch.connected(), "error": self.stop_ch.error},
                     "robot_script": None if link is None else link.get("script"),
                     "moving": None if not self.moving else dict(self.moving, seconds=round(now - self.moving["since"], 1)),
@@ -530,7 +676,12 @@ class ArmMove:
         act = path[len("/api/arm/"):]
         try:
             if act == "plan":
-                return h._json({"ok": True, "plan": self.plan(float(body["u"]), float(body["v"]), str(body.get("source") or "click")[:20])})
+                return h._json({"ok": True, "plan": self.plan(float(body["u"]), float(body["v"]), str(body.get("source") or "click")[:20], body.get("dz"))})
+            if act == "place":
+                return h._json(dict(ok=True, **self.place()))
+            if act == "gripper":
+                r = self.gripper(str(body.get("word")))
+                return h._json(dict(r, ok=r.get("done", True), error="" if r.get("done", True) else r.get("reply", "failed")))
             if act == "go":
                 return h._json(dict(ok=True, **self.go(str(body["token"]))))
             if act == "cancel":
