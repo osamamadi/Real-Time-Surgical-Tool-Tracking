@@ -9,19 +9,22 @@ pictures and tables in `docs/scissors_grasp/`.
 The old rule is `grasp.grasp_point` (class-blind). It takes every mask pixel that is 3 ... 70 mm wide along the fixed jaw line and picks the one **closest to the
 mask centroid**, then centres it between the two mask edges along the jaw line. Three facts make that wrong for a ring tool:
 
-1. **The detector's mask is a filled blob.** I checked 25 detections: 0 holes in 22 of them. The two finger-ring holes (and the V-shaped gap between the
-   shanks of the open `scissors_large`) are *inside* the mask, so the rule sees them as solid metal. The centroid of such a blob can be in air (32 of the 77
-   `scissors_large` detections end up with the old point in a hole / the gap, e.g. scene 017), and the point "closest to it" is then a ring wall or the gap.
-2. **The `span <= 70 mm` test pushes the point into the rings when the tool lies along the jaw line.** Along the jaw line the whole tool is 128 mm
-   (small) / 164 mm (large) long, so no shank pixel passes; only the rings (about 26 mm across) do. The 21 Dec lab log is exactly that case:
-   `scissors_small`, `axis_deg 9` / `7` ("lies ALONG the jaw line" warning), `width_mm 25.7` / `27.9`, pixel (294, 272) / (298, 272). The shank is 9 mm
-   wide; 25.7 mm is the **outer diameter of a ring**. I re-created that condition from a clean saved picture (tool turned to 9 deg from the jaw line, moved to
-   pixel 294, 272): old point = inside a ring hole, `width_mm` 27.6, `span` 69.0 mm (`docs/scissors_grasp/1_lab_case_small_axis9deg.jpg`).
-3. Nothing looks at what the two finger pads actually touch. A pad is 22 mm wide; near the rings one pad lands on a ring wall, the other on the neck: the tool
+1. **The jaw axis the code assumed was wrong.** With no `data/calib/grasp.json` the code uses `jaw_axis` = `y`. You checked the real fingers (21 Dec):
+   they close **left-right** in the camera picture = tool **x**. So in the lab the dashboard drew and used a jaw line 90 deg off the real one. Its warning
+   "lies ALONG the jaw line (9 deg)" was about the wrong line: the fingers really closed across the scissors, which is why the orientation looked right.
+   **`jaw_axis` must be `x`** (`{"jaw_axis": "x"}`; the file did not exist in `data/calib/` when I looked, I never write to the shared data).
+2. **With that wrong line the old rule has to pick a ring.** It takes every mask pixel that is 3 ... 70 mm wide along the jaw line, then the one **closest to the
+   mask centroid**. With the tool lying along the (wrong) jaw line the whole tool is 128 mm (small) / 164 mm (large) long, so no shank pixel passes the
+   `span <= 70 mm` test; only the rings (about 26 mm across) do. The lab log fits: `scissors_small`, `axis_deg 9` / `7`, `width_mm 25.7` / `27.9`, pixel
+   (294, 272) / (298, 272). The shank is 9 mm wide; 25.7 mm is the **outer diameter of a ring**. Re-created from a clean saved picture (tool 9 deg from the
+   assumed jaw line, at pixel 294, 272): old point inside a ring hole, `width_mm` 27.6, `span` 69.0 mm (`1_lab_case_logged_jaw_y.jpg`). The real fingers
+   closed along tool x, i.e. across the shank at the height of the rings: one finger on a ring, as you saw.
+   The same picture with the **real** axis x: the old rule picks the centroid on the shank (`width_mm` 10.9, 11 mm past the ring neck); the pad
+   strip just touches the flare of the rings (`not_flat`), the new rule moves it about 9 mm toward the blade, onto the pivot (`2_lab_case_real_jaw_x.jpg`).
+3. **The detector's mask is a filled blob** (22 of 25 detections checked have 0 holes). The ring holes and the V-gap of the open `scissors_large` count as metal,
+   so the centroid of a `scissors_large` can be in air: with jaw x, 28 of 77 old points are in a hole / the gap (e.g. scene 017).
+4. Nothing looks at what the two finger pads actually touch. A pad is 22 mm wide; near the rings one pad lands on a ring wall, the other on the neck: the tool
    twists and slides.
-
-If the scissors were already across the jaws (orientation "looked right"), the old rule puts the point on the shank near the centroid (42.8 mm from the ring
-end, pivot -8.6 mm in the re-creation) - a decent point. Then the ring-area result needs another explanation: see section 4 (TCP).
 
 ## 2. What the new rule does (`grasp_point.select`)
 
@@ -45,23 +48,23 @@ round box and the generic `scissors` with the old rule).
 Output per tool (`select()` / the report): pixel `u, v`, quality, reject reason, plus the debug layer. Base x, y are computed the way `arm_move.plan` does it
 (mask depth); the report writes both.
 
-## 3. Results on the saved pictures (`docs/scissors_grasp/report.md`, 144 detections, v2 weights)
+## 3. Results on the saved pictures (`docs/scissors_grasp/report.md`, 144 detections, v2 weights, `jaw_axis` x)
 
-Closing direction = perpendicular to the axis for old and new, so only the point differs.
+Closing direction = perpendicular to the axis for old and new, so only the point differs. Pad 22 mm / opening 85 mm are the **provisional** catalogue values.
 
 | | scissors_small (67) | scissors_large (77) |
 |---|---|---|
-| old point lies in air (hole / gap) | 11 | 32 |
-| old point passes the pad model, tool alone | 23 / 67 | 0 / 77 |
+| old point lies in air (hole / gap) | 11 | 28 |
+| old point passes the pad model, tool alone | 27 / 67 | 0 / 77 |
 | new point passes, tool alone | 63 / 67 | 65 / 77 |
-| new point passes, other tools of the picture respected | 53 / 67 | 62 / 77 |
+| new point passes, other tools of the picture respected | 52 / 67 | 62 / 77 |
 | new point, `alone` / `apart` / `step0` pictures | 20 / 20 | 20 / 20 |
-| median distance from the pivot | old 11.4 mm, new 1.7 mm | old 20.0, new 28.5 |
-| quality, median (min) | 0.94 (0.31) | 0.48 (0.30) |
+| median distance from the pivot | old 10.1 mm, new 1.7 mm | old 20.0, new 28.5 |
+| quality, median (min) | 0.93 (0.31) | 0.48 (0.30) |
 
 The remaining refusals are pictures where tools overlap (touching / on top / through / clutter): merged or half-hidden masks, no long axis, ring end
-ambiguous. They are refused with the reason. With **today's fixed jaw line** (no turned gripper) the new rule accepts only tools lying within 10 deg of
-perpendicular (13 / 67 small, 16 / 77 large) and refuses the rest, instead of grasping along the tool.
+ambiguous. They are refused with the reason. With the **fixed jaw line** (jaw x, no turned gripper) the new rule accepts only tools lying within 10 deg of
+perpendicular to it (10 / 67 small, 10 / 77 large) and refuses the rest, instead of grasping along the tool.
 
 Large scissors: the quality is lower because the solid, flat contact starts about 26-30 mm past the pivot (the V-gap apex), on the jaw shank: the 22 mm pad
 needs 6 mm of clearance from the gap. Not "around the pivot", but solid.
@@ -72,28 +75,23 @@ direction, green boxes = fingertips, yellow dots = expected contact points.
 
 ## 4. XY offset (reported, nothing compensated)
 
-* **TCP.** `hand_eye.json` / `setup.script TCP_OFF` = (25, 0, 200) mm: the active TCP is `grip_cam_pen`, a pen, not the gripper (memory 20 Dec; the script says
-  "the real TCP is not measured yet"). `PICK` drives **that TCP** to (x, y). The calibration points were touched with it, so the *pen tip* lands within
-  1.6 mm (mean xy residual; max 2.3 mm). Where the **finger centre** is relative to the pen tip has never been measured. At the REF orientation tool x = base +y
-  and tool y = base +x, so the 25 mm lies along base y, i.e. along the pad width and **along the scissors' axis when the scissors lie across the jaws**. A 25 mm
-  error along the axis, toward the rings (the sign is not known), moves a point that is 43 mm from the ring end to 18 mm: into the rings (they end at about 28 mm). This fits "orientation looked right, target in the ring
-  area" - but it is only a hypothesis until the offset is measured.
-* **Wrist rotation.** The orientation work turns the tool about its z. A TCP offset rotates with it: the pen tip stays on the target, the finger centre swings
-  on a circle of the radius between them (up to 25 mm radius, 35 mm for a 90 deg turn). Any Rz change has to come with the measured finger-centre offset.
-  REF is also tilted 3.1 deg from vertical (tool z = -0.035, -0.042, -0.998): a 200 mm lever = 11 mm horizontal (already inside the calibration, because the touches were made at REF).
-* **Calibration.** 9 points, mean 1.9 mm, max 2.5 mm; `table_z_mm` -14.14 is the mean of all points including a raised block (a few mm too high); PICK uses the
+* **TCP: no error at REF.** The calibration was made by touching each sticker with the **closed fingertips**, with the active TCP (25, 0, 200) mm and the
+  REF orientation (your statement; `hand_eye.json` says `tcp_offset_mm` = (25, 0, 200), residual mean 1.6 mm in xy, max 2.3 mm). The fit therefore absorbs
+  the TCP: at REF, `PICK` puts the **fingertip centre** on the target (in the lab `LOWER` landed right over the sticker). I earlier called the TCP "the pen" and
+  suspected a 25 mm error along the scissors' axis: **that hypothesis is withdrawn**, it is not the cause of the ring result.
+* **Wrist rotation only.** The 25 mm offset is in the tool frame, so it matters when the wrist turns: a rotation about the tool z moves the TCP around the
+  flange axis (25 mm radius). The TCP stays on the target, because the robot moves the TCP, but the calibration was made at REF only: for another Rz the
+  fingertip-centre error is not covered by the fit and has to be checked on a sticker. REF is also tilted 3.1 deg from vertical (tool z = -0.035, -0.042,
+  -0.998): a rotation about the base z and one about the tool z differ by 200 mm x sin(3.1 deg) = 11 mm. Not touched here.
+* **Calibration.** 9 points, mean 1.9 mm, max 2.5 mm; `table_z_mm` -14.14 is the mean of all points including a raised block (a few mm high); PICK uses the
   tool's own mask depth, so this does not move the grasp point.
-* **Jaw axis.** `jaw_axis` is the default `y` (no `grasp.json`), never verified. The lab log said "ALONG (9 deg)" while the fingers looked across the tool: if
-  the fingers really close along tool **x**, put `{"jaw_axis": "x"}` in `data/calib/grasp.json` - then the old rule's jaw line was 90 deg wrong in the lab.
+* **Jaw axis:** see section 1. The fingers close along tool x (left-right in the picture).
 
-To measure (needs the robot, not done here): move the pen tip onto a sticker, with the gripper open read the horizontal (dx, dy) and vertical distance of
-the middle between the fingertips from the pen tip, and which direction the fingers close.
+## 5. Assumptions (provisional, NOT measured)
 
-## 5. Assumptions and open questions (ask before relying on them)
-
-Assumed Robotiq 2F-85 **catalogue** values, not measured: pad width **22 mm**, opening **85 mm** (position "open 3" taken as fully open), 5 mm kept free on each
-side (75 mm usable). The finger *thickness* is unknown and unused (the green boxes are drawn 8 mm deep, only for the picture). Constants at the top of
-`grasp_point.py`. Please measure: the pad width, the finger thickness and the real opening at "open 3".
+Robotiq 2F-85 **catalogue** values: pad width **22 mm**, opening **85 mm** (position "open 3" taken as fully open), 5 mm kept free on each side (75 mm
+usable). Nobody has measured the fingertips on this robot yet (to be done in the lab); they stay provisional assumptions and the constants at the top of
+`grasp_point.py` were **not changed**. The finger *thickness* is unknown and unused (the green boxes are drawn 8 mm deep, only for the picture).
 
 ## 6. Files touched outside the new module
 
@@ -102,3 +100,5 @@ side (75 mm usable). The finger *thickness* is unknown and unused (the green box
   log line gets `quality`. Orientation / angle code, the ALONG warning and the robot script are untouched.
 * `or_dashboard/static/control.js` (+19), `control.css` (+10): draws `plan.grasp_debug`.
 * Merge note: the orientation branch will also edit `plan()`; its turned jaw direction should be the `jpx` passed into `GP.select`.
+* `or_dashboard/tools/scissors_grasp_report.py`: new option `--jaw-axis x|y` (overrides `data/calib/grasp.json`, which is read-only here); the numbers above
+  were made with `--jaw-axis x`. `--lab-repro` keeps the logged case on y and adds the same picture with the real axis.

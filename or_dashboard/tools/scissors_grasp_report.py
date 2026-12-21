@@ -62,7 +62,7 @@ def run(args, say=print):
     T, table_z = np.array(he["T_base_cam"]), float(he["table_z_mm"])
     ref = he["reference_orientation"]["rotvec"]
     cfg, _ = G.settings(os.path.join(root, "calib", "grasp.json"))
-    jaw = G.jaw_direction(ref, cfg["jaw_axis"])
+    jaw = G.jaw_direction(ref, args.jaw_axis or cfg["jaw_axis"])
     det = YoloDetector(args.weights, conf=0.35, bench_frames=0)
     shots = [os.path.join(root, "raw_usb", "20261214", s) for s in args.shots] if args.shots else default_shots(root)
     if args.limit:
@@ -152,7 +152,9 @@ def lab_repro(args, say=print):
     he = json.load(open(os.path.join(root, "calib", "hand_eye.json"), encoding="utf-8"))
     T, table_z = np.array(he["T_base_cam"]), float(he["table_z_mm"])
     cfg, _ = G.settings(os.path.join(root, "calib", "grasp.json"))
-    jaw = G.jaw_direction(he["reference_orientation"]["rotvec"], cfg["jaw_axis"])
+    ref = he["reference_orientation"]["rotvec"]
+    jaw = G.jaw_direction(ref, "y")                          # the jaw axis the code assumed in the lab (no grasp.json): the logged condition
+    jaw_real = G.jaw_direction(ref, args.jaw_axis or cfg["jaw_axis"])
     d = os.path.join(root, "raw_usb", "20261214", args.lab_repro, "shot_1")
     img = cv2.imread(os.path.join(d, "color.png"))
     intr = json.load(open(os.path.join(d, "intrinsics.json"), encoding="utf-8"))
@@ -192,6 +194,19 @@ def lab_repro(args, say=print):
                                "BEFORE: old rule, fixed jaw line (axis %.0f deg off it)" % ang, crop=crop)
         right = GP.draw_overlay(o, new if new["ok"] else fixed, oxy, "AFTER: gripper turned across the tool" if new["ok"] else "AFTER: REJECTED", crop=crop)
         cv2.imwrite(os.path.join(args.out, name + ".png"), np.hstack([left, right]))
+        if target == 9.0 and (args.jaw_axis or cfg["jaw_axis"]) != "y":                          # the same picture, the jaw axis that is real
+            jr, _ = G.jaw_in_picture(c[0], c[1], T, intr, table_z, jaw_real)
+            old_r = G.grasp_point(m2, jr, ppm)
+            xy_r = None if old_r is None else (old_r["u"], old_r["v"])
+            of_r = GP.check_point("scissors_small", m2, im2, jr, ppm, xy_r) if old_r else {"debug": {}}
+            new_r = GP.select("scissors_small", m2, im2, jr, ppm, None, xy_r)
+            say("  with the real jaw axis %s: old point %s width %.1f mm on_hole=%s verdict %s; new %s q=%.2f" % (
+                args.jaw_axis or cfg["jaw_axis"], None if old_r is None else (round(old_r["u"], 1), round(old_r["v"], 1)), old_r["width_mm"] if old_r else 0,
+                of_r.get("on_hole"), of_r.get("reject") or "ok", (round(new_r["u"], 1), round(new_r["v"], 1)) if new_r["ok"] else "REJECTED", new_r["quality"]))
+            left = GP.draw_overlay(o, {"debug": {k: v for k, v in of_r.get("debug", {}).items() if k in ("pads", "contacts", "closing_line")}}, xy_r,
+                                   "BEFORE: old rule, REAL jaw axis %s" % (args.jaw_axis or cfg["jaw_axis"]), crop=crop)
+            right = GP.draw_overlay(o, new_r, xy_r, "AFTER" if new_r["ok"] else "AFTER: REJECTED", crop=crop)
+            cv2.imwrite(os.path.join(args.out, "lab_real_jaw_axis.png"), np.hstack([left, right]))
 
 
 def write(rows, out):
@@ -258,6 +273,7 @@ def main(argv=None):
     ap.add_argument("--out", default=os.path.join(paths.REPORTS, "scissors_grasp"))
     ap.add_argument("--shots", nargs="*", help="scene_xxx/shot_1 ... under raw_usb/20261214")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--jaw-axis", choices=("x", "y"), help="override the jaw axis (else data/calib/grasp.json, else y)")
     ap.add_argument("--lab-repro", metavar="SCENE", help="only re-create the 21 Dec lab case from this scene (e.g. scene_006_step0)")
     args = ap.parse_args(argv)
     if args.lab_repro:
