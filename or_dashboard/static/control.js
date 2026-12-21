@@ -169,6 +169,25 @@
       j.setAttribute("x1", p.jaw_px[0][0]); j.setAttribute("y1", p.jaw_px[0][1]); j.setAttribute("x2", p.jaw_px[1][0]); j.setAttribute("y2", p.jaw_px[1][1]);
       j.setAttribute("class", "jawline" + (p.warnings && p.warnings.some(function (w) { return w.indexOf("ALONG") >= 0; }) ? " warn" : "")); svg.appendChild(j);
     }
+    if (p.grasp_debug) armGraspDebug(svg, p.grasp_debug, p);
+  }
+  function armGraspDebug(svg, g, p) {                        // ring tools: why this point - old point, pivot, ends, axis, closing line, fingertips, contacts
+    function el(tag, attrs, cls) {
+      var e = document.createElementNS(NS, tag);
+      Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+      e.setAttribute("class", "gd " + cls); svg.appendChild(e); return e;
+    }
+    function dot(pt, r, cls) { if (pt) el("circle", { cx: pt[0], cy: pt[1], r: r }, cls); }
+    if (g.axis) el("line", { x1: g.axis[0][0], y1: g.axis[0][1], x2: g.axis[1][0], y2: g.axis[1][1] }, "gd-axis");
+    if (g.closing_line) el("line", { x1: g.closing_line[0][0], y1: g.closing_line[0][1], x2: g.closing_line[1][0], y2: g.closing_line[1][1] }, "gd-close");
+    (g.pads || []).forEach(function (q) { el("polygon", { points: q.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "gd-pad"); });
+    dot(g.ring_end, 5, "gd-ring"); dot(g.blade_end, 5, "gd-blade");
+    if (g.pivot) el("polygon", { points: [[0, -8], [8, 0], [0, 8], [-8, 0]].map(function (c) { return (g.pivot[0] + c[0]) + "," + (g.pivot[1] + c[1]); }).join(" ") }, "gd-pivot");
+    (g.contacts || []).forEach(function (c) { dot(c, 3, "gd-contact"); });
+    if (g.old) {                                             // the point the class-blind rule would have used
+      dot(g.old, 9, "gd-old");
+      var t = el("text", { x: g.old[0] + 11, y: g.old[1] - 8 }, "gd-oldlab"); t.textContent = "old";
+    }
   }
   function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
     var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;

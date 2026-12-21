@@ -145,5 +145,15 @@ body { overflow: auto; }
 .stopbtn:active { background: #ff2a2a; }
 #over .armmark { fill: none; stroke: #ff3b3b; stroke-width: 3; vector-effect: non-scaling-stroke; }
 #over .armmark.ok { stroke: #ffb020; }
+#over .gd { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2; }
+#over .gd-axis { stroke: #c8c8c8; stroke-width: 1; }
+#over .gd-close { stroke: #fff; stroke-width: 1; stroke-dasharray: 6 4; }
+#over .gd-pad { stroke: #2ee62e; stroke-width: 2; }
+#over .gd-ring { stroke: #ff8c00; }
+#over .gd-blade { stroke: #00e5ff; }
+#over .gd-pivot { stroke: #ff3bff; stroke-width: 2; }
+#over .gd-contact { fill: #ffe600; stroke: none; }
+#over .gd-old { stroke: #ff3b3b; stroke-width: 2; }
+#over .gd-oldlab { fill: #ff3b3b; stroke: none; font-size: 12px; font-weight: 800; }
 #over .armlab { fill: #fff; font-size: 14px; font-weight: 800; paint-order: stroke; stroke: #000; stroke-width: 3px; }
 @media (max-width: 1000px) { .stage { grid-template-columns: 1fr; } }

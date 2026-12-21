@@ -31,6 +31,7 @@ import re
 
 from . import calib as C
 from . import grasp as G
+from . import grasp_point as GP
 from . import reach as R
 from .camera.pose_gate import joint_diff
 
@@ -346,7 +347,8 @@ class ArmMove:
             h, w = f.depth_mm.shape if f.depth_mm is not None else (480, 640)
             if not (0 <= u < w and 0 <= v < h):
                 raise ArmError("that is outside the picture")
-        det = G.tool_at(self.tools() if self.tools else [], u, v)
+        dets = self.tools() if self.tools else []
+        det = G.tool_at(dets, u, v)
         cfg, cfg_err = G.settings(self.grasp_path)
         try:
             jaw = G.jaw_direction(lim["ref_rotvec"], cfg["jaw_axis"])
@@ -365,10 +367,16 @@ class ArmMove:
             jpx, ppm = G.jaw_in_picture(cu, cv, lim["T"], intr, lim["table_z_mm"], jaw)
             g = G.grasp_point(det.mask, jpx, ppm, cfg["min_width_mm"], cfg["max_width_mm"])
             extra = {"kind": "pick", "class": det.class_name, "score": round(float(det.score), 2), "dz_mm": dz}
+            ring = None
+            if GP.handles(det.class_name):                         # ring tools (scissors_small / _large): the class-specific point; every other class keeps G.grasp_point
+                ring = GP.select(det.class_name, det.mask, getattr(f, "color", None), jpx, ppm, GP.obstacles_for(det, dets),
+                                 None if g is None else (g["u"], g["v"]))
+                extra.update(grasp_rule="grasp_point.select", grasp_quality=ring["quality"], grasp_debug=ring["debug"])
+                g = {"u": ring["u"], "v": ring["v"], "width_mm": ring["width_mm"]} if ring["ok"] else None
             if g is None:
                 u, v = cu, cv
-                refused = ("no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line"
-                           % (det.class_name, cfg["min_width_mm"], cfg["max_width_mm"]))
+                refused = ring["reject"] if ring is not None else (
+                    "no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line" % (det.class_name, cfg["min_width_mm"], cfg["max_width_mm"]))
             else:
                 u, v = g["u"], g["v"]
                 extra["width_mm"] = round(g["width_mm"], 1)
@@ -413,7 +421,7 @@ class ArmMove:
                         allowed=not bad, refused=bad, dry_run=self.dry_run, reach=reach, reach_warning=warn, warnings=warnings)
             self.plan_ = plan if not bad else None
             self._event("plan", kind=plan["kind"], cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
-                        command=command, allowed=not bad, refused=bad, reach=reach, warnings=warnings)
+                        command=command, allowed=not bad, refused=bad, reach=reach, warnings=warnings, quality=plan.get("grasp_quality"))
             return self._public(plan)           # a refused target is still SHOWN (x, y, marker) - but it has no countdown and cannot be sent
 
     def _gate_and_picture_gate(self):
