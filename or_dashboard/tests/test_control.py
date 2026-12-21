@@ -432,27 +432,30 @@ class ControlAppTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r'\bpost\("([^"]+)"', js)), {"/api/control/model", "/api/control/thresholds"})
         # click-to-move (arm_move.py): its own helper, only /api/arm/* (the arm MOVES: every one of them is checked again on the server)
         self.assertEqual(set(re.findall(r'armPost\("([^"]+)"', js)),
-                         {"/api/arm/plan", "/api/arm/go", "/api/arm/cancel", "/api/arm/stop", "/api/arm/lower", "/api/arm/home", "/api/arm/dry_run",
-                          "/api/arm/place", "/api/arm/gripper"})
+                         {"/api/arm/plan", "/api/arm/go", "/api/arm/stop", "/api/arm/home", "/api/arm/gripper"})
         self.assertEqual(js.count('method: "POST"'), 2)                 # the two helpers: post() and armPost()
 
 
 class BannerTest(unittest.TestCase):
     """21 Dec 2026: the console still said "stage 1: looks only, nothing can move the arm" while the page could move it."""
 
-    def test_the_banner_says_the_page_can_move_the_arm_and_that_dry_run_is_on(self):
+    def test_the_banner_says_whether_a_click_moves_the_arm(self):
         import types
         from or_dashboard import __main__ as M
         a = types.SimpleNamespace(camera="usb", port=8080)
-        app = types.SimpleNamespace(arm_move=object(), robot=object(), calib=object())
+        live = types.SimpleNamespace(dry_run=False)
+        app = types.SimpleNamespace(arm_move=live, robot=object(), calib=object())
         text = "\n".join(M.banner(a, app))
         self.assertIn("CAN MOVE THE ARM", text)
-        self.assertIn("DRY-RUN IS ON at start", text)
+        self.assertIn("LIVE: a click on the picture MOVES the arm", text)
+        dry = "\n".join(M.banner(a, types.SimpleNamespace(arm_move=types.SimpleNamespace(dry_run=True), robot=object(), calib=None)))
+        self.assertIn("--dry-run: nothing is sent", dry)
+        self.assertNotIn("LIVE", dry)
         self.assertIn("tablet e-stop is the real stop", text)
         self.assertNotIn("looks only", text)
         self.assertNotIn("moves nothing", text)
         self.assertIn("YOU move the arm by hand", text)                                # /calib: true, and said correctly
-        text = "\n".join(M.banner(a, types.SimpleNamespace(arm_move=object(), robot=None, calib=None)))
+        text = "\n".join(M.banner(a, types.SimpleNamespace(arm_move=live, robot=None, calib=None)))
         self.assertIn("--no-robot", text)
         text = "\n".join(M.banner(a, types.SimpleNamespace(arm_move=None, robot=None, calib=None)))
         self.assertIn("nothing on this run can move the arm", text)

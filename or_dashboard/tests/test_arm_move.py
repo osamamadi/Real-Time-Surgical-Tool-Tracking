@@ -1,5 +1,6 @@
-"""Click-to-move on the main page (arm_move.py): pixel -> base math with hand_eye.json, the limits, the countdown, dry-run, STOP, the
-robot link's motion() and the stop channel, all on fakes. NOTHING here touches a robot, a camera or a real socket to one."""
+"""Click-to-move on the main page (arm_move.py): pixel -> base math from the wrist camera's pose, the limits, the countdown, --dry-run,
+STOP, the plain status line, the robot link's motion() and the stop channel, all on fakes. NOTHING here touches a robot, a camera or a
+real socket to one."""
 import http.client
 import json
 import os
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
@@ -15,46 +17,77 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 import numpy as np                                               # noqa: E402
 
 from or_dashboard import arm_move as AM                          # noqa: E402
-from or_dashboard import calib as C                              # noqa: E402
 from or_dashboard import control as CT                           # noqa: E402
+from or_dashboard import plain as P                              # noqa: E402
+from or_dashboard import viewpose as V                           # noqa: E402
 from or_dashboard.robot_link import RobotLink                    # noqa: E402
 from or_dashboard.server import serve                            # noqa: E402
 from or_dashboard.tests.helpers import free_port                 # noqa: E402
-from or_dashboard.tests.test_calib import CAPTURE, INTR, TRUE_R, TRUE_T, FakeGateCam, truth_robot   # noqa: E402
+from or_dashboard.tests.test_calib import CAPTURE, INTR, TRUE_R, TRUE_T, depth_image   # noqa: E402
 from robot.robot_guard import SafetyViolation                    # noqa: E402
 
-CAPTURE_FULL = dict(CAPTURE, joints_rad=[-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518])
+TCP_AT_CAPTURE = [-0.19949, 0.17132, 0.26575, 2.1774, 2.2573, -0.0857]
+TCP_OFFSET = [0.025, 0.0, 0.2, 0.0, 0.0, 0.0]
+CAPTURE_FULL = dict(CAPTURE, joints_rad=[-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518], tcp_pose=TCP_AT_CAPTURE)
 GOOD_SCRIPT = "v4-monitor-robotiq-move"
+TABLE_Z = -14.14
+T_CAP = np.eye(4)
+T_CAP[:3, :3], T_CAP[:3, 3] = TRUE_R, TRUE_T
 
 
 def hand_eye_doc(capture=CAPTURE_FULL):
-    cam_pts = [C.camera_point(np.full((480, 640), 450, np.uint16), INTR, u, v)[0] for u, v in
-               ((110, 90), (540, 100), (110, 400), (530, 410), (320, 240), (210, 160), (430, 330), (320, 120))]
-    T = np.eye(4)
-    T[:3, :3], T[:3, 3] = TRUE_R, TRUE_T
-    return {"saved": "2026-12-21T14:09:13", "T_base_cam": T.tolist(), "n_points": len(cam_pts), "max_mm": 2.5, "table_z_mm": -14.14, "tcp_offset_mm": [25.0, 0.0, 200.0], "intrinsics": INTR,
-            "reference_orientation": {"point": 1, "rotvec": [2.1774, 2.2573, -0.0857]}, "capture_pose": capture,
-            "points": [{"id": i, "robot_mm": [round(float(x), 2) for x in truth_robot(p)]} for i, p in enumerate(cam_pts, 1)]}
+    xy = [on_table(u, v) for u, v in ((110, 90), (540, 100), (110, 400), (530, 410), (320, 240), (210, 160), (430, 330), (320, 120))]
+    return {"saved": "2026-12-21T14:09:13", "T_base_cam": T_CAP.tolist(), "n_points": len(xy), "max_mm": 2.5, "table_z_mm": TABLE_Z,
+            "tcp_offset_mm": [25.0, 0.0, 200.0], "intrinsics": INTR, "capture_pose": capture,
+            "reference_orientation": {"point": 1, "rotvec": [2.1774, 2.2573, -0.0857]},
+            "points": [{"id": i, "robot_mm": [round(float(x), 2) for x in p]} for i, p in enumerate(xy, 1)]}
 
 
-class AgedCam(FakeGateCam):
+def on_table(u, v, T=T_CAP, z=TABLE_Z):
+    """Where the camera ray through pixel (u, v) meets base z (the straightforward way, to check the code against)."""
+    d = T[:3, :3] @ np.array([(u - INTR["ppx"]) / INTR["fx"], (v - INTR["ppy"]) / INTR["fy"], 1.0])
+    return T[:3, 3] + d * ((z - T[2, 3]) / d[2])
+
+
+class StillCam:
+    """The still-gated camera as ArmMove sees it: pictures with the robot's flange pose of that moment. `shift_mm` moves the arm (and so
+    the camera) sideways / up; `moving` and `jumped` stand for a moving arm and an arm that left the picture's pose."""
+
     def __init__(self):
-        super().__init__()
-        self.age = 0.0
-        self.streaming = True
+        self.seq, self.waits = 5, 0
+        self.depth = depth_image()
+        self.age, self.streaming = 0.0, True
+        self.moving, self.jumped, self.pose_known = False, False, True
+        self.shift_mm = [0.0, 0.0, 0.0]
+        self.tcp_offset = list(TCP_OFFSET)
+        self.tcp = list(TCP_AT_CAPTURE)
+
+    def flange(self):
+        tcp = list(self.tcp)
+        for i in range(3):
+            tcp[i] += self.shift_mm[i] / 1000.0
+        return V.flange_matrix(tcp, self.tcp_offset)
+
+    def status(self):
+        return {"still": not self.moving, "have_pose": self.pose_known, "reason": "moving" if self.moving else ""}
+
+    def moved_since(self, f):
+        return self.jumped
 
     def alive(self):
         return self.streaming
 
     def newest(self):
-        f = super().newest()
-        f.t = time.time() - self.age
-        return f
+        return types.SimpleNamespace(seq=self.seq, t=time.time() - self.age, color=np.zeros((480, 640, 3), np.uint8), depth_mm=self.depth,
+                                     intr=dict(INTR), flange=self.flange() if self.pose_known else None, tcp_offset=list(self.tcp_offset))
 
     def wait_new(self, after_seq, timeout=3.0):
-        f = super().wait_new(after_seq, timeout)
-        if f is not None:
-            f.t = time.time()
+        if self.moving:
+            return None
+        self.waits += 1
+        self.seq = max(self.seq, after_seq) + 1
+        f = self.newest()
+        f.t = time.time()
         return f
 
 
@@ -116,9 +149,13 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.path = os.path.join(self.tmp, "hand_eye.json")
         self.write(hand_eye_doc())
-        self.cam, self.link, self.stop = AgedCam(), FakeLink(), FakeStop()
-        self.arm = AM.ArmMove(self.cam, CAPTURE_FULL, self.path, robot=self.link, stop_channel=self.stop, log=lambda s: None,
-                              log_path=os.path.join(self.tmp, "arm.jsonl"), countdown_s=0.15)
+        self.cam, self.link, self.stop = StillCam(), FakeLink(), FakeStop()
+        self.arm = self.make_arm()
+
+    def make_arm(self, **kw):
+        args = dict(robot=self.link, stop_channel=self.stop, log=lambda s: None, log_path=os.path.join(self.tmp, "arm.jsonl"), countdown_s=0.15)
+        args.update(kw)
+        return AM.ArmMove(self.cam, CAPTURE_FULL, self.path, **args)
 
     def write(self, doc):
         with open(self.path, "w", encoding="utf-8") as f:
@@ -129,26 +166,31 @@ class Base(unittest.TestCase):
         time.sleep(self.arm.countdown_s + 0.05)
         return p
 
-    def go_live(self):
-        self.arm.set_dry_run(False)
-        p = self.plan_and_wait()
+    def go_and_wait(self, p):
         self.arm.go(p["token"])
         self.assertTrue(wait_until(lambda: self.arm.moving is None))
-        return p
+
+    def status(self):
+        s = self.arm.state()["status"]
+        self.assertTrue(P.clean(s["text"]), "protocol text on the page: %r" % s["text"])
+        return s["text"]
 
 
 class Math(Base):
-    def test_pixel_to_base_with_hand_eye_json(self):
-        lim = AM.load_limits(self.path, CAPTURE_FULL)
-        d = np.full((480, 640), 450, np.uint16)
-        for u, v in ((320, 240), (210, 160), (530, 410)):
-            base, cam_xyz, facts = AM.base_xy([d] * 10, INTR, u, v, lim["T"])
-            want = truth_robot(C.camera_point(d, INTR, u, v)[0])
-            self.assertTrue(np.allclose(base, want, atol=1e-6), (u, v))
-            self.assertEqual(facts["frames"], 10)
-        self.assertAlmostEqual(lim["table_z_mm"], -14.14)
-        with self.assertRaisesRegex(C.CalibError, "left 95 px"):
-            AM.base_xy([d] * 10, INTR, 60, 240, lim["T"])
+    def test_a_spot_is_where_the_camera_ray_meets_the_table_from_any_arm_pose(self):
+        for u, v in ((320, 240), (210, 160), (530, 410), (40, 240)):             # also in the left no-depth strip: no depth needed
+            p = self.arm.plan(u, v)
+            want = on_table(u, v)
+            self.assertEqual((p["x_mm"], p["y_mm"]), (int(round(want[0])), int(round(want[1]))), (u, v))
+            self.assertEqual(p["depth"], {"from": "table"})
+        first = on_table(320, 240)
+        self.cam.shift_mm = [-60.0, 40.0, -100.0]                                # the arm stands somewhere else: the camera went with it
+        p = self.arm.plan(320, 240)
+        T = T_CAP.copy()
+        T[:3, 3] += self.cam.shift_mm
+        want = on_table(320, 240, T=T)
+        self.assertEqual((p["x_mm"], p["y_mm"]), (int(round(want[0])), int(round(want[1]))))
+        self.assertNotAlmostEqual(float(want[0]), float(first[0]), places=0)
 
     def test_the_box_is_the_bbox_of_the_points_plus_30_mm_and_the_check_is_inclusive(self):
         lim = AM.load_limits(self.path, CAPTURE_FULL)
@@ -164,10 +206,12 @@ class Math(Base):
         for x, y in ((b["x_lo"] - 1, 0), (b["x_hi"] + 1, 0), (0, b["y_lo"] - 1), (0, b["y_hi"] + 1)):
             self.assertIn("outside the allowed area", AM.check_xy(int(x), int(y), lim))
         self.assertEqual(AM.command_xy(-210.4, 239.6), "MOVEABOVE#-210#239#")
+        self.assertEqual(AM.command_xy(-210, 239, "PLACEAT"), "PLACEAT#-210#239#")
 
     def test_only_a_complete_hand_eye_json_made_at_this_capture_pose_is_used(self):
         for bad in ({}, dict(hand_eye_doc(), table_z_mm=None), dict(hand_eye_doc(), reference_orientation={}),
-                    dict(hand_eye_doc(), capture_pose=dict(CAPTURE_FULL, joints_deg=[-70.0, -92.67, 41.6, -37.26, -87.01, 285.42]))):
+                    dict(hand_eye_doc(), capture_pose=dict(CAPTURE_FULL, joints_deg=[-70.0, -92.67, 41.6, -37.26, -87.01, 285.42])),
+                    dict(hand_eye_doc(), capture_pose={"joints_deg": CAPTURE_FULL["joints_deg"]})):   # no TCP pose: no camera-to-flange
             self.write(bad)
             with self.assertRaises(AM.ArmError):
                 AM.load_limits(self.path, CAPTURE_FULL)
@@ -175,44 +219,59 @@ class Math(Base):
         with self.assertRaises(AM.ArmError):
             AM.load_limits(self.path, CAPTURE_FULL)
         self.assertFalse(self.arm.state()["enabled"])
+        self.assertEqual(self.status(), "Not calibrated - see the log")
 
 
 class Plan(Base):
     def test_plan_shows_the_target_and_sends_nothing(self):
         p = self.arm.plan(320, 240)
-        want = truth_robot(C.camera_point(self.cam.depth, INTR, 320, 240)[0])
-        self.assertEqual((p["x_mm"], p["y_mm"]), (int(round(want[0])), int(round(want[1]))))
-        self.assertEqual(p["command"], "MOVEABOVE#%d#%d#" % (p["x_mm"], p["y_mm"]))
+        self.assertEqual((p["kind"], p["command"]), ("move", "MOVEABOVE#%d#%d#" % (p["x_mm"], p["y_mm"])))
         self.assertTrue(p["allowed"])
-        self.assertEqual(p["above_z_mm"], round(-14.14 + 100.0, 1))
-        self.assertEqual(self.cam.waits, 10)                                      # the /calib depth rule: 10 fresh pictures
+        self.assertEqual(len(p["jaw_px"]), 2)
         self.assertEqual(self.link.sent, [])
         self.assertEqual(self.arm.state()["plan"]["x_mm"], p["x_mm"])
+        self.assertNotIn("flange", self.arm.state()["plan"])                        # a matrix is not for the page
+        self.assertEqual(self.status(), "Moving there")
 
-    def test_clicks_in_the_no_depth_strip_are_refused_before_any_picture_is_taken(self):
-        with self.assertRaisesRegex(AM.ArmError, "left 95 px"):
-            self.arm.plan(60, 240)
-        self.assertEqual(self.cam.waits, 0)
-        self.assertIsNone(self.arm.state()["plan"])
-
-    def test_only_at_the_capture_pose_and_with_a_fresh_picture(self):
-        self.cam.open = False
-        with self.assertRaisesRegex(AM.ArmError, "not at the capture pose"):
+    def test_a_picture_counts_only_while_the_arm_is_still_and_fresh(self):
+        self.cam.moving = True
+        with self.assertRaisesRegex(AM.ArmError, "moving"):
             self.arm.plan(320, 240)
-        self.cam.open = True
-        self.cam.age = 0.8                                                          # 21 Dec lab: "picture is 0.7 s old" refused clicks. The table is static: fine now
+        self.assertEqual(self.status(), "The arm is moving - wait")
+        self.cam.moving = False
+        self.cam.jumped = True                                                     # still, but not where the picture was taken
+        with self.assertRaisesRegex(AM.ArmError, "not where"):
+            self.arm.plan(320, 240)
+        self.cam.jumped = False
+        self.cam.age = 0.8
         self.assertTrue(self.arm.plan(320, 240)["allowed"])
         self.cam.age = 2.6
-        with self.assertRaisesRegex(AM.ArmError, "no picture for"):
+        with self.assertRaisesRegex(AM.ArmError, "no still picture for"):
             self.arm.plan(320, 240)
         self.cam.age = 0.2
         self.cam.streaming = False
         with self.assertRaisesRegex(AM.ArmError, "not streaming"):
             self.arm.plan(320, 240)
         self.cam.streaming = True
+        self.cam.pose_known = False
+        with self.assertRaisesRegex(AM.ArmError, "no robot pose"):
+            self.arm.plan(320, 240)
+        self.cam.pose_known = True
         self.assertTrue(self.arm.plan(320, 240)["allowed"])
 
-    def test_a_target_outside_the_box_is_shown_but_refused_and_cannot_be_sent(self):
+    def test_a_tilted_gripper_or_another_tcp_is_refused_in_plain_words_before_anything_moves(self):
+        self.cam.tcp = TCP_AT_CAPTURE[:3] + [2.45, 2.0, -0.0857]                    # freedrive: the gripper no longer points down
+        with self.assertRaisesRegex(AM.ArmError, "orientation"):
+            self.arm.plan(320, 240)
+        self.assertEqual(self.status(), "The gripper is tilted - press Home")
+        self.cam.tcp = list(TCP_AT_CAPTURE)
+        self.cam.tcp_offset = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]                        # another TCP chosen on the tablet
+        with self.assertRaisesRegex(AM.ArmError, "active TCP"):
+            self.arm.plan(320, 240)
+        self.assertEqual(self.status(), "Wrong TCP on the robot - choose grip_cam_pen on the tablet")
+        self.assertEqual(self.link.sent, [])
+
+    def test_a_target_outside_the_box_is_refused_and_cannot_be_sent(self):
         doc = hand_eye_doc()
         doc["points"] = [{"id": 1, "robot_mm": [-250.0, 150.0, -14.0]}] * 6          # a tiny box around one spot
         self.write(doc)
@@ -220,30 +279,49 @@ class Plan(Base):
         self.assertFalse(p["allowed"])
         self.assertIn("outside the allowed area", p["refused"])
         self.assertIsNone(self.arm.state()["plan"])
+        self.assertEqual(self.status(), "Outside the work area")
         with self.assertRaisesRegex(AM.ArmError, "no such plan"):
             self.arm.go(p["token"])
         self.assertEqual(self.link.sent, [])
 
-    def test_a_depth_hole_under_the_click_is_refused(self):
-        self.cam.depth[230:250, 310:330] = 0
-        with self.assertRaisesRegex(AM.ArmError, "depth reading"):
+    def test_a_click_while_the_robot_is_not_ready_is_refused_before_any_countdown(self):
+        for tweak, text in ((lambda: setattr(self.link, "linked", False), "Robot not connected - press Play on the tablet"),
+                            (lambda: setattr(self.link, "playing", False), "Robot program stopped - press Play on the tablet"),
+                            (lambda: setattr(self.link, "script", "v4-monitor-robotiq"), "The robot needs the new script - redeploy"),
+                            (lambda: setattr(self.stop, "ok", False), "Stop channel not connected - press Stop and then Play on the tablet")):
+            self.setUp()
+            tweak()
+            with self.assertRaisesRegex(AM.ArmError, "cannot send"):
+                self.arm.plan(320, 240)
+            self.assertEqual(self.status(), text)
+            self.assertIsNone(self.arm.state()["plan"])
+            with self.assertRaises(AM.ArmError):
+                self.arm.home()
+            self.assertEqual(self.link.sent, [])
+        self.setUp()
+        self.arm = self.make_arm(robot=None, stop_channel=None)
+        with self.assertRaisesRegex(AM.ArmError, "no-robot"):
             self.arm.plan(320, 240)
+        self.assertEqual(self.status(), "Camera only (started with --no-robot)")
 
 
 class Go(Base):
-    def test_dry_run_is_on_at_start_and_sends_nothing_even_after_the_countdown(self):
-        self.assertTrue(self.arm.dry_run)
-        self.assertTrue(self.arm.state()["dry_run"])
+    def test_live_at_start_and_the_dry_run_flag_sends_nothing(self):
+        self.assertFalse(self.arm.dry_run)
+        self.assertEqual(self.status(), "Ready")
+        self.arm = self.make_arm(dry_run=True, robot=None, stop_channel=None)
+        self.assertEqual(self.status(), "Dry run - Ready")
         p = self.plan_and_wait()
         r = self.arm.go(p["token"])
         self.assertEqual((r["sent"], r["dry_run"]), (False, True))
-        self.assertEqual(self.link.sent, [])
         self.assertIn("DRY RUN", self.arm.state()["last"]["reply"])
-        self.arm.lower()                                                          # the whole flow can be rehearsed in dry-run
         self.arm.home()
+        self.arm.gripper("GRIP")
         self.assertEqual(self.link.sent, [])
+        self.assertFalse(hasattr(self.arm, "set_dry_run"))                          # only the start flag
 
     def test_the_countdown_cannot_be_skipped_a_token_is_needed_and_plans_expire(self):
+        self.assertEqual(AM.COUNTDOWN_S, 2.0)
         self.arm.countdown_s = 5.0
         p = self.arm.plan(320, 240)
         with self.assertRaisesRegex(AM.ArmError, "countdown is not over"):
@@ -263,62 +341,53 @@ class Go(Base):
         with self.assertRaisesRegex(AM.ArmError, "expired"):
             self.arm.go(p2["token"])
 
-    def test_go_rechecks_the_pose_and_the_picture_after_the_countdown(self):
+    def test_stop_cancels_the_countdown(self):
         p = self.plan_and_wait()
-        self.cam.open = False                                                      # somebody moved the arm during the countdown
-        with self.assertRaisesRegex(AM.ArmError, "not at the capture pose"):
+        self.arm.stop()
+        self.assertIsNone(self.arm.state()["plan"])
+        with self.assertRaisesRegex(AM.ArmError, "no such plan"):
+            self.arm.go(p["token"])
+        self.assertEqual((self.link.sent, self.stop.sent), ([], ["STOP"]))
+        self.assertEqual(self.status(), "Stopped")
+
+    def test_go_rechecks_that_the_arm_is_still_where_the_target_was_picked(self):
+        p = self.plan_and_wait()
+        self.cam.moving = True                                                     # somebody moved the arm during the countdown
+        with self.assertRaisesRegex(AM.ArmError, "moving"):
             self.arm.go(p["token"])
         self.assertIsNone(self.arm.state()["plan"])
-        self.cam.open = True
+        self.cam.moving = False
         p = self.plan_and_wait()
-        self.cam.age = 0.9                                                          # a slow model is no reason to refuse: only the pose and a living camera count
-        self.assertTrue(self.arm.go(p["token"])["dry_run"])
+        self.cam.shift_mm = [0.0, 0.0, 20.0]                                        # ... or it now stands somewhere else
+        with self.assertRaisesRegex(AM.ArmError, "moved between"):
+            self.arm.go(p["token"])
+        self.assertEqual(self.status(), "The arm moved - click again")
         p = self.plan_and_wait()
         self.cam.age = 3.0
-        with self.assertRaisesRegex(AM.ArmError, "no picture for"):
+        with self.assertRaisesRegex(AM.ArmError, "no still picture"):
             self.arm.go(p["token"])
         self.assertEqual(self.link.sent, [])
 
-    def test_live_sends_exactly_one_moveabove_with_xy_only_then_lower_then_home(self):
-        self.arm.set_dry_run(False)
+    def test_live_sends_exactly_one_command_and_never_goes_home_by_itself(self):
         p = self.plan_and_wait()
         r = self.arm.go(p["token"])
         self.assertEqual((r["sent"], r["command"]), (True, p["command"]))
         self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        time.sleep(0.2)
         self.assertEqual(self.link.sent, [p["command"]])
         self.assertRegex(self.link.sent[0], r"^MOVEABOVE#-?\d{1,4}#-?\d{1,4}#$")      # no z, no orientation: the robot decides both
-        self.assertTrue(self.arm.state()["can_lower"])
-        self.arm.lower()
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
-        self.assertFalse(self.arm.state()["can_lower"])
+        self.assertEqual(self.status(), "Ready")
         self.arm.home()
         self.assertTrue(wait_until(lambda: self.arm.moving is None))
-        self.assertEqual(self.link.sent[1:], ["LOWER", "HOME"])
-        with self.assertRaisesRegex(AM.ArmError, "after the robot answered OK MOVEABOVE"):
-            self.arm.lower()
-
-    def test_lower_is_only_after_ok_moveabove_and_not_after_a_refusal(self):
-        self.arm.set_dry_run(False)
-        with self.assertRaisesRegex(AM.ArmError, "OK MOVEABOVE"):
-            self.arm.lower()
-        self.link.reply = (False, "ERR MOVEABOVE outside_box")
-        p = self.plan_and_wait()
-        self.arm.go(p["token"])
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
-        self.assertFalse(self.arm.state()["can_lower"])
-        self.assertFalse(self.arm.state()["last"]["ok"])
-        with self.assertRaisesRegex(AM.ArmError, "OK MOVEABOVE"):
-            self.arm.lower()
-        self.assertEqual(self.link.sent, [p["command"]])
+        self.assertEqual(self.link.sent[1:], ["HOME"])
+        self.assertEqual(self.status(), "At home")
 
     def test_everything_else_is_refused_during_a_move_and_stop_still_works(self):
-        self.arm.set_dry_run(False)
         self.link.hold = True
         p = self.plan_and_wait()
         self.arm.go(p["token"])
         self.assertTrue(wait_until(lambda: self.arm.moving is not None))
-        st = self.arm.state()
-        self.assertEqual(st["moving"]["cmd"], "MOVEABOVE")
+        self.assertEqual(self.status(), "Moving there...")
         with self.assertRaisesRegex(AM.ArmError, "moving"):
             self.arm.plan(320, 240)
         with self.assertRaisesRegex(AM.ArmError, "moving"):
@@ -334,44 +403,25 @@ class Go(Base):
         r = self.arm.stop()
         self.assertFalse(r["sent"])
         self.assertIn("E-STOP", r["error"])
-
-    def test_leaving_dry_run_needs_a_ready_robot_link_stop_channel_and_script_v9(self):
-        for tweak, word in ((lambda: setattr(self.link, "linked", False), "not connected"),
-                            (lambda: setattr(self.link, "playing", False), "not playing"),
-                            (lambda: setattr(self.link, "script", "v4-monitor-robotiq"), "script v9"),
-                            (lambda: setattr(self.stop, "ok", False), "STOP channel")):
-            self.setUp()
-            tweak()
-            with self.assertRaisesRegex(AM.ArmError, word):
-                self.arm.set_dry_run(False)
-            self.assertTrue(self.arm.dry_run)
-        self.setUp()
-        arm = AM.ArmMove(self.cam, CAPTURE_FULL, self.path, robot=None, stop_channel=None, log=lambda s: None)
-        with self.assertRaisesRegex(AM.ArmError, "no-robot"):
-            arm.set_dry_run(False)
-        self.assertEqual(arm.plan(320, 240)["command"][:10], "MOVEABOVE#")           # dry-run still works without a robot
+        self.assertEqual(self.status(), "STOP not sent - use the e-stop on the tablet")
 
     def test_a_move_that_gets_no_answer_sends_stop(self):
-        self.arm.set_dry_run(False)
         self.link.reply = (False, "no answer within 90 s")
-        p = self.plan_and_wait()
-        self.arm.go(p["token"])
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        self.go_and_wait(self.plan_and_wait())
         self.assertEqual(self.stop.sent, ["STOP"])
 
-    def test_every_command_is_logged(self):
-        self.go_live()
+    def test_every_command_is_logged_with_the_robots_own_words(self):
+        self.link.reply = (False, "ERR MOVEABOVE unreachable (tried z=65.86 ... 85.86 mm) leg=2")
+        self.go_and_wait(self.plan_and_wait())
         with open(os.path.join(self.tmp, "arm.jsonl"), encoding="utf-8") as fh:
             events = [json.loads(line) for line in fh]
-        self.assertEqual([e["event"] for e in events if e["event"] in ("plan", "send", "reply", "dry_run_off")], ["dry_run_off", "plan", "send", "reply"])
-        self.assertTrue(all("time" in e for e in events))
+        self.assertEqual([e["event"] for e in events if e["event"] in ("plan", "send", "reply")], ["plan", "send", "reply"])
+        self.assertIn("ERR MOVEABOVE unreachable", [e for e in events if e["event"] == "reply"][0]["reply"])
+        self.assertEqual(self.status(), "Out of reach")                             # ... and only plain words on the page
 
 
 class Display(Base):
-    """21 Dec lab: the page kept saying "The arm is moving: STOP ..." after the robot had answered ERR."""
-
     def test_moving_is_shown_only_after_the_robot_says_it_started(self):
-        self.arm.set_dry_run(False)
         self.link.hold, self.link.silent = True, True                                # sent, but the robot has not said a word yet
         p = self.plan_and_wait()
         self.arm.go(p["token"])
@@ -382,38 +432,36 @@ class Display(Base):
         self.link.release.set()
         self.assertTrue(wait_until(lambda: self.arm.moving is None))
 
-    def test_an_err_ends_the_move_and_stays_visible_with_the_robots_text(self):
-        self.arm.set_dry_run(False)
-        self.link.step_line = ""
-        self.link.reply = (False, "ERR MOVEABOVE unreachable (tried z=65.86 ... 85.86 mm) leg=2 sample=4 x=-345 y=245 z=85.86 loose_ik=0")
-        p = self.plan_and_wait()
-        self.arm.go(p["token"])
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
-        st = self.arm.state()
-        self.assertIsNone(st["moving"])
-        self.assertFalse(st["last"]["ok"])
-        self.assertIn("unreachable", st["last"]["reply"])
-        self.assertFalse(st["can_lower"])
-        self.assertEqual(self.stop.sent, [])                                         # a refusal is not an emergency: no STOP
+    def test_every_robot_answer_becomes_a_plain_sentence(self):
+        for cmd, reply, text in (
+                ("PICK", "OK PICK pos=150 z=-9.14 dz=5 held=1 hb_max=0", "Holding tweezers - click an empty spot to put it down"),
+                ("PICK", "MISS pos=228 z=-9.14 dz=5 held=0 hb_max=0", "Missed - nothing in the gripper"),
+                ("PLACEAT", "OK PLACEAT x=-250 y=150 z=-9.14 held=0 hb_max=0", "Placed"),
+                ("HOME", "OK HOME q=1,2,3,4,5,6 err_deg=0 hb_max=0", "At home"),
+                ("MOVEABOVE", "ERR MOVEABOVE unreachable (tried z=65.86 ... 85.86 mm)", "Out of reach"),
+                ("PICK", "ERR PICK contact held=0 hb_max=0", "Touched something - stopped and lifted"),
+                ("PICK", "ERR PICK already_holding held=1", "Hand is full"),
+                ("HOME", "ERR HOME stopped q=1,2,3,4,5,6 hb_max=0", "Stopped"),
+                ("PICK", "ERR PICK active_tcp_is_not_the_calibrated_one", "Wrong TCP on the robot - choose grip_cam_pen on the tablet"),
+                ("PLACEAT", "ERR unknown_command", "The robot needs the new script - redeploy"),
+                ("PICK", "ERR PICK something_new", "Something went wrong - see the log")):
+            got = P.reply(cmd, reply, "tweezers")[0]
+            self.assertEqual(got, text, reply)
+            self.assertTrue(P.clean(got), got)
 
     def test_no_reply_at_all_goes_back_to_idle_and_stops_the_arm(self):
-        self.arm.set_dry_run(False)
         self.link.reply = (False, "no reply from the robot within 5 s")
-        p = self.plan_and_wait()
-        self.arm.go(p["token"])
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        self.go_and_wait(self.plan_and_wait())
         self.assertTrue(self.arm.state()["last"]["no_reply"])
         self.assertEqual(self.stop.sent, ["STOP"])
+        self.assertEqual(self.status(), "The robot did not answer - STOP sent")
 
     def test_the_log_has_what_the_robot_and_the_pc_saw_for_one_moveabove(self):
-        self.arm.set_dry_run(False)
         self.link.step_line = "STEP Arm -> above target z=85.86 ch=1 hb_age=0"
         self.link.reply = (True, "OK MOVEABOVE x=-300 y=100 z=85.86 hb_max=2")
         lines = []
         self.arm.log = lines.append
-        p = self.plan_and_wait()
-        self.arm.go(p["token"])
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        self.go_and_wait(self.plan_and_wait())
         with open(os.path.join(self.tmp, "arm.jsonl"), encoding="utf-8") as fh:
             ev = [json.loads(line) for line in fh if '"reply"' in line][-1]
         self.assertEqual((ev["robot_side"]["ch"], ev["robot_side"]["hb_age_at_start"], ev["robot_side"]["hb_max"]), ("1", "0", "2"))
@@ -422,35 +470,18 @@ class Display(Base):
         self.assertEqual(self.arm.state()["last"]["z_mm"], 85.86)
 
 
-class ReachMap(Base):
-    def make_map(self, code, whole_box=True):
+class Reach(Base):
+    def make_map(self, code):
         lim = AM.load_limits(self.path, CAPTURE_FULL)
         b = lim["box_mm"]
-        nx, ny = (int((b["x_hi"] - b["x_lo"]) // 10) + 1, int((b["y_hi"] - b["y_lo"]) // 10) + 1) if whole_box else (5, 4)
+        nx, ny = int((b["x_hi"] - b["x_lo"]) // 10) + 1, int((b["y_hi"] - b["y_lo"]) // 10) + 1
         m = {"saved": "t", "step_mm": 10.0, "x0_mm": round(b["x_lo"], 1), "y0_mm": round(b["y_lo"], 1), "nx": nx, "ny": ny,
              "code": [[code(i, j) for j in range(ny)] for i in range(nx)]}
         with open(os.path.join(self.tmp, "reach_map.json"), "w", encoding="utf-8") as f:
             json.dump(m, f)
         return m, lim
 
-    def test_lookup_and_the_picture_shapes_follow_the_calibration(self):
-        from or_dashboard import reach as R
-        m, lim = self.make_map(lambda i, j: 0 if i == 0 else (1 if i == 1 else 2), whole_box=False)
-        rm = R.load_map(os.path.join(self.tmp, "reach_map.json"))
-        self.assertEqual(R.lookup(rm, lim["box_mm"]["x_lo"], lim["box_mm"]["y_lo"]), 0)
-        self.assertEqual(R.lookup(rm, lim["box_mm"]["x_lo"] + 10, lim["box_mm"]["y_lo"]), 1)
-        self.assertEqual(R.lookup(rm, lim["box_mm"]["x_lo"] + 40, lim["box_mm"]["y_lo"] + 30), 2)
-        self.assertIsNone(R.lookup(rm, lim["box_mm"]["x_lo"] - 100, 0))
-        self.assertIsNone(R.lookup(None, 0, 0))
-        shapes = R.picture_shapes(rm, lim, INTR)
-        self.assertEqual((len(shapes["red"]), len(shapes["orange"])), (4, 4))        # column 0 and column 1 of 4 rows
-        # the pixel of a base point at table height must be the camera model's pixel for it
-        x, y = lim["box_mm"]["x_lo"], lim["box_mm"]["y_lo"]
-        cam = lim["T"][:3, :3].T @ (np.array([x, y, lim["table_z_mm"]]) - lim["T"][:3, 3])
-        want = [round(float(cam[0] / cam[2] * INTR["fx"] + INTR["ppx"]), 1), round(float(cam[1] / cam[2] * INTR["fy"] + INTR["ppy"]), 1)]
-        self.assertEqual(shapes["box"][0], want)
-
-    def test_a_click_in_a_shaded_cell_is_warned_about_and_the_endpoint_serves_the_shapes(self):
+    def test_a_click_out_of_reach_is_refused_before_anything_moves(self):
         lim = AM.load_limits(self.path, CAPTURE_FULL)
         p0 = self.arm.plan(320, 240)
         self.assertIsNone(p0["reach"])                                               # no map: nothing to say, nothing blocked
@@ -458,25 +489,43 @@ class ReachMap(Base):
         j = int(round((p0["y_mm"] - lim["box_mm"]["y_lo"]) / 10.0))
         self.make_map(lambda a, b: 0 if (a, b) == (i, j) else 2)
         p = self.arm.plan(320, 240)
-        self.assertEqual(p["reach"], "no")
-        self.assertIn("OUT OF REACH", p["reach_warning"])
-        self.assertTrue(p["allowed"])                                                # only a warning: the robot decides
-        self.make_map(lambda a, b: 1 if (a, b) == (i, j) else 2)
-        self.assertIn("BELOW +100", self.arm.plan(320, 240)["reach_warning"])
-        sh = self.arm.reach_data()[1]
-        self.assertEqual(len(sh["orange"]), 1)
+        self.assertEqual((p["reach"], p["allowed"]), ("no", False))
+        self.assertIsNone(self.arm.state()["plan"])
+        self.assertEqual(self.status(), "Out of reach")
+        self.assertEqual(self.link.sent, [])
+        self.make_map(lambda a, b: 1 if (a, b) == (i, j) else 2)                      # only lower: the robot handles it
+        self.assertTrue(self.arm.plan(320, 240)["allowed"])
 
-    def test_the_reach_map_is_read_when_it_changes(self):
-        self.assertFalse(self.arm.state()["reach_available"])
-        self.make_map(lambda i, j: 2)
-        self.assertTrue(self.arm.state()["reach_available"])
+    def covered(self, shapes, u, v):
+        return any(x0 <= u < x1 and y0 <= v < y1 for x0, y0, x1, y1 in shapes)
+
+    def test_the_shading_is_what_the_arm_cannot_reach_drawn_into_the_current_view(self):
+        lim = AM.load_limits(self.path, CAPTURE_FULL)
+        self.make_map(lambda i, j: 0 if i < 6 else 2)                                 # the 6 columns at small x cannot be reached
+        for shift in ([0.0, 0.0, 0.0], [-70.0, 30.0, -150.0]):
+            self.cam.shift_mm = shift
+            sh = self.arm.shading()
+            self.assertTrue(sh["available"])
+            self.assertEqual(sh["key"], self.arm.state()["reach_key"])
+            self.assertEqual(sh["no_depth"], [0, 0, 95, 480])
+            T = self.cam.flange() @ lim["T_fc"]
+            for u in range(36, 640, 80):
+                for v in range(36, 480, 80):
+                    x, y = on_table(u, v, T=T)[:2]
+                    b = lim["box_mm"]
+                    out = not (b["x_lo"] <= x <= b["x_hi"] and b["y_lo"] <= y <= b["y_hi"])
+                    col = int(round((x - round(b["x_lo"], 1)) / 10.0))
+                    if not out and col == 6 or min(abs(x - b["x_lo"]), abs(x - b["x_hi"]), abs(y - b["y_lo"]), abs(y - b["y_hi"])) < 6:
+                        continue                                                      # right at an edge
+                    self.assertEqual(self.covered(sh["red"], u, v), out or col < 6, (shift, u, v, x, y))
+        self.cam.moving = True
+        self.assertEqual((self.arm.shading()["available"], self.arm.state()["reach_key"]), (False, None))
 
 
 class HomeJoints(Base):
-    """After "OK HOME" the gate said J4 0.69 deg off: the reply now carries the final joints and the PC compares them with capture_pose.json."""
+    """After "OK HOME" the gate said J4 0.69 deg off: the reply carries the final joints and the PC compares them with capture_pose.json."""
 
     def home(self, reply):
-        self.arm.set_dry_run(False)
         self.link.reply = reply
         lines = []
         self.arm.log = lines.append
@@ -494,11 +543,12 @@ class HomeJoints(Base):
         last, lines = self.home((True, "OK HOME q=%s err_deg=6.3e-15 hb_max=0" % self.joints()))
         self.assertEqual((last["ok"], last["off_capture_deg"]), (True, 0.0))
         self.assertEqual(len(last["final_q_deg"]), 6)
-        self.assertTrue(any("HOME ended at q = -72.580, -92.670, 41.600" in ln and "pose gate allows 0.1" in ln for ln in lines), lines)
+        self.assertTrue(any("HOME ended at q = -72.580, -92.670, 41.600" in ln and "/calib allows 0.1" in ln for ln in lines), lines)
 
     def test_the_worst_joint_is_named_and_a_full_turn_does_not_count(self):
         last, _ = self.home((False, "ERR HOME not_at_capture_pose err_deg=0.69 q=%s hb_max=0" % self.joints(j4=0.69, j6=-360.0)))
         self.assertEqual((last["off_capture_deg"], last["off_joint"], last["ok"]), (0.69, "J4", False))
+        self.assertEqual(self.status(), "Home did not arrive - press Home again")
 
     def test_a_reply_without_joints_is_fine_too(self):
         last, _ = self.home((True, "OK HOME hb_max=0"))                              # the older script
@@ -526,38 +576,40 @@ class Http(Base):
         c.close()
         return r.status, json.loads(data) if data and data[:1] in b"{[" else data
 
-    def test_state_plan_go_stop_and_the_dry_run_switch_over_http(self):
+    def test_state_plan_go_and_stop_over_http_with_the_status_line_in_every_answer(self):
         st, s = self.req("GET", "/api/arm/state")
-        self.assertTrue(s["enabled"] and s["dry_run"])
+        self.assertTrue(s["present"] and s["enabled"] and not s["dry_run"])
+        self.assertEqual(s["status"], {"text": "Ready", "kind": "ok"})
         st, r = self.req("POST", "/api/arm/plan", {"u": 320, "v": 240, "source": "mask_centroid"})
         self.assertTrue(r["ok"], r)
-        self.assertEqual(r["plan"]["source"], "mask_centroid")
+        self.assertEqual((r["plan"]["source"], r["status"]["text"]), ("mask_centroid", "Moving there"))
         time.sleep(0.25)
         st, r2 = self.req("POST", "/api/arm/go", {"token": r["plan"]["token"]})
-        self.assertTrue(r2["ok"] and r2["dry_run"] and not r2["sent"])
-        self.assertEqual(self.link.sent, [])
-        st, r = self.req("POST", "/api/arm/dry_run", {"on": False})
-        self.assertFalse(r["ok"])                                                   # needs the confirm
-        self.assertTrue(self.arm.dry_run)
-        st, r = self.req("POST", "/api/arm/dry_run", {"on": False, "confirm": True})
-        self.assertTrue(r["ok"] and r["dry_run"] is False)
+        self.assertTrue(r2["ok"] and r2["sent"])
+        self.assertTrue(wait_until(lambda: self.arm.moving is None))
         st, r = self.req("POST", "/api/arm/stop", {})
         self.assertTrue(r["ok"])
-        self.assertEqual(self.stop.sent, ["STOP"])
+        self.assertEqual((self.stop.sent, r["status"]["text"]), (["STOP"], "Stopped"))
         self.assertEqual(self.req("POST", "/api/arm/plan", {"u": "x"})[0], 400)
-        self.assertEqual(self.req("POST", "/api/arm/nothing", {})[0], 404)
-        st, s = self.req("GET", "/api/arm/state")
-        self.assertFalse(s["dry_run"])
+        for gone in ("nothing", "dry_run", "lower", "place"):
+            self.assertEqual(self.req("POST", "/api/arm/" + gone, {})[0], 404, gone)
+        st, sh = self.req("GET", "/api/arm/reach")
+        self.assertTrue(sh["available"])
 
-    def test_the_main_page_state_carries_the_arm_block_and_the_page_has_stop_and_space(self):
+    def test_the_page_has_only_the_clean_controls(self):
         self.app.arm_move = None
         self.assertEqual(self.req("GET", "/api/arm/state")[1]["enabled"], False)
         self.assertFalse(self.req("POST", "/api/arm/plan", {"u": 1, "v": 1})[1]["ok"])
         html = self.req("GET", "/")[1].decode()
         js = self.req("GET", "/static/control.js")[1].decode()
-        for needle in ('id="arm-stop"', 'id="arm-dry" checked', 'id="arm-cancel"', 'id="arm-lower"', 'id="arm-home"'):
+        for needle in ('id="arm-stop"', 'id="arm-grip"', 'id="arm-grip-state"', 'id="arm-home"', 'id="arm-dz"', 'value="5"', 'id="arm-status"',
+                       'id="moving"', 'id="viewwarn"'):
             self.assertIn(needle, html)
-        self.assertNotIn("Nothing on this page moves the arm", html + js)
+        for gone in ("arm-dry", "arm-lower", "arm-place", "arm-cancel", "arm-warn", "arm-legend", "arm-how", "arm-open", "arm-close",
+                     "arm-result", "arm-last", 'id="paused"', 'id="cap"', "Dry-run", "Allowed area", "MOVES THE ARM"):
+            self.assertNotIn(gone, html, gone)
+        for gone in (".reply", "not_ready", "MOVEABOVE", "/api/arm/dry_run", "/api/arm/lower", "/api/arm/place"):
+            self.assertNotIn(gone, js, gone)                                          # no robot protocol text can reach the screen
         self.assertIn('e.code === "Space"', js)
         self.assertIn("/api/arm/stop", js)
 

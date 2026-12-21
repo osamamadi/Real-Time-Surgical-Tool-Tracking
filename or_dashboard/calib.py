@@ -478,6 +478,11 @@ class CalibApp:
                        "table_z_note": "mean base Z of ALL robot points (points on a raised block included)",
                        "capture_pose": self.s["capture"], "intrinsics": self.s["intr"],
                        "camera_points_locked": self.s["locked"], "points": points}
+                try:                                   # eye-in-hand: the fixed camera -> flange transform, for pictures from any pose
+                    from .viewpose import flange_cam_from
+                    doc["T_flange_cam"] = [[round(float(v), 6) for v in row] for row in flange_cam_from(doc)]
+                except ValueError as e:
+                    self.log("calibration: no camera-to-flange transform (%s)" % e)
                 try:
                     res["backup"] = _backup(self.out_path)
                 except OSError as e:

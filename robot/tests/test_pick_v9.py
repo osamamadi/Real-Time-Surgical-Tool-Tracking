@@ -103,12 +103,12 @@ class Pick(unittest.TestCase):
     def test_a_pick_while_holding_is_refused_so_nothing_is_dropped(self):
         r = pick_rig("PICK#-300#100#10#", "PICK#-250#150#10#")
         r.run()
-        self.assertEqual(r.says()[1], "ERR PICK already_holding (PLACE or Open first)")
+        self.assertEqual(r.says()[1], "ERR PICK already_holding (put it down or Open first)")
         self.assertEqual(r.gripper.sets, [OPEN, CLOSE])
         r = pick_rig("PICK#-300#100#10#")                                          # after a program restart the flag is 0, but the fingers
         r.gripper.pre, r.gripper.obj, r.gripper.pos = 255, 2, 153                # still hold it: refused from the driver's own values
         r.run()
-        self.assertEqual((r.says(), r.gripper.sets, r.moves), (["ERR PICK already_holding (PLACE or Open first)"], [], []))
+        self.assertEqual((r.says(), r.gripper.sets, r.moves), (["ERR PICK already_holding (put it down or Open first)"], [], []))
         r = pick_rig("PICK#-300#100#10#", "RELEASE", "PICK#-300#100#10#")          # after Open a new pick is fine
         r.run()
         self.assertEqual([s.split(" pos=")[0] for s in r.says()], ["OK PICK", "OK RELEASE", "OK PICK"])
@@ -215,7 +215,7 @@ class Stop(unittest.TestCase):
         self.stop_when(r, lambda x: CLOSE in x.gripper.sets and x.tcp[2] > Z_GRASP + 0.01)
         r.run()
         self.assertTrue(r.says()[0].startswith("ERR PICK stopped (lift) held=1"), r.says())
-        self.assertEqual(r.says()[1], "ERR PICK already_holding (PLACE or Open first)")
+        self.assertEqual(r.says()[1], "ERR PICK already_holding (put it down or Open first)")
 
     def test_after_a_stop_low_down_home_can_still_get_out_upwards(self):
         r = pick_rig("PICK#-300#100#3#", Later("HOME"), step_s=0.02)
@@ -228,33 +228,48 @@ class Stop(unittest.TestCase):
         self.assertTrue(all(m[2][2] >= TABLE_Z + 0.005 - 1e-9 for m in r.moves))
 
 
-class Place(unittest.TestCase):
-    def test_place_goes_back_to_the_pick_height_opens_and_lifts(self):
-        r = pick_rig("PICK#-300#100#10#", "PLACE")
+class PlaceAt(unittest.TestCase):
+    def test_put_down_goes_above_the_spot_then_down_to_the_pick_height_opens_and_lifts(self):
+        r = pick_rig("PICK#-300#100#10#", "PLACEAT#-250#150#")
         r.run()
-        self.assertEqual(r.says()[1], "OK PLACE z=-4.14 held=0")
+        self.assertEqual(r.says()[1], "OK PLACEAT x=-250 y=150 z=-4.14 held=0")
         self.assertEqual(r.gripper.sets, [OPEN, CLOSE, OPEN])
-        self.assertEqual(pts(r.moves)[6:], [[-0.3, 0.1, round(Z_GRASP + 0.030, 5)], [-0.3, 0.1, round(Z_GRASP, 5)], [-0.3, 0.1, round(Z_LIFTED, 5)]])
-        self.assertEqual([(m[3], m[4]) for m in r.moves[6:8]], [(0.3, 0.1), (0.1, 0.02)])
-        self.assertEqual(r.zeros, 2)                                              # guarded like the pick (zeroed with the object in the jaws)
+        after = pts(r.moves)[6:]                                                  # after the pick (6 legs)
+        self.assertEqual(after[0], [-0.3, 0.1, round(Z_ABOVE, 5)])              # up from the lift height first (rise, then across)
+        self.assertEqual(after[1], [-0.25, 0.15, round(Z_ABOVE, 5)])
+        self.assertEqual(after[2:], [[-0.25, 0.15, round(Z_GRASP + 0.030, 5)], [-0.25, 0.15, round(Z_GRASP, 5)], [-0.25, 0.15, round(Z_LIFTED, 5)]])
+        self.assertEqual([(m[3], m[4]) for m in r.moves[8:10]], [(0.3, 0.1), (0.1, 0.02)])
+        self.assertEqual(r.zeros, 2)                                              # guarded like the pick
 
-    def test_place_is_only_after_a_pick_and_only_from_above_the_pick_spot(self):
-        r = pick_rig("PLACE")
+    def test_put_down_needs_something_held_and_a_good_target(self):
+        r = pick_rig("PLACEAT#-300#100#")
         r.run()
-        self.assertEqual((r.says(), r.moves, r.gripper.sets), (["ERR PLACE nothing_held (PICK first) held=0"], [], []))
-        r = pick_rig("PICK#-300#100#10#", "HOME", "PLACE")
+        self.assertEqual((r.says(), r.moves, r.gripper.sets), (["ERR PLACEAT nothing_held (PICK first) held=0"], [], []))
+        r = pick_rig("PICK#-300#100#10#", "PLACEAT#-100#100#", "PLACEAT#-300#100")
         r.run()
-        self.assertTrue(r.says()[2].startswith("ERR PLACE not_above_the_pick_spot"), r.says())
-        self.assertEqual(r.gripper.sets, [OPEN, CLOSE])                            # HOME never touched the fingers: still holding
-        self.assertIn("held=1", r.says()[2])
+        self.assertEqual(r.says()[1], "ERR PLACEAT outside_box held=1")
+        self.assertTrue(r.says()[2].startswith("ERR PLACEAT bad_arguments"), r.says())
+        self.assertEqual(r.gripper.sets, [OPEN, CLOSE])                            # nothing opened: the object stays held
+        r = pick_rig("PICK#-300#100#10#", "PLACEAT#-250#150#")
+        r.ik_ok = lambda q, tol=None: not (q[1] > 0.14 and q[2] < TABLE_Z + 0.02)   # the put-down height there is out of reach
+        r.run()
+        self.assertEqual(r.says()[1], "ERR PLACEAT place_unreachable held=1")
+        self.assertEqual(r.gripper.sets, [OPEN, CLOSE])
+
+    def test_contact_while_putting_down_keeps_holding(self):
+        r = pick_rig("PICK#-300#100#10#", Later("PLACEAT#-250#150#"), step_s=0.02)
+        r.force_fn = lambda robot: 20.0 if robot.tcp[1] > 0.14 and robot.tcp[2] < TABLE_Z + 0.05 else 0.0
+        r.run()
+        self.assertEqual(r.says()[1], "ERR PLACEAT contact held=1")
+        self.assertEqual(r.gripper.sets, [OPEN, CLOSE])
+        self.assertGreater(r.tcp[2], TABLE_Z + 0.05)
 
     def test_home_while_holding_goes_home_and_keeps_the_object(self):
-        r = pick_rig("PICK#-300#100#10#", "HOME")
+        r = pick_rig("PICK#-300#100#10#", "HOME", "PLACEAT#-250#150#")
         r.run()
         self.assertEqual(r.says()[1], "OK HOME")
-        self.assertEqual(r.gripper.sets, [OPEN, CLOSE])
-        self.assertEqual(r.gripper.pos, 153)
-        self.assertEqual(r.moves[-1][0], "movej")
+        self.assertEqual(r.says()[2], "OK PLACEAT x=-250 y=150 z=-4.14 held=0")     # from home, straight to a new place
+        self.assertEqual(r.gripper.sets, [OPEN, CLOSE, OPEN])
 
 
 class Speeds(unittest.TestCase):
@@ -267,10 +282,11 @@ class Speeds(unittest.TestCase):
         self.assertEqual(r.moves[-1][4], 0.3)
 
     def test_the_guard_accepts_pick_and_place_only_with_allow_motion(self):
-        for cmd in ("PICK#-300#100#10#", "PICK#-300#100#3#", "PLACE"):
+        for cmd in ("PICK#-300#100#10#", "PICK#-300#100#3#", "PLACEAT#-300#100#"):
             self.assertTrue(is_allowed(cmd, allow_motion=True), cmd)
             self.assertFalse(is_allowed(cmd), cmd)
-        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#", "PICK", "PLACE#1#", "PLACE ", "pick#1#2#3#",
+        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#", "PICK", "PLACE", "PLACE#1#", "PLACEAT", "PLACEAT#1#",
+                    "PLACEAT#1#2#3#", "pick#1#2#3#",
                     "PICK#-300#100#10#REF", "PICK#-300#100#1000#"):
             self.assertFalse(is_allowed(cmd, allow_motion=True), cmd)
 

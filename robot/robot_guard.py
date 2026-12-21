@@ -23,7 +23,7 @@ other allow_*:
     MOVEABOVE#x#y#            x, y whole millimetres in the base frame (no orientation, no z: the robot decides both)
     LOWER                     straight down from the above-point to TABLE_Z + 20 mm (the robot refuses anything lower)
     PICK#x#y#dz#              one-click pick: dz = grasp height above TABLE_Z in whole mm (the robot clamps it to 3..60)
-    PLACE                     put the picked object back where it was picked
+    PLACEAT#x#y#              put the held object down at x, y (whole mm), at the height it was picked
     HOME                      up to TABLE_Z + 100 mm if lower, then the capture pose (never touches the gripper)
 STOP never goes through guarded_send: it has its own socket (guarded_stop_send below: only the words STOP and HB).
 
@@ -42,7 +42,8 @@ ARM_PATTERNS = (re.compile(r"\AHOME\Z"),
                 re.compile(r"\APLACE#[1-8]#\Z"))
 MOTION_PATTERNS = (re.compile(r"\AMOVEABOVE#-?[0-9]{1,4}#-?[0-9]{1,4}#\Z"),
                    re.compile(r"\APICK#-?[0-9]{1,4}#-?[0-9]{1,4}#[0-9]{1,3}#\Z"),
-                   re.compile(r"\A(LOWER|HOME|PLACE)\Z"))
+                   re.compile(r"\APLACEAT#-?[0-9]{1,4}#-?[0-9]{1,4}#\Z"),
+                   re.compile(r"\A(LOWER|HOME)\Z"))
 STOP_WORDS = ("STOP", "HB")                  # HB = heartbeat of the stop channel (robot v9 stops a move when it goes silent)
 GRIPPER_PATTERNS = (re.compile(r"\A(HOME|GRIP|RELEASE)\Z"),
                     re.compile(r"\ANUDGE#[xyz]#-?([1-9]|1[0-9]|20)#\Z"),

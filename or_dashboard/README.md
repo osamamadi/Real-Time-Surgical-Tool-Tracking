@@ -4,7 +4,7 @@ One program, on the Intel RealSense D415 of this PC:
 
 | page | what it is |
 |---|---|
-| `/` | **Main page**: 3 status items (Robot, Camera, Model), the live colour picture with the detected tools, and the tool count "On the table". |
+| `/` | **Main page**: status items (Robot, Camera, Model), the live picture with the detected tools, the tool count, and the arm: click to pick / put down (**it moves the arm**). |
 | `/collect` | **Collect data**: training pictures with the USB camera (step 0, cards, truth, Undo). |
 | `/usb` | camera check: colour + coloured depth side by side, fps, table height and tilt. Linked from `/collect`. |
 
@@ -12,6 +12,7 @@ One program, on the Intel RealSense D415 of this PC:
 
     .venv\Scripts\python -m or_dashboard               camera + robot link + model
     .venv\Scripts\python -m or_dashboard --no-robot    camera + model only (nothing listens on port 50007)
+    .venv\Scripts\python -m or_dashboard --dry-run     test mode: every move is computed and shown, nothing is sent to the arm
 
 Open **http://localhost:8080**. The page is for this PC only by default (`--host 0.0.0.0` lets other screens look). Stop with Ctrl+C.
 `-h` lists the options.
@@ -21,13 +22,11 @@ Open **http://localhost:8080**. The page is for this PC only by default (`--host
   `--replay-hold` sets the seconds per picture.
 - `--weights <file.pt>` starts with other weights.
 
-## Stage 1 (now): the app only LOOKS
+## What can reach the robot
 
-Nothing here can move the arm or the fingers.
-- **What leaves this PC:** only `PING` / `QUIT` to the robot script and `GET <word>` to the Robotiq driver, both through
-  `robot/robot_guard.py`.
-- **The page's only two actions** (from this PC only): choose the model and set the thresholds. They change what this PC detects
-  and shows.
+**The main page moves the arm** (see "Click-to-move" below). Everything that leaves this PC goes through `robot/robot_guard.py`: `PING` / `QUIT`,
+the move commands of script v9, `<STOP>` / `<HB>` on the stop channel, read-only RTDE output packets, and `GET <word>` to the Robotiq driver.
+The model menu and the thresholds only change what this PC detects and shows.
 
 **Top bar** (dot: green = ok, orange = ok with a warning, red = no, grey = off / unknown):
 - **Robot:** robot + gripper (same IP).
@@ -42,7 +41,7 @@ Nothing here can move the arm or the fingers.
   - at start it is always `v2/surgical_v2_best.pt`
 
 **On the table:** the total in big digits, then the 6 tools with their count (0 greyed).
-- **Colours:** fixed per tool and the same on mask, label and count row: stick blue, scissors green, round box teal,
+- **Colours:** fixed per tool and the same on mask and count row: stick blue, scissors green, round box teal,
   scissors_large pink, scissors_small orange, tweezers yellow.
 - **Stale masks:** masks more than 0.6 s older than the picture are drawn faded. In replay they disappear when the picture changes,
   until its own detection arrives.
@@ -54,7 +53,7 @@ Nothing here can move the arm or the fingers.
 
 **Crop:** v2 was trained on 565×356 crops of the 640×480 colour picture, `39,31,604,387` (`TRAIN_CROP` in `detector.py`).
 - The detector cuts the same crop and puts boxes and masks back in full-picture pixels, so they line up with depth.
-- The page draws the crop as a dashed box.
+- Only in the capture view (within 10 mm / 2 deg of it); from any other pose the detector gets the full picture.
 - If /collect's crop is redrawn later, the page warns instead of following it.
 
 ## /collect with the USB camera
@@ -82,11 +81,13 @@ Nothing here can move the arm or the fingers.
 | `paths.py` | **every data / model path** (models/, data/raw_usb, data/app, data/reports) |
 | `server.py` | the web server (standard library), routes `/`, `/collect`, `/usb`, `/api/...` |
 | `control.py`, `thresholds.py`, `static/control.*` | the main page |
+| `arm_move.py`, `grasp.py`, `plain.py`, `reach.py` | click-to-move / pick: targets and checks, grasp point in the mask, the status line's sentences, the reach map |
+| `viewpose.py` | the wrist camera from any pose: camera -> flange, warnings, crop rule, reach shading |
 | `detector.py` | the YOLO model (crop, by-name class check, mapping back to full frame, `DetectionLoop`) |
 | `pose3d.py` | 3D measurements per tool from mask + depth (step 2 study; step 3 will show them) |
 | `robot_link.py`, `looklog.py` | the robot link on port 50007 (PING only), the gripper probe, the look log |
 | `calib.py`, `static/calib.*` | the `/calib` page: camera -> robot calibration for the wrist camera (clicks, robot points read by hand, Kabsch fit, test mode); moves nothing |
-| `camera/` | `realsense.py` (D415 + keepalive), `rs_keepalive.py` (helper process), `usb_camera.py`, `replay_camera.py`, `pose_gate.py` (wrist camera: frames only at the capture pose) |
+| `camera/` | `realsense.py` (D415 + keepalive), `rs_keepalive.py` (helper process), `usb_camera.py`, `replay_camera.py`, `still_gate.py` (main page: only pictures taken while the arm stood still), `rtde_pose.py` (robot pose, read only), `pose_gate.py` (/calib: frames only at the capture pose) |
 | `collect/` | `usb.py` (the USB collector) on top of `collector.py` (cards, step 0, Undo), `plan.py`, `profile.py`, `clean_guard.py` |
 | `brain/` | the pick-order brain + simulator (kept for the pick step; **not used by the app yet**), `tools.json` |
 | `tools/` | run by hand: `batch_detect`, `analyze_batch`, `pose_study` (below) |
@@ -101,26 +102,27 @@ Nothing here can move the arm or the fingers.
 
 The saved frames are the training pictures, so these numbers are optimistic except for the TEST scenes.
 
-## The wrist camera and the capture pose
+## The wrist camera (eye-in-hand) and the capture pose
 
-The D415 is on the robot's wrist, so a picture only means something when the arm stands where it stood when the pose was saved.
-`capture_pose save` reads the joints from the robot's read-only port 30013 (the arm must stand still; it never moves it).
-While `data/calib/capture_pose.json` exists, the detector, the main page and the picture stream get a frame only when EVERY joint is
-within 0.1 deg of it and has been for 0.3 s; otherwise the last good picture stays, the page says "Arm not at capture pose" and
-nothing new reaches 3D or robot code. If the joints cannot be read the gate stays closed. `--no-pose-gate` (developer) turns it off;
-`/collect` always uses the raw camera. `data/` is git-ignored: back the file up by hand.
+The D415 is on the robot's wrist. The **main page works from any arm pose**: the robot's joints, speeds, TCP pose and TCP offset are read over RTDE
+(port 30004, outputs only), a picture counts only if the arm stood still for 300 ms before it, and `T_base_cam = T_base_flange(then) * T_flange_cam`
+(`T_flange_cam` is in `data/calib/hand_eye.json`, computed once from the calibration and the capture pose). Without a robot position the picture and
+the detection keep working, but nothing can be targeted.
 
-### Click-to-move on the main page (robot script v9, NOT deployed yet)
+The **capture pose** (`capture_pose save` reads the joints from port 30013; it never moves the arm) is where the calibration was made, where Home goes,
+where the training crop applies, and the only pose at which `/calib` accepts clicks (every joint within 0.1 deg; `--no-pose-gate` turns that off).
+`data/` is git-ignored: back the files up by hand.
 
-Needs the pose gate, `data/calib/hand_eye.json` and the arm at the capture pose. **Dry-run is ON at every start** (nothing is sent). Live moves
-also need script v9 on the robot, the dashboard started WITHOUT `--no-robot` (it listens on 50007 and 50008) and the program Played afterwards.
-Click -> target x, y + marker -> 3 s countdown with Cancel -> `MOVEABOVE`; on a detected tool -> one-click `PICK` (then Place back / Open / Home);
-big red STOP (Space). `grasp.py` finds the grasp point inside the mask and draws the fixed jaw line (check `jaw_axis` once). Review note and deploy
-checklist: `docs/ARM_MOVE_V9.md`. The tablet e-stop is the real safety stop.
+### Click-to-move on the main page (robot script v9)
+
+**Live at start** (`--dry-run` to test). Needs `data/calib/hand_eye.json`, script v9 on the robot, the dashboard without `--no-robot` (ports 50007 and
+50008) and the program Played afterwards. Click a tool -> pick; click an empty spot -> put the held tool down there, or move above it when empty-handed;
+2 s countdown, STOP / Space cancels and stops. How it behaves, the reach and limits, the lab test: `docs/ARM_MOVE_V9.md`.
+The tablet e-stop is the real safety stop.
 
 ### The /calib page
 
-Needs the pose gate (a saved capture pose) and the arm at that pose for the camera clicks. Start the app as usual and open
+Needs a saved capture pose and the arm at that pose for the camera clicks. Start the app as usual and open
 http://localhost:8080/calib . Steps: click the stickers (6-11, some on a raised block; each click = median of a 5x5 window over 10
 pictures, refused in the left ~95 px and with under 80 % valid depth) -> Lock -> close the fingers -> freedrive the fingertip onto
 each sticker (tool vertical) and Record. Record 1 first: every later point must keep point 1's tool rotation within 1.0 deg (the page

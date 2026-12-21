@@ -88,87 +88,73 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeMenu(); if (open) { open = null; drawDetail(); drawStatus(); } } });
   document.addEventListener("click", function (e) { if (menuOpen() && !e.target.closest(".model-wrap")) closeMenu(); });
 
-  /* ---------- picture overlay ---------- */
-  function drawOverlay(det, frame, ov) {
+  /* ---------- picture overlay: reach shading (light), detection masks, the target with its jaw line and countdown. Nothing else. ---------- */
+  function shape(svg, tag, attrs, cls) {
+    var e = document.createElementNS(NS, tag);
+    Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (cls) e.setAttribute("class", cls);
+    svg.appendChild(e);
+    return e;
+  }
+  function drawOverlay(det, frame, ov, view) {
     var svg = $("over");
-    ov = ov || {};
+    ov = ov || {}; view = view || {};
     svg.classList.toggle("late", !!ov.stale && !ov.cleared);   // not "stale": live.css has a global .stale badge (light, centred) that made this layer a white box
     var w = det.width || frame.width || 640, h = det.height || frame.height || 480;
     svg.setAttribute("viewBox", "0 0 " + w + " " + h);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (view.moving) return;                             // the picture moves: no boxes, no shading, no target
     armReach(svg);
-    armMarker(svg);
-    if (det.crop && det.crop.length === 4) {
-      var r = document.createElementNS(NS, "rect");
-      r.setAttribute("x", det.crop[0]); r.setAttribute("y", det.crop[1]);
-      r.setAttribute("width", det.crop[2] - det.crop[0]); r.setAttribute("height", det.crop[3] - det.crop[1]);
-      r.setAttribute("class", "croparea"); svg.appendChild(r);
+    if (!ov.cleared) {
+      det.detections.forEach(function (d) {
+        if (!d.polygon || d.polygon.length <= 2) return;
+        var col = colorOf(d["class"]);
+        shape(svg, "polygon", { points: d.polygon.map(function (q) { return q[0] + "," + q[1]; }).join(" "), stroke: col, fill: col }, "poly");
+      });
     }
-    if (ov.cleared) return;                              // replay: a new picture, its detection is not here yet
-    det.detections.forEach(function (d) {
-      var col = colorOf(d["class"]);
-      if (d.polygon && d.polygon.length > 2) {
-        var p = document.createElementNS(NS, "polygon");
-        p.setAttribute("points", d.polygon.map(function (q) { return q[0] + "," + q[1]; }).join(" "));
-        p.setAttribute("class", "poly"); p.setAttribute("stroke", col); p.setAttribute("fill", col);
-        svg.appendChild(p);
-      }
-      var t = document.createElementNS(NS, "text");
-      t.setAttribute("x", Math.max(2, d.box[0])); t.setAttribute("y", Math.max(14, d.box[1] - 5));
-      t.setAttribute("class", "lab"); t.setAttribute("fill", col);
-      t.textContent = d["class"] + " " + d.score.toFixed(2);
-      svg.appendChild(t);
-    });
+    armTarget(svg);
   }
+  function redraw() { if (S) drawOverlay(S.detections, S.frame, S.overlay, S.view); }
 
   /* ---------- click-to-move (the arm MOVES) ----------
-     click on the picture (or on a detected tool: its grasp point, else the mask centroid) -> /api/arm/plan shows the target; then a 3 s
-     countdown with Cancel; only then /api/arm/go. The server checks everything again. Dry-run (default ON) sends nothing.
-     STOP (button, Space) goes to /api/arm/stop at once and is never disabled. */
+     A click -> /api/arm/plan: the server decides what it means (tool: pick; empty spot: put down / look closer). The target is shown with a
+     countdown on the picture; then /api/arm/go. The server checks everything again. STOP (button, Space) cancels and stops, always.
+     The status line shows the SERVER's plain sentence; robot protocol text never comes to this page's screen. */
   var A = null, planInfo = null, countTimer = null, armBusy = false;
   function armPost(path, body) {
     return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
-      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server " + r.status }; }); })
-      .catch(function (e) { return { ok: false, error: "no answer from the dashboard (" + e.message + ")" }; });
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .catch(function () { return { ok: false }; });
   }
-  function armSay(text, cls) { var t = $("arm-target"); t.textContent = text || ""; t.className = "arm-target" + (cls ? " " + cls : ""); }
-  var reach = { key: "", shapes: null, loading: false, paths: null };
-  function loadReach(key) {                                  // the unreachable part of the picture (reach_map.json), fetched once per map / calibration
+  function setStatus(st) {
+    var p = $("arm-status");
+    p.textContent = st.text; p.dataset.kind = st.kind;
+  }
+  function answered(r, lost) { setStatus(r.status || { text: lost || "No answer from the dashboard", kind: "bad" }); }
+  var reach = { key: "", red: "", strip: null, loading: false };
+  function loadReach(key) {                                  // what the arm cannot reach, in THIS view (new key = new view)
     if (reach.loading) return;
     reach.loading = true;
     fetch("/api/arm/reach", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (r) {
-      reach.key = key; reach.shapes = r.available ? r.shapes : null; reach.paths = null;
-      if (reach.shapes) {
-        var q = function (list) { return list.map(function (c) { return "M" + c[0] + " " + c[1] + "L" + c[2] + " " + c[3] + "L" + c[4] + " " + c[5] + "L" + c[6] + " " + c[7] + "Z"; }).join(""); };
-        var bx = reach.shapes.box;
-        reach.paths = { red: q(reach.shapes.red), orange: q(reach.shapes.orange),
-                        out: "M0 0H640V480H0Z M" + bx.map(function (p) { return p[0] + " " + p[1]; }).join("L") + "Z" };
-      }
-    }).catch(function () { reach.key = key; reach.shapes = null; }).then(function () { reach.loading = false; });
+      reach.key = r.available ? r.key : key;
+      reach.red = r.available ? r.red.map(function (q) { return "M" + q[0] + " " + q[1] + "H" + q[2] + "V" + q[3] + "H" + q[0] + "Z"; }).join("") : "";
+      reach.strip = r.available ? r.no_depth : null;
+    }).catch(function () { reach.key = key; reach.red = ""; reach.strip = null; }).then(function () { reach.loading = false; redraw(); });
   }
   function armReach(svg) {
-    if (!A || !A.enabled || !reach.paths) return;
-    [["out", "reach-out"], ["orange", "reach-orange"], ["red", "reach-red"]].forEach(function (k) {
-      if (!reach.paths[k[0]]) return;
-      var p = document.createElementNS(NS, "path"); p.setAttribute("d", reach.paths[k[0]]); p.setAttribute("class", k[1]); svg.appendChild(p);
-    });
+    if (!A || !A.reach_key || A.reach_key !== reach.key) return;
+    var n = reach.strip;
+    if (n) shape(svg, "rect", { x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1] }, "nodepth");
+    if (reach.red) shape(svg, "path", { d: reach.red }, "reach");
   }
-  function armMarker(svg) {
-    var p = planInfo && planInfo.plan;
-    if (!p) return;
-    var u = p.pixel[0], v = p.pixel[1], cls = "armmark" + (p.allowed ? " ok" : "");
-    var c = document.createElementNS(NS, "circle"); c.setAttribute("cx", u); c.setAttribute("cy", v); c.setAttribute("r", 11); c.setAttribute("class", cls); svg.appendChild(c);
-    [[-18, 0, 18, 0], [0, -18, 0, 18]].forEach(function (d) {
-      var l = document.createElementNS(NS, "line"); l.setAttribute("x1", u + d[0]); l.setAttribute("y1", v + d[1]); l.setAttribute("x2", u + d[2]); l.setAttribute("y2", v + d[3]);
-      l.setAttribute("class", cls); svg.appendChild(l);
-    });
-    var t = document.createElementNS(NS, "text"); t.setAttribute("x", u + 14); t.setAttribute("y", v - 12); t.setAttribute("class", "armlab");
-    t.textContent = "x " + p.x_mm + "  y " + p.y_mm + " mm"; svg.appendChild(t);
-    if (p.jaw_px) {                                          // the fixed jaw closing line (REF orientation): does the tool lie across it?
-      var j = document.createElementNS(NS, "line");
-      j.setAttribute("x1", p.jaw_px[0][0]); j.setAttribute("y1", p.jaw_px[0][1]); j.setAttribute("x2", p.jaw_px[1][0]); j.setAttribute("y2", p.jaw_px[1][1]);
-      j.setAttribute("class", "jawline" + (p.warnings && p.warnings.some(function (w) { return w.indexOf("ALONG") >= 0; }) ? " warn" : "")); svg.appendChild(j);
-    }
+  function armTarget(svg) {
+    if (!planInfo) return;
+    var p = planInfo.plan, u = p.pixel[0], v = p.pixel[1];
+    if (p.jaw_px) shape(svg, "line", { x1: p.jaw_px[0][0], y1: p.jaw_px[0][1], x2: p.jaw_px[1][0], y2: p.jaw_px[1][1] },
+                        "jawline" + (p.warnings && p.warnings.some(function (w) { return w.indexOf("ALONG") >= 0; }) ? " warn" : ""));
+    shape(svg, "circle", { cx: u, cy: v, r: 22 }, "target");
+    var left = Math.max(1, Math.ceil(p.countdown_s - (performance.now() - planInfo.t0) / 1000));
+    shape(svg, "text", { x: u, y: v + 9 }, "count").textContent = String(left);
   }
   function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
     var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;
@@ -178,124 +164,67 @@
   }
   function countingDown() { return !!countTimer; }
   function stopCount() { if (countTimer) { clearInterval(countTimer); countTimer = null; } }
-  function armCancel(silent) {
-    stopCount();
-    var had = planInfo; planInfo = null;
-    if (had && !silent) { armPost("/api/arm/cancel", {}); armSay("Cancelled. Nothing was sent.", ""); }
-    if (S) drawArm(A);
-  }
-  $("arm-cancel").addEventListener("click", function () { armCancel(false); });
 
   document.querySelector(".live").addEventListener("click", function (e) {
     if (!A || !A.enabled) return;
-    if (A.moving) { armSay("The arm is moving: press STOP, or wait.", "bad"); return; }
-    if (countingDown() || armBusy) { armSay("A target is waiting: Cancel it first.", "bad"); return; }
+    if (A.moving || A.gripping || countingDown() || armBusy || (S && S.view && S.view.moving)) return;    // clicks are paused
     var xy = pictureXY(e);
     if (!xy) return;
-    armBusy = true; armSay("Measuring the spot (10 pictures) ...", "count");
+    armBusy = true; setStatus({ text: "Measuring...", kind: "busy" });
     armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value }).then(function (r) {
       armBusy = false;
-      if (!r.ok) { planInfo = null; armSay(r.error || "refused", "bad"); return; }
-      var p = r.plan;
-      planInfo = { plan: p, t0: performance.now() };
-      if (!p.allowed) { armSay(describe(p) + ": REFUSED - " + p.refused, "bad"); return; }
-      armTick();
+      answered(r);
+      if (!r.ok || !r.plan || !r.plan.allowed) { planInfo = null; redraw(); return; }
+      planInfo = { plan: r.plan, t0: performance.now() };
       countTimer = setInterval(armTick, 100);
+      armTick();
     });
   });
-  function describe(p) {                                     // what the click means, in words
-    if (p.kind === "pick") return "PICK " + p["class"] + " at x " + p.x_mm + ", y " + p.y_mm + " mm, grasp height " + p.dz_mm + " mm" + (p.width_mm ? " (" + p.width_mm + " mm wide across the jaws)" : "");
-    return "Go above x " + p.x_mm + ", y " + p.y_mm + " mm";
-  }
   function armTick() {
     if (!planInfo) { stopCount(); return; }
-    var p = planInfo.plan, left = p.countdown_s - (performance.now() - planInfo.t0) / 1000;
-    var what = (A && A.dry_run) ? "DRY-RUN: nothing will be sent. " : "The arm will MOVE. ";
-    var warn = (p.warnings && p.warnings.length) ? "  WARNING: " + p.warnings.join("; ") + "." : "";
-    if (left > 0) { armSay(describe(p) + ". " + what + "Sending in " + left.toFixed(1) + " s ..." + warn, "count"); drawArm(A); return; }
+    var p = planInfo.plan;
+    if (p.countdown_s - (performance.now() - planInfo.t0) / 1000 > 0) { redraw(); return; }
     stopCount();
     var plan = planInfo; armBusy = true;
     armPost("/api/arm/go", { token: p.token }).then(function (r) {
       armBusy = false;
       if (planInfo === plan) planInfo = null;
-      if (!r.ok) armSay("NOT sent: " + (r.error || "refused"), "bad");
-      else armSay(r.dry_run ? "DRY-RUN: would have sent " + r.command + ". Nothing was sent." : "Sent " + r.command + ".", "");     // "moving" appears below ONLY when the robot says it started
+      answered(r);
+      redraw();
     });
   }
   function armStop() {
-    armCancel(true);
-    armPost("/api/arm/stop", {}).then(function (r) {
-      if (r.ok) armSay("STOP sent.", "bad");
-      else armSay(r.error || "STOP NOT SENT: USE THE E-STOP ON THE TABLET.", "bad");
-    });
+    stopCount(); planInfo = null; redraw();
+    armPost("/api/arm/stop", {}).then(function (r) { answered(r, "STOP not sent - use the e-stop on the tablet"); });
   }
   $("arm-stop").addEventListener("click", armStop);
   document.addEventListener("keydown", function (e) {
-    if (e.code === "Space" && A && A.enabled) { e.preventDefault(); if (!e.repeat) armStop(); }
+    if (e.code === "Space" && A) { e.preventDefault(); if (!e.repeat) armStop(); }
   });
-  document.addEventListener("keyup", function (e) { if (e.code === "Space" && A && A.enabled) e.preventDefault(); });
-  $("arm-lower").addEventListener("click", function () {
-    armPost("/api/arm/lower", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent LOWER." : "Sent LOWER.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
+  document.addEventListener("keyup", function (e) { if (e.code === "Space" && A) e.preventDefault(); });
+  $("arm-grip").addEventListener("click", function () {
+    var word = A && A.gripper && A.gripper.closed === false ? "GRIP" : "RELEASE";
+    planInfo = null; stopCount(); redraw();
+    setStatus({ text: word === "GRIP" ? "Closing..." : "Opening...", kind: "busy" });
+    armPost("/api/arm/gripper", { word: word }).then(function (r) { answered(r); });
   });
-  $("arm-place").addEventListener("click", function () {
-    planInfo = null;
-    armPost("/api/arm/place", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent PLACE." : "Sent PLACE.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
-  });
-  function gripperButton(word, label) {
-    planInfo = null; armSay(label + " ...", "count");
-    armPost("/api/arm/gripper", { word: word }).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent " + word + "." : label + " done.") : "Gripper: " + (r.error || "failed"), r.ok ? "" : "bad"); });
-  }
-  $("arm-open").addEventListener("click", function () { gripperButton("RELEASE", "Open"); });
-  $("arm-close").addEventListener("click", function () { gripperButton("GRIP", "Close"); });
   $("arm-home").addEventListener("click", function () {
-    planInfo = null;
-    armPost("/api/arm/home", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent HOME." : "Sent HOME.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
-  });
-  $("arm-dry").addEventListener("change", function () {
-    var box = $("arm-dry"), want = box.checked;
-    if (want) { armPost("/api/arm/dry_run", { on: true }).then(function (r) { if (!r.ok) armSay(r.error, "bad"); }); return; }
-    if (!window.confirm("Leave dry-run? Clicks on the picture will then MOVE THE ARM (after the 3 s countdown). The tablet e-stop must be in reach.")) { box.checked = true; return; }
-    armPost("/api/arm/dry_run", { on: false, confirm: true }).then(function (r) { if (!r.ok) { box.checked = true; armSay(r.error, "bad"); } });
+    planInfo = null; stopCount(); redraw();
+    armPost("/api/arm/home", {}).then(function (r) { answered(r); });
   });
   function drawArm(a) {
-    A = a && a.enabled ? a : null;
+    A = a && a.present ? a : null;
     var on = !!A;
     $("arm").hidden = !on; $("arm-stop").hidden = !on;
     if (!on) return;
-    var down = countingDown() || armBusy, mv = !!A.moving;
-    var gate = S && S.arm, away = !!(gate && gate.enabled && !gate.at_pose) && !mv;       // the arm is not where the picture is taken from
-    $("arm-hint").textContent = !away ? "" : "The arm is NOT at the capture pose (" + (gate.reason || "unknown") + "). " +
-      (A.dry_run ? "Dry-run is ON, so Home would send NOTHING: untick Dry-run first, then press Home." : "Press Home to go back.");
-    var box = $("arm-dry"); if (document.activeElement !== box) box.checked = !!A.dry_run;
-    box.disabled = mv || down;
-    var mode = $("arm-mode");
-    mode.textContent = A.dry_run ? "DRY-RUN: nothing is sent" + (A.ready ? "" : " (a live move would be refused: see below)") : "LIVE: a click moves the arm";
-    mode.className = "arm-mode " + (A.dry_run ? "dry" : "live");
-    var how = [];
-    if (!A.ready) how.push("Live move not possible: " + A.not_ready.join("; "));
-    if (A.limits) how.push("Allowed area x " + A.limits.box_mm.x_lo + " ... " + A.limits.box_mm.x_hi + ", y " + A.limits.box_mm.y_lo + " ... " + A.limits.box_mm.y_hi +
-                          " mm; above-point z " + A.limits.above_z_mm + " mm, lowest z " + A.limits.lowest_z_mm + " mm. No clicks in the left " + A.no_depth_left_px + " px.");
-    $("arm-how").textContent = (S && S.arm && S.arm.enabled && !S.arm.at_pose ? "Arm not at the capture pose: clicks are refused. " : "") + how.join("  ");
-    $("arm-cancel").hidden = !countingDown();
-    var gbusy = !!A.gripping;
-    $("arm-lower").disabled = !A.can_lower || mv || down || gbusy || (!A.dry_run && !A.ready);
-    $("arm-home").disabled = mv || down || gbusy || (!A.dry_run && !A.ready);
-    $("arm-place").disabled = !A.holding || mv || down || gbusy || (!A.dry_run && !A.pick_ready);
-    $("arm-open").disabled = $("arm-close").disabled = mv || down || gbusy;
-    $("arm-grip").textContent = (A.gripper ? "gripper position " + A.gripper.pos + " (0 open, 255 closed)" : "gripper position unknown") + (A.holding ? " - HOLDING an object" : "");
-    if (A.reach_available && String(A.reach_key) !== reach.key) loadReach(String(A.reach_key));
-    $("arm-legend").hidden = !reach.paths;
-    // what the robot is doing, from the STATE (never from what we sent): "moving" only after the robot says STEP; every refusal stays in red
-    var live = $("arm-live");
-    if (mv) live.textContent = A.moving.started ? "The arm is moving: " + A.moving.cmd + " (" + A.moving.seconds + " s). STOP is the red button (or Space)." : "Sent " + A.moving.cmd + " - waiting for the robot's answer ...";
-    else live.textContent = "";
-    var last = A.last, res = $("arm-result");
-    if (!mv && last) {
-      res.textContent = last.dry_run ? last.reply : (last.ok ? "Robot: " + last.reply : last.miss ? "MISSED (nothing in the jaws): " + last.reply : (last.no_reply ? "NO REPLY from the robot (" + last.reply + "). STOP was sent to be safe. " : "ROBOT REFUSED / FAILED: ") + (last.no_reply ? "" : last.reply));
-      res.className = "arm-result" + (last.dry_run ? " warn" : (last.ok ? " good" : (last.miss ? " warn" : " bad")));
-    } else { res.textContent = ""; res.className = "arm-result"; }
-    $("arm-last").textContent = last ? "Last: " + last.time + (last.z_mm != null ? "  (above-height used: z " + last.z_mm + " mm)" : "") +
-      (last.off_capture_deg != null ? "  (ended " + last.off_capture_deg + " deg from the capture pose, " + last.off_joint + ")" : "") : "";
+    var busy = !!A.moving || !!A.gripping || countingDown() || armBusy;
+    if (!armBusy) setStatus(A.status);
+    var closed = A.gripper ? A.gripper.closed : null;
+    $("arm-grip").textContent = closed === false ? "Close" : "Open";
+    $("arm-grip-state").textContent = "gripper: " + (closed === null ? "unknown" : (closed ? "closed" : "open"));
+    $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
+    $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
+    if (A.reach_key && A.reach_key !== reach.key) loadReach(A.reach_key);
   }
 
   /* ---------- the count ---------- */
@@ -379,15 +308,15 @@
     if (model && model.models && model.models.error && !model.models.loading) msgs.push(model.models.error);
     if (s.detections.error) msgs.push(s.detections.error);
     if (cam && !cam.ok) msgs.push("The camera is not streaming.");
-    $("paused").hidden = !(armPaused() && !s.frame.seq);       // no good picture yet: say why the box is empty
-    if (s.arm && s.arm.enabled && !s.arm.at_pose)
-      msgs.push("Arm not at capture pose: " + (s.arm.reason || "unknown") + ". The picture and the detection are paused (last good picture shown); no 3D / robot values.");
+    var view = s.view || {};
+    $("moving").hidden = !view.moving;
+    var note = !s.frame.seq ? "Waiting for the camera" : (view.moving ? "" : view.warning || "");
+    $("viewwarn").hidden = !note; $("viewwarn").textContent = note;
     $("err").hidden = !msgs.length; $("err").textContent = msgs.join("  ");
     drawArm(s.arm_move);
-    drawOverlay(s.detections, s.frame, s.overlay);
+    drawOverlay(s.detections, s.frame, s.overlay, s.view);
     drawCounts(s.counts, s.total, s.updating);
     drawSliders(s.thresholds);
-    $("cap").textContent = s.frame.seq ? (s.fps ? Math.round(s.fps) + " fps" : "") + (s.detections.ms ? "  ·  model " + Math.round(s.detections.ms) + " ms" : "") : "Waiting for the camera";
   }
 
   function tick() {
@@ -471,10 +400,8 @@
     fetch("/control/frame.jpg?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.blob() : null; })
       .then(function (b) { if (b) swapIn(URL.createObjectURL(b), ++st.nMade); }).catch(function () { /* keep what is shown */ });
   }
-  function armPaused() { return !!(S && S.arm && S.arm.enabled && !S.arm.at_pose); }   // the pose gate is closed ON PURPOSE
   setInterval(function () {                                   // watchdog: no new frame for STALL_MS -> reconnect
     if (document.hidden) return;
-    if (armPaused()) { st.last = Date.now(); recon.hidden = true; return; }   // no frames because the arm is away, not a dead stream
     if (Date.now() - st.last > STALL_MS) {
       recon.hidden = false;
       if (st.ctl) { stopStream(); st.retry = setTimeout(startStream, 0); }

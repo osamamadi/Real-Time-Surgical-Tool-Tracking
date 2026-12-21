@@ -10,9 +10,9 @@
 # v9 = v7 + click-to-move: MOVEABOVE#x#y# / LOWER / HOME (new meaning, see wait_cmd.script) and a separate STOP channel
 # (its own socket to PC port 50008 and its own thread, so STOP works while the arm is moving). All limits are
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
-# v9 + PICK#x#y#dz# / PLACE: one-click pick with a force guard on every guarded descent (see do_pick / do_place / descend).
+# v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
 
-global VERSION = "v4-monitor-robotiq-move-pick"
+global VERSION = "v4-monitor-robotiq-move-pick-put"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -166,7 +166,7 @@ def near_camera(q):
   return sqrt(rel[3]*rel[3] + rel[4]*rel[4] + rel[5]*rel[5]) < NUDGE_ROT
 end
 
-# GRIP / RELEASE: gripper_move() is defined with click-to-move below (PICK / PLACE use the same gripper_run()).
+# GRIP / RELEASE: gripper_move() is defined with click-to-move below (PICK / PLACEAT use the same gripper_run()).
 
 # OnRobot 2FG7 path of v6, NOT USED: the gripper on this arm is a Robotiq (found 14 Dec 2026).
 # It asked on_tool_xmlrpc (GRIP_TOOL = 0, GRIP_FORCE = 20 N, GRIP_SPEED = 50 percent):
@@ -250,7 +250,7 @@ global DZ_TOP    = 0.340      # nothing is ever commanded higher than TABLE_Z + 
 global DZ_PATH   = 0.050      # HOME's joint move must stay at least this far above the table
 global DZ_ABOVE_MIN = 0.080   # MOVEABOVE tries DZ_ABOVE, then 5 mm lower each time, down to this (never lower) if a height is out of reach
 global DZ_STEP   = 0.005
-global DZ_PICK_MIN = 0.003    # PICK / PLACE: the grasp height above TABLE_Z is clamped to this ...
+global DZ_PICK_MIN = 0.003    # PICK / PLACEAT: the grasp height above TABLE_Z is clamped to this ...
 global DZ_PICK_MAX = 0.060    # ... and this. NOTHING is ever commanded lower than TABLE_Z + DZ_PICK_MIN
 global DZ_LIFT   = 0.050      # lift after a grasp / after a release
 global DZ_RETREAT = 0.020     # straight back up after a force contact
@@ -293,7 +293,7 @@ global zf      = [0.0]                                  # the lowest z this comm
 global pl      = [0]                                    # number of straight legs in mv_pts
 global dg      = [0, 0, 0.0, 0.0, 0.0, 0]               # why a line failed: leg, sample, x, y, z, 1 = a loose-tolerance IK found a solution
 global gp      = [0, 0]                                 # gripper position and object status after the last gripper move
-global pick_at = [0.0, 0.0, 0.0]                        # x, y, z of the last successful grasp (PLACE goes back there)
+global pick_at = [0.0, 0.0, 0.0]                        # x, y, z of the last successful grasp (PLACEAT puts down at this height)
 global fc      = [0.0]                                  # the force reading that tripped the guard
 global mv_pts  = [p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0]]
 global mv_vv   = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]        # speed of each leg
@@ -560,7 +560,7 @@ def tcp_ok():
 end
 
 # "" = a click-to-move command may START now, else the reason. grip == 1: the gripper must be activated and fault free too
-# (MOVEABOVE, LOWER, PICK, PLACE). HOME passes grip == 0: the way back to the capture pose must not depend on the fingers.
+# (MOVEABOVE, LOWER, PICK, PLACEAT). HOME passes grip == 0: the way back to the capture pose must not depend on the fingers.
 def arm_pre(grip):
   if st[S_CH] == 0:
     return "no_stop_channel"
@@ -789,7 +789,7 @@ def find_above(fa_cur, fa_x, fa_y):
   return fa_r
 end
 
-# the end of a PICK / PLACE reply: is something held, and the worst stop-channel silence
+# the end of a PICK / PLACEAT reply: is something held, and the worst stop-channel silence
 def rep_tail():
   return str_cat(str_cat(" held=", st[S_HELD]), str_cat(" hb_max=", st[S_HBMAX]))
 end
@@ -1089,7 +1089,7 @@ def do_pick(cmd):
   elif not parse_nums(cmd, 5, 3):
     say("ERR PICK bad_arguments (PICK#x#y#dz# whole mm)")
   elif st[S_HELD] == 1 or gripper_holding():
-    say("ERR PICK already_holding (PLACE or Open first)")
+    say("ERR PICK already_holding (put it down or Open first)")
   else:
     pk_x = arg[0] / 1000.0
     pk_y = arg[1] / 1000.0
@@ -1133,46 +1133,75 @@ def do_pick(cmd):
   end
 end
 
-# PLACE: back down to where the object was picked (only from right above that spot), open, lift
-def do_place():
+# PLACEAT#x#y#: put the held object down at (x, y): above it (the same legs and limits as MOVEABOVE), a guarded descent to the height it was
+# picked at, open, lift 50 mm. Every check BEFORE anything moves.
+def do_place_at(cmd):
   cmd_begin(Z_PICK_MIN)
   pc_r = arm_pre(1)
   pc_cur = get_actual_tcp_pose()
-  if pc_r == "":
-    if st[S_HELD] != 1:
-      pc_r = "nothing_held (PICK first)"
-    elif norm(pc_cur[0] - pick_at[0]) > XY_TOL or norm(pc_cur[1] - pick_at[1]) > XY_TOL or norm(pc_cur[2] - (pick_at[2] + DZ_LIFT)) > Z_TOL:
-      pc_r = "not_above_the_pick_spot (PLACE only right after PICK)"
-    elif ref_dev(pc_cur) > ORIENT_TOL:
-      pc_r = "orientation_not_ref"
-    end
-  end
-  pc_to = p[pick_at[0], pick_at[1], pick_at[2], REF_RX, REF_RY, REF_RZ]
-  if pc_r == "":
-    pc_r = mv_line(pc_cur, pc_to, 1)
-  end
   if pc_r != "":
-    say(str_cat(str_cat("ERR PLACE ", pc_r), rep_tail()))
+    say(str_cat(str_cat("ERR PLACEAT ", pc_r), rep_tail()))
+  elif not parse_nums(cmd, 8, 2):
+    say(str_cat("ERR PLACEAT bad_arguments (PLACEAT#x#y# whole mm)", rep_tail()))
+  elif st[S_HELD] != 1:
+    say(str_cat("ERR PLACEAT nothing_held (PICK first)", rep_tail()))
   else:
-    st[S_ABOVE] = 0
-    say("STEP Arm -> placing")
-    pc_d = descend(pc_cur[2], pc_to)
-    if pc_d != "":
-      say(str_cat(str_cat("ERR PLACE ", pc_d), rep_tail()))
+    pc_x = arg[0] / 1000.0
+    pc_y = arg[1] / 1000.0
+    if ref_dev(pc_cur) > ORIENT_TOL:
+      pc_r = "orientation_not_ref"
+    elif mv_limit(p[pc_x, pc_y, Z_ABOVE, 0, 0, 0], 1) != "":
+      pc_r = mv_limit(p[pc_x, pc_y, Z_ABOVE, 0, 0, 0], 1)
+    elif mv_limit(pc_cur, 0) != "":
+      pc_r = "start_z_outside_limits"
     else:
-      say("STEP Gripper opening")
-      pc_g = gripper_run(False)
-      if pc_g != "":
-        say(str_cat(str_cat("ERR PLACE release", pc_g), rep_tail()))
+      pc_r = find_above(pc_cur, pc_x, pc_y)
+    end
+    pc_z = pick_at[2]                                # the height the object was picked at
+    pc_to = p[pc_x, pc_y, pc_z, REF_RX, REF_RY, REF_RZ]
+    if pc_r == "":
+      pc_top = p[pc_x, pc_y, hh[0], REF_RX, REF_RY, REF_RZ]
+      pc_r = mv_line(pc_top, pc_to, 1)
+      if pc_r == "":
+        pc_r = mv_line(pc_to, with_z(pc_to, pc_z + DZ_LIFT), 1)
+      end
+      if pc_r != "":
+        pc_r = str_cat("place_", pc_r)
+      end
+    end
+    if pc_r != "":
+      say(str_cat(str_cat("ERR PLACEAT ", pc_r), rep_tail()))
+    else:
+      st[S_ABOVE] = 0
+      textmsg(str_cat("PLACEAT x y (mm): ", arg))
+      say(str_cat(str_cat(str_cat("STEP Arm -> above target z=", hh[0] * 1000.0), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
+      if arm_run(pl[0], 0) == 1:
+        say(str_cat("ERR PLACEAT stopped (above)", rep_tail()))
       else:
-        st[S_HELD] = 0
-        pl[0] = 0
-        add_leg(with_z(pc_to, pc_to[2] + DZ_LIFT), V_MOVE, A_MOVE)
-        say("STEP Arm -> lifting")
-        if arm_run(pl[0], 0) == 1:
-          say(str_cat("ERR PLACE stopped (lift)", rep_tail()))
+        pc_end = get_actual_tcp_pose()
+        if norm(pc_end[0] - pc_x) > XY_TOL or norm(pc_end[1] - pc_y) > XY_TOL or norm(pc_end[2] - hh[0]) > Z_TOL:
+          say(str_cat("ERR PLACEAT not_at_above_point", rep_tail()))
         else:
-          say(str_cat(str_cat("OK PLACE z=", pc_to[2] * 1000.0), rep_tail()))
+          pc_d = descend(pc_end[2], pc_to)
+          if pc_d != "":
+            say(str_cat(str_cat("ERR PLACEAT ", pc_d), rep_tail()))
+          else:
+            say("STEP Gripper opening")
+            pc_g = gripper_run(False)
+            if pc_g != "":
+              say(str_cat(str_cat("ERR PLACEAT release", pc_g), rep_tail()))
+            else:
+              st[S_HELD] = 0
+              pl[0] = 0
+              add_leg(with_z(pc_to, pc_z + DZ_LIFT), V_MOVE, A_MOVE)
+              say("STEP Arm -> lifting")
+              if arm_run(pl[0], 0) == 1:
+                say(str_cat("ERR PLACEAT stopped (lift)", rep_tail()))
+              else:
+                say(str_cat(str_cat(str_cat("OK PLACEAT x=", arg[0]), str_cat(" y=", arg[1])), str_cat(str_cat(" z=", pc_z * 1000.0), rep_tail())))
+              end
+            end
+          end
         end
       end
     end

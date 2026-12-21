@@ -17,10 +17,10 @@ from or_dashboard.detector import Detected                       # noqa: E402
 from or_dashboard.robot_link import RobotLink                    # noqa: E402
 from or_dashboard.tests.helpers import free_port                 # noqa: E402
 from or_dashboard.tests.test_arm_move import (CAPTURE_FULL, GOOD_SCRIPT, Base, FakeLink, Http as ArmHttp, hand_eye_doc,  # noqa: E402
-                                              wait_until)
+                                              on_table, wait_until)
 from or_dashboard.tests.test_calib import INTR                   # noqa: E402
 
-PICK_SCRIPT = GOOD_SCRIPT + "-pick"
+PICK_SCRIPT = GOOD_SCRIPT + "-pick-put"
 REF = [2.1774, 2.2573, -0.0857]
 T = np.array(hand_eye_doc()["T_base_cam"])
 TABLE_Z = -14.14
@@ -130,7 +130,8 @@ class PickLink(FakeLink):
     def motion(self, cmd, timeout=90.0, on_line=None, first_reply_timeout=None):
         if self.reply is None:
             word = cmd.split("#")[0]
-            auto = {"PICK": (True, "OK PICK pos=153 z=-4.14 dz=10 held=1 hb_max=0"), "PLACE": (True, "OK PLACE z=-4.14 held=0 hb_max=0")}.get(word)
+            auto = {"PICK": (True, "OK PICK pos=153 z=-9.14 dz=5 held=1 hb_max=0"),
+                    "PLACEAT": (True, "OK PLACEAT x=-250 y=150 z=-9.14 held=0 hb_max=0")}.get(word)
             if auto:
                 self.reply = auto
                 try:
@@ -141,7 +142,7 @@ class PickLink(FakeLink):
 
     def gripper(self, word, timeout=30.0):
         self.grip_calls.append(word)
-        return self.grip_reply or (True, "OK %s pos=%d object=no" % (word, 3 if word == "RELEASE" else 228))
+        return self.grip_reply or (True, "%s pos=%d object=no" % (word, 3 if word == "RELEASE" else 228))
 
 
 class Flow(Base):
@@ -149,13 +150,11 @@ class Flow(Base):
         super().setUp()
         self.link = PickLink()
         self.tools = [det(bar(320, 150, 120, 12))]
-        self.arm = AM.ArmMove(self.cam, CAPTURE_FULL, self.path, robot=self.link, stop_channel=self.stop, log=lambda s: None,
-                              log_path=os.path.join(self.tmp, "arm.jsonl"), countdown_s=0.1, tools=lambda: self.tools)
+        self.arm = self.make_arm(countdown_s=0.1, tools=lambda: self.tools)
 
     def run_plan(self, p):
         time.sleep(self.arm.countdown_s + 0.05)
-        self.arm.go(p["token"])
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        self.go_and_wait(p)
 
     def events(self, name):
         with open(os.path.join(self.tmp, "arm.jsonl"), encoding="utf-8") as fh:
@@ -163,131 +162,152 @@ class Flow(Base):
 
     def test_a_click_on_a_tool_plans_a_pick_at_its_grasp_point_with_the_jaw_line(self):
         p = self.arm.plan(300, 150)
-        self.assertEqual((p["kind"], p["class"], p["allowed"], p["dz_mm"]), ("pick", "scissors", True, 10))
-        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#10#$")
+        self.assertEqual((p["kind"], p["class"], p["allowed"], p["dz_mm"]), ("pick", "scissors", True, 5))
+        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#5#$")
         u, v = p["pixel"]
         self.assertTrue(self.tools[0].mask[int(round(v)), int(round(u))])         # the grasp pixel, not the click, inside the mask
         self.assertAlmostEqual(u, 319.5, delta=2.0)
         self.assertEqual(p["depth"]["from"], "mask")                                # the whole mask's depth, not 25 pixels
         self.assertEqual(len(p["jaw_px"]), 2)
-        self.assertEqual(p["jaw_axis"], "y")
+        self.assertEqual((p["jaw_axis"], p["label"]), ("y", "Picking scissors"))
         self.assertEqual(p["warnings"], [])                                        # it lies across the jaws
         self.assertEqual(self.link.sent, [])
         want = T[:3, :3] @ np.array([(u - 320) / 600 * 450, (v - 240) / 600 * 450, 450]) + T[:3, 3]
         self.assertEqual((p["x_mm"], p["y_mm"]), (int(round(want[0])), int(round(want[1]))))
 
-    def test_a_click_on_empty_table_is_a_move_as_before_with_the_jaw_line_drawn(self):
+    def test_without_a_believable_depth_the_target_is_on_the_table_plane(self):
+        for depth in (0, 200):                                                      # no depth (too close) / nonsense (240 mm above the table)
+            self.cam.depth = np.full((480, 640), depth, np.uint16)
+            p = self.arm.plan(300, 150)
+            self.assertEqual((p["kind"], p["depth"]), ("pick", {"from": "table"}))
+            want = on_table(*p["pixel"], z=TABLE_Z + AM.TOOL_TOP_MM)
+            self.assertTrue(abs(p["x_mm"] - want[0]) <= 1.0 and abs(p["y_mm"] - want[1]) <= 1.0, (depth, p["x_mm"], p["y_mm"], want))
+
+    def test_a_click_on_empty_table_is_a_move_above_when_not_holding(self):
         p = self.arm.plan(320, 300)
         self.assertEqual(p["kind"], "move")
         self.assertRegex(p["command"], r"^MOVEABOVE#-?\d+#-?\d+#$")
-        self.assertEqual(len(p["jaw_px"]), 2)
         self.run_plan(p)
-        self.assertEqual(self.link.sent, [])                                        # dry-run
+        self.assertEqual(self.link.sent, [p["command"]])
 
-    def test_the_grasp_height_field_is_3_to_60_mm(self):
+    def test_the_grasp_height_field_is_3_to_60_mm_and_5_by_default(self):
         for ok in (3, 25, "60", "", None):
             self.assertIn("PICK#", self.arm.plan(300, 150, dz_mm=ok)["command"])
+        self.assertTrue(self.arm.plan(300, 150, dz_mm="")["command"].endswith("#5#"))
         self.assertTrue(self.arm.plan(300, 150, dz_mm=25)["command"].endswith("#25#"))
-        for bad in (2, 61, 2.5, -5):
+        for bad in (2, 61, 2.5, -5, "x"):
             with self.assertRaisesRegex(AM.ArmError, "from 3 to 60"):
                 self.arm.plan(300, 150, dz_mm=bad)
+        self.assertEqual(self.status(), "Grasp height must be 3 to 60 mm")
 
     def test_no_grasp_point_and_a_tool_along_the_jaws(self):
         self.tools = [det(bar(320, 240, 130, 110), "round box")]
         p = self.arm.plan(320, 240)
         self.assertFalse(p["allowed"])
         self.assertIn("no grasp point", p["refused"])
+        self.assertEqual(self.status(), "No grasp point - turn the tool across the jaw line")
         with self.assertRaisesRegex(AM.ArmError, "no such plan"):
             self.arm.go(p["token"])
         self.tools = [det(bar(320, 150, 50, 12, vertical=True), "tweezers")]
         p = self.arm.plan(320, 150)
         self.assertTrue(p["allowed"])                                               # a warning, not a refusal
         self.assertTrue(any("ALONG the jaw line" in w for w in p["warnings"]), p["warnings"])
+        self.assertEqual(self.status(), "Picking tweezers - lies along the jaws, may miss")
 
-    def test_one_click_pick_live_then_place_back(self):
-        self.arm.set_dry_run(False)
+    def test_pick_then_click_an_empty_spot_puts_it_down_there(self):
+        self.tools = [det(bar(320, 150, 120, 12), "tweezers")]
         p = self.arm.plan(300, 150, dz_mm=12)
+        self.assertEqual(self.status(), "Picking tweezers")
         self.run_plan(p)
-        self.assertEqual(self.link.sent, [p["command"]])                           # one command: no MOVEABOVE, no LOWER
+        self.assertEqual(self.link.sent, [p["command"]])                           # one command: no MOVEABOVE, no LOWER, no HOME
         st = self.arm.state()
         self.assertTrue(st["holding"])
-        self.assertEqual(st["gripper"]["pos"], 153)
-        self.assertEqual((st["last"]["result"], st["last"]["class"]), ("OK", "scissors"))
+        self.assertEqual((st["gripper"]["pos"], st["gripper"]["closed"]), (153, True))
+        self.assertEqual((st["last"]["result"], st["last"]["class"]), ("OK", "tweezers"))
+        self.assertEqual(self.status(), "Holding tweezers - click an empty spot to put it down")
+        self.arm.msg = None
+        self.assertEqual(self.status(), "Holding tweezers")
         ev = self.events("pick")[-1]
-        self.assertEqual((ev["cls"], ev["dz_mm"], ev["pos"], ev["result"]), ("scissors", 12, 153, "OK"))
+        self.assertEqual((ev["cls"], ev["dz_mm"], ev["pos"], ev["result"]), ("tweezers", 12, 153, "OK"))
         self.assertEqual((ev["x_mm"], ev["y_mm"]), (p["x_mm"], p["y_mm"]))
-        with self.assertRaisesRegex(AM.ArmError, "held"):
+        with self.assertRaisesRegex(AM.ArmError, "while holding"):
             self.arm.plan(300, 150)                                                  # no second pick while holding
+        self.assertEqual(self.status(), "Hand is full")
+        self.assertIsNone(self.arm.state()["plan"])
         self.arm.home()                                                              # HOME keeps the object
         self.assertTrue(wait_until(lambda: self.arm.moving is None))
         self.assertTrue(self.arm.state()["holding"])
-        self.arm.place()
-        self.assertTrue(wait_until(lambda: self.arm.moving is None))
-        self.assertEqual(self.link.sent[1:], ["HOME", "PLACE"])
+        q = self.arm.plan(320, 300)                                                  # empty table while holding: put it there
+        self.assertEqual((q["kind"], q["command"], q["label"]), ("place", "PLACEAT#%d#%d#" % (q["x_mm"], q["y_mm"]), "Placing tweezers"))
+        self.run_plan(q)
+        self.assertEqual(self.link.sent[1:], ["HOME", q["command"]])
         self.assertFalse(self.arm.state()["holding"])
-        with self.assertRaisesRegex(AM.ArmError, "nothing is held"):
-            self.arm.place()
+        self.assertEqual(self.status(), "Placed")
+        self.assertEqual(self.arm.plan(320, 300)["kind"], "move")                    # empty-handed again
 
     def test_a_miss_is_not_an_error_and_holds_nothing(self):
-        self.arm.set_dry_run(False)
-        self.link.reply = (False, "MISS pos=228 z=-4.14 dz=10 held=0 hb_max=0")
-        p = self.arm.plan(300, 150)
-        self.run_plan(p)
+        self.link.reply = (False, "MISS pos=228 z=-9.14 dz=5 held=0 hb_max=0")
+        self.run_plan(self.arm.plan(300, 150))
         st = self.arm.state()
         self.assertEqual((st["last"]["result"], st["last"]["miss"], st["last"]["ok"]), ("MISS", True, False))
         self.assertFalse(st["holding"])
         self.assertEqual(st["gripper"]["pos"], 228)
         self.assertEqual(self.stop.sent, [])                                         # not an emergency
         self.assertEqual(self.events("pick")[-1]["result"], "MISS")
+        self.assertEqual(self.status(), "Missed - nothing in the gripper")
 
     def test_an_error_reply_reports_what_the_robot_holds(self):
-        self.arm.set_dry_run(False)
         self.link.reply = (False, "ERR PICK stopped (lift) held=1 hb_max=1")
-        p = self.arm.plan(300, 150)
-        self.run_plan(p)
+        self.run_plan(self.arm.plan(300, 150))
         self.assertTrue(self.arm.state()["holding"])                               # the robot's word
         self.assertEqual(self.arm.state()["last"]["result"], "ERR")
+        self.assertEqual(self.status(), "Stopped")
 
-    def test_pick_needs_the_new_script_but_moving_above_does_not(self):
+    def test_pick_and_put_down_need_the_new_script_but_moving_above_does_not(self):
         self.link.script = GOOD_SCRIPT
-        self.arm.set_dry_run(False)
-        self.assertFalse(self.arm.state()["pick_ready"])
-        p = self.arm.plan(300, 150)
-        time.sleep(0.15)
-        with self.assertRaisesRegex(AM.ArmError, "PICK / PLACE need the new v9"):
-            self.arm.go(p["token"])
-        self.assertEqual(self.link.sent, [])
+        with self.assertRaisesRegex(AM.ArmError, "PICK needs the new v9"):
+            self.arm.plan(300, 150)
         p = self.arm.plan(320, 300)
         self.run_plan(p)
         self.assertEqual(self.link.sent, [p["command"]])
+        self.link.script, self.arm.held = GOOD_SCRIPT + "-pick", True              # an older v9 on the robot: it has no PLACEAT
+        with self.assertRaisesRegex(AM.ArmError, "putting down needs"):
+            self.arm.plan(320, 300)
+        self.assertEqual(self.status(), "The robot needs the new script - redeploy")
 
-    def test_dry_run_rehearses_pick_and_place_and_sends_nothing(self):
-        p = self.arm.plan(300, 150)
-        self.run_plan(p)
+    def test_dry_run_rehearses_pick_and_put_down_and_sends_nothing(self):
+        self.arm = self.make_arm(countdown_s=0.1, tools=lambda: self.tools, dry_run=True)
+        self.run_plan(self.arm.plan(300, 150))
         self.assertTrue(self.arm.state()["holding"])
-        self.arm.place()
+        q = self.arm.plan(320, 300)
+        self.assertEqual(q["kind"], "place")
+        self.run_plan(q)
         self.assertFalse(self.arm.state()["holding"])
         self.arm.gripper("GRIP")
+        self.assertTrue(self.arm.state()["gripper"]["closed"])
         self.arm.gripper("RELEASE")
+        self.assertFalse(self.arm.state()["gripper"]["closed"])
         self.assertEqual((self.link.sent, self.link.grip_calls), ([], []))
-        self.arm.set_dry_run(False)
-        self.assertFalse(self.arm.state()["holding"])                              # pretend never carries over to live
 
-    def test_open_and_close_use_the_v7_commands_and_show_the_position(self):
-        self.arm.set_dry_run(False)
+    def test_open_and_close_use_the_v7_commands_and_show_the_state(self):
+        self.assertIsNone(self.arm.state()["gripper"]["closed"])                    # unknown until something is read
         r = self.arm.gripper("GRIP")
-        self.assertEqual((r["done"], self.arm.state()["gripper"]["pos"]), (True, 228))
+        self.assertEqual((r["done"], self.arm.state()["gripper"]), (True, {"closed": True, "pos": 228}))
+        self.assertEqual(self.status(), "Gripper closed")
         self.arm.held = True
         self.arm.gripper("RELEASE")
         self.assertEqual(self.link.grip_calls, ["GRIP", "RELEASE"])
-        self.assertEqual(self.arm.state()["gripper"]["pos"], 3)
+        self.assertEqual(self.arm.state()["gripper"], {"closed": False, "pos": 3})
         self.assertFalse(self.arm.state()["holding"])                              # opened: nothing held
         self.link.grip_reply = (False, "ERR GRIP not_activated (activate the gripper on the tablet)")
         r = self.arm.gripper("GRIP")
         self.assertFalse(r["done"])
         self.assertIn("not_activated", self.arm.state()["last"]["reply"])
+        self.assertEqual(self.status(), "Gripper not activated - activate it on the tablet")
         with self.assertRaises(AM.ArmError):
             self.arm.gripper("NUDGE#z#1#")
+        self.arm.grip_probe = lambda: {"known": True, "position": 2}                  # the gripper's own reading wins
+        self.assertEqual(self.arm.state()["gripper"], {"closed": False, "pos": 2})
         self.link.hold = True
         p = self.arm.plan(320, 300)
         time.sleep(0.15)
@@ -300,24 +320,19 @@ class Flow(Base):
 
 
 class Http(ArmHttp):
-    def test_gripper_and_place_over_http(self):
+    def test_gripper_over_http(self):
+        self.arm.robot = PickLink()
         r = self.req("POST", "/api/arm/gripper", {"word": "GRIP"})[1]
-        self.assertTrue(r["ok"] and r["dry_run"])                                   # dry-run: nothing sent
+        self.assertTrue(r["ok"] and r["sent"], r)
+        self.assertEqual(r["status"]["text"], "Gripper closed")
         self.assertFalse(self.req("POST", "/api/arm/gripper", {"word": "SET"})[1]["ok"])
-        r = self.req("POST", "/api/arm/place", {})[1]
-        self.assertFalse(r["ok"])
-        self.assertIn("nothing is held", r["error"])
         r = self.req("POST", "/api/arm/plan", {"u": 320, "v": 240, "dz": 15})[1]
         self.assertTrue(r["ok"])
         self.assertEqual(r["plan"]["kind"], "move")
 
-    def test_the_page_has_the_new_controls(self):
-        html = self.req("GET", "/")[1].decode()
+    def test_the_page_sends_the_toggle_word_for_the_state_it_shows(self):
         js = self.req("GET", "/static/control.js")[1].decode()
-        for needle in ('id="arm-open"', 'id="arm-close"', 'id="arm-place"', 'id="arm-dz"', 'value="10"', 'id="arm-grip"', 'id="arm-stop"',
-                       'id="arm-hint"'):
-            self.assertIn(needle, html)
-        for needle in ("jaw_px", "MISSED", "arm-dz", "/api/arm/gripper", "/api/arm/place", "Home would send NOTHING"):
+        for needle in ("jaw_px", "arm-dz", "/api/arm/gripper", 'closed === false ? "GRIP" : "RELEASE"'):
             self.assertIn(needle, js)
 
 
@@ -333,15 +348,15 @@ class Wire(unittest.TestCase):
             self.assertIn("-pick", link.version)
             res = {}
             for cmd, reply in (("PICK#-300#100#10#", b"STEP Gripper opening\nOK RELEASE pos=3 object=no\nMISS pos=228 z=-4.14 dz=10 held=0 hb_max=0\n"),
-                               ("PLACE", b"OK PLACE z=-4.14 held=0 hb_max=0\n")):
+                               ("PLACEAT#-250#150#", b"OK PLACEAT x=-250 y=150 z=-4.14 held=0 hb_max=0\n")):
                 t = threading.Thread(target=lambda c=cmd: res.update(r=link.motion(c, timeout=5)))
                 t.start()
                 robot.settimeout(5)
                 self.assertEqual(robot.recv(100), ("<%s>\n" % cmd).encode())
                 robot.sendall(reply)
                 t.join(5)
-                if cmd == "PLACE":
-                    self.assertEqual(res["r"], (True, "OK PLACE z=-4.14 held=0 hb_max=0"))
+                if cmd.startswith("PLACEAT"):
+                    self.assertEqual(res["r"], (True, "OK PLACEAT x=-250 y=150 z=-4.14 held=0 hb_max=0"))
                 else:
                     self.assertEqual(res["r"], (False, "MISS pos=228 z=-4.14 dz=10 held=0 hb_max=0"))
             robot.close()

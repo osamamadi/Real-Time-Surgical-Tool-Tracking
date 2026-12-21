@@ -303,11 +303,13 @@ class YoloDetector:
                 "bench_ms": None if self.bench_ms is None else round(self.bench_ms), "bench_frames": BENCH_FRAMES,
                 "imgsz": getattr(self, "imgsz", IMGSZ)}
 
-    def detect(self, bgr):
+    def detect(self, bgr, full=False):
         """Detections in FULL-picture pixels: with a crop, the model sees only the crop and every box / mask / outline is
-        shifted back by (x0, y0), the mask padded to the full H x W (so it lines up with the aligned depth)."""
-        part = self._cut(bgr)
-        x0, y0 = (self.crop[0], self.crop[1]) if self.crop else (0, 0)
+        shifted back by (x0, y0), the mask padded to the full H x W (so it lines up with the aligned depth).
+        full=True: no crop (the camera is not in the capture view, the tray can be anywhere in the picture)."""
+        crop = None if full else self.crop
+        part = bgr if full else self._cut(bgr)
+        x0, y0 = (crop[0], crop[1]) if crop else (0, 0)
         H, W = bgr.shape[:2]
         ph, pw = part.shape[:2]
         out = []
@@ -316,7 +318,7 @@ class YoloDetector:
             if m.shape != (ph, pw):                                      # retina masks are input size; be safe
                 import cv2
                 m = cv2.resize(m.astype(np.uint8), (pw, ph), interpolation=cv2.INTER_NEAREST) > 0
-            if self.crop:
+            if crop:
                 mask = np.zeros((H, W), bool)
                 mask[y0:y0 + ph, x0:x0 + pw] = m
             else:
@@ -369,8 +371,9 @@ def make_detector(weights=None, conf=0.35, say=print, bench_frames=BENCH_FRAMES)
 class DetectionLoop:
     """Runs `detector` on the newest frame of `camera` again and again, in its own thread."""
 
-    def __init__(self, camera, detector, min_gap=0.05):
-        self.camera, self.detector, self.min_gap = camera, detector, min_gap
+    def __init__(self, camera, detector, min_gap=0.05, full_frame=None):
+        """full_frame(frame) -> True: this picture is not the capture view, the detector gets the whole picture (no training crop)."""
+        self.camera, self.detector, self.min_gap, self.full_frame = camera, detector, min_gap, full_frame
         self._lock = threading.Lock()
         self._result = {"seq": 0, "t": 0.0, "detections": [], "ms": 0.0, "width": 0, "height": 0, "error": "",
                         "crop": None, "counts": count_tools([])}
@@ -396,8 +399,10 @@ class DetectionLoop:
                 continue
             seq = f.seq
             t0 = time.time()
+            full = False
             try:
-                dets = self.detector.detect(f.color)
+                full = bool(self.full_frame and getattr(self.detector, "crop", None) and self.full_frame(f))
+                dets = self.detector.detect(f.color, full=True) if full else self.detector.detect(f.color)
                 err = ""
             except Exception as e:                                       # noqa: BLE001 - keep the page alive
                 dets, err = [], "detector failed: " + (str(e).splitlines()[0][:150] if str(e) else e.__class__.__name__)
@@ -406,7 +411,7 @@ class DetectionLoop:
             with self._lock:
                 self._dets = dets
                 self._result = {"seq": f.seq, "t": f.t, "detections": [d.to_json() for d in dets], "ms": round(ms, 0),
-                                "width": w, "height": h, "error": err, "crop": getattr(self.detector, "crop", None),
+                                "width": w, "height": h, "error": err, "crop": None if full else getattr(self.detector, "crop", None),
                                 "counts": count_tools(dets)}
             self._stop.wait(self.min_gap)
 

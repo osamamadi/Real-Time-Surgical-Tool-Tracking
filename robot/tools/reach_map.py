@@ -3,6 +3,7 @@
 For a grid over the allowed box (hand_eye.json: bbox of the calibration points + 30 mm) it asks the UR3e inverse kinematics (nominal DH, TCP 25/0/200,
 orientation REF) whether the TCP can stand there at TABLE_Z + 100 mm and at TABLE_Z + 80 mm, following ONE continuous joint solution from the
 capture pose (what a straight `movel` needs), and writes data/calib/reach_map.json. The dashboard shades the unreachable area of the picture.
+A pick also goes straight down to the grasp height: every code needs the TCP reachable at TABLE_Z + 5 mm there too.
 Codes: 2 = reachable at +100 mm; 1 = only lower (the robot then uses the highest height that works, down to +80 mm); 0 = not reachable.
 Nominal kinematics are good to ~1-2 mm, so cells right at an edge can be wrong in either direction: the robot's own check decides.
 
@@ -22,6 +23,7 @@ from robot.tools import ur3e_ik as K                           # noqa: E402
 
 STEP_MM = 10.0
 HEIGHTS_MM = (100.0, 80.0)
+GRASP_MM = 5.0                  # the default grasp height: the low end of a pick / put-down
 
 
 def _level(he, ref, box, step, dz_mm, cap_q, cap_xy):
@@ -88,10 +90,12 @@ def build(he, step_mm=STEP_MM, log=print):
                 path[i, j] = ok[i, j] and _line_ok(ok, i0, j0, i, j)              # straight across from where the arm stands (leg 2)
         grids.append(path)
         log("  +%d mm: %d of %d cells reachable by a straight move from the capture position" % (dz, path.sum(), path.size))
-    code = np.where(grids[0], 2, np.where(grids[1], 1, 0))
+    _xs, _ys, low, _z = _level(he, ref, box, step_mm, GRASP_MM, cap_q, cap_xy)        # straight down there (no sideways move at this height)
+    log("  +%d mm: %d cells reachable (grasp height)" % (GRASP_MM, low.sum()))
+    code = np.where(grids[0] & low, 2, np.where(grids[1] & low, 1, 0))
     return {"saved": he.get("saved"), "built": __import__("datetime").datetime.now().isoformat(timespec="seconds"), "step_mm": step_mm,
             "x0_mm": round(float(xs[0]) * 1000, 1), "y0_mm": round(float(ys[0]) * 1000, 1), "nx": int(len(xs)), "ny": int(len(ys)),
-            "heights_mm": list(HEIGHTS_MM), "code": code.astype(int).tolist(),
+            "heights_mm": list(HEIGHTS_MM), "grasp_mm": GRASP_MM, "code": code.astype(int).tolist(),
             "note": "2 = reachable at +100 mm, 1 = only lower (down to +80 mm), 0 = not reachable; nominal UR3e kinematics, TCP 25/0/200, REF orientation"}
 
 

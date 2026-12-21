@@ -4,7 +4,7 @@
     .venv\\Scripts\\python -m or_dashboard --no-robot      camera and model only (nothing listens on 50007)
 
 Use the vision venv (it has pyrealsense2, OpenCV and ultralytics). Open http://localhost:8080 .
-Stage 1: the control page only LOOKS. Port 50007 has one owner: this program, or robot/gripper_test.py - never both.
+The main page can MOVE THE ARM (click-to-move / pick, robot script v9); `--dry-run` computes and shows everything but sends nothing. Port 50007 has one owner: this program, or robot/gripper_test.py - never both.
 (The old robot-mode /collect with the Eyes camera: python -m or_dashboard.legacy_robot_collect)
 """
 import argparse
@@ -72,11 +72,12 @@ def parser():
     ap.add_argument("--robot-port", type=int, default=50007, help="port the robot connects to (default 50007)")
     ap.add_argument("--dash-port", type=int, default=29999, help="robot status server port (default 29999)")
     ap.add_argument("--no-robot", action="store_true", help="do not listen on 50007 and do not talk to the robot")
+    ap.add_argument("--dry-run", action="store_true", help="test mode: the main page computes and shows every move but sends nothing to the arm")
     ap.add_argument("--calib-dir", default=None, help=argparse.SUPPRESS)          # developer / tests: another data/calib folder
     ap.add_argument("--capture-pose", default=None, help=argparse.SUPPRESS)      # developer / tests: another capture_pose.json
     ap.add_argument("--no-pose-gate", action="store_true",
-                    help="developer: use every camera frame even when the arm is not at the saved capture pose "
-                         "(default: the wrist camera's frames count only at data/calib/capture_pose.json, within 0.1 deg)")
+                    help="developer: /calib uses every camera frame even when the arm is not at the saved capture pose "
+                         "(default: /calib's frames count only at data/calib/capture_pose.json, within 0.1 deg)")
     # developer only, hidden from --help: --camera replay plays saved pictures (read only) instead of the RealSense
     ap.add_argument("--camera", choices=("usb", "replay"), default="usb", help=argparse.SUPPRESS)
     ap.add_argument("--replay-folder", default=REPLAY_ROOT, help=argparse.SUPPRESS)
@@ -143,17 +144,23 @@ def build(argv=None):
         raise SystemExit("REFUSED TO START: %s" % e)
     ip = a.robot_ip or robot_ip_from_env() or ROBOT_IP
 
-    page_cam = cam                                          # what the detector and the page see; /collect keeps the raw camera
-    capture = None
-    if a.camera != "replay" and cam.alive() and not a.no_pose_gate:
+    # The wrist camera sees from ANY pose (eye-in-hand). The detector and every target use only pictures taken while the arm stood
+    # still, each with the robot pose of that moment; the page shows the live camera. /calib keeps its own capture-pose gate.
+    page_cam, capture, still, rtde, calib_gate = cam, None, None, None, None
+    if a.camera != "replay" and cam.alive():
         from .camera.pose_gate import ArmPose, PoseGate, TOL_DEG, load_capture
+        from .camera.rtde_pose import RtdePose
+        from .camera.still_gate import StillGate
+        rtde = RtdePose(ip, log=say).start()                                   # outputs only: nothing can be written to the robot
+        page_cam = still = StillGate(cam, rtde).start()
+        say("camera: works from any arm pose; pictures count only while the arm is still (reads the robot on %s:30004, read only)" % ip)
         capture = load_capture(a.capture_pose or paths.CAPTURE_POSE)
         if capture is None:
-            say("pose gate: OFF - no capture pose saved yet (python -m or_dashboard.tools.capture_pose save)")
-        else:
-            page_cam = PoseGate(cam, ArmPose(ip).start(), capture).start()
-            say("pose gate: ON - frames count only within %.2f deg of the capture pose saved %s (reads the robot on %s:30013, read only)"
-                % (TOL_DEG, capture.get("saved"), ip))
+            say("/calib and click-to-move: OFF - no capture pose saved yet (python -m or_dashboard.tools.capture_pose save)")
+        elif not a.no_pose_gate:
+            calib_gate = PoseGate(cam, ArmPose(ip).start(), capture).start()
+            say("/calib: frames count only within %.2f deg of the capture pose saved %s" % (TOL_DEG, capture.get("saved")))
+
     loop = DetectionLoop(page_cam, detector)
 
     robot = gripper = None
@@ -166,22 +173,32 @@ def build(argv=None):
     thresholds = Thresholds(os.path.join(a.data, "thresholds.json"))
     if thresholds.error:
         say(thresholds.error)
+    calib_dir = a.calib_dir or paths.CALIB_DIR
     app = ControlApp(page_cam, loop, detector, robot=robot, gripper=gripper,
-                     calib_path=os.path.join(a.calib_dir or paths.CALIB_DIR, HAND_EYE_FILE),
-                     calib_legacy_path=os.path.join(a.calib_dir or paths.CALIB_DIR, "camera_to_robot_usb.json"),
+                     calib_path=os.path.join(calib_dir, HAND_EYE_FILE),
+                     calib_legacy_path=os.path.join(calib_dir, "camera_to_robot_usb.json"),
                      replay=a.camera == "replay", log=say,
-                     weights_dir=a.weights_dir, thresholds=thresholds,
+                     weights_dir=a.weights_dir, thresholds=thresholds, live=cam,
                      loader=None if a.no_model else (lambda path: YoloDetector(path, conf=a.conf, say=say)))
+    app.closers += [x for x in (still, rtde, calib_gate, None if calib_gate is None else calib_gate.arm) if x is not None]
 
-    if capture is not None and page_cam is not cam:     # the pose gate is on: the /calib page (camera -> robot calibration)
+    if calib_gate is not None:                          # the /calib page (camera -> robot calibration), at the capture pose
         from .calib import CalibApp
-        app.calib = CalibApp(page_cam, page_cam.arm, capture, a.calib_dir or paths.CALIB_DIR, robot=robot, log=say)
-        # click-to-move on the main page (robot script v9). DRY-RUN is on at every start. The STOP channel (port 50008) only exists with
-        # the robot link; without it (--no-robot) the page can still compute and show everything.
+        app.calib = CalibApp(calib_gate, calib_gate.arm, capture, calib_dir, robot=robot, log=say)
+
+    if capture is not None and still is not None:       # click-to-move / pick on the main page (robot script v9)
         from .arm_move import ArmMove, StopChannel
+        from .viewpose import store_flange_cam
+        hand_eye = os.path.join(calib_dir, HAND_EYE_FILE)
+        try:
+            store_flange_cam(hand_eye, log=say)              # the camera-to-flange transform, computed once
+        except (OSError, ValueError) as e:
+            say("calibration: no camera-to-flange transform stored (%s)" % e)
         stop_ch = StopChannel(ip, log=say).start() if robot is not None else None
-        app.arm_move = ArmMove(page_cam, capture, os.path.join(a.calib_dir or paths.CALIB_DIR, HAND_EYE_FILE), robot=robot, stop_channel=stop_ch,
-                               log=say, log_path=os.path.join(a.data, "arm_commands.jsonl"), tools=app.shown_tools)
+        app.arm_move = ArmMove(page_cam, capture, hand_eye, robot=robot, stop_channel=stop_ch, log=say,
+                               log_path=os.path.join(a.data, "arm_commands.jsonl"), tools=app.shown_tools, dry_run=a.dry_run,
+                               grip_probe=None if gripper is None else gripper.state)
+        loop.full_frame = app.arm_move.full_frame           # the training crop only in the capture view
 
     if cam.alive():                                    # /collect and /usb need a real stream
         from .collect.usb import UsbCollector
@@ -213,11 +230,16 @@ def banner(a, app):
     out = []
     if arm is not None:
         live = app.robot is not None
-        out.append("Dashboard running - the main page CAN MOVE THE ARM (click-to-move, robot script v9). DRY-RUN IS ON at start: nothing is sent until you turn it off on the page%s%s"
-                   % ("" if live else " (this run has no robot link: --no-robot, so it can only compute and show)", dev))
-        out.append("  control page:  http://localhost:%d/   (click a spot -> the arm goes ABOVE it; click a tool -> PICK it; 3 s countdown; red STOP / Space; the tablet e-stop is the real stop)" % a.port)
+        if arm.dry_run:
+            state = "Started with --dry-run: nothing is sent to the arm"
+        elif live:
+            state = "LIVE: a click on the picture MOVES the arm after 2 s"
+        else:
+            state = "This run has no robot link (--no-robot), so nothing can be sent"
+        out.append("Dashboard running - the main page CAN MOVE THE ARM (robot script v9). %s%s" % (state, dev))
+        out.append("  control page:  http://localhost:%d/   (tool -> pick; empty spot -> put down / look closer; STOP = Space; the tablet e-stop is the real stop)" % a.port)
     else:
-        out.append("Dashboard running (looks only: click-to-move needs the pose gate, so nothing on this run can move the arm)%s" % dev)
+        out.append("Dashboard running (looks only: click-to-move needs the camera and a saved capture pose, so nothing on this run can move the arm)%s" % dev)
         out.append("  control page:  http://localhost:%d/" % a.port)
     out.append("  collect data:  http://localhost:%d/collect" % a.port)
     if app.calib is not None:

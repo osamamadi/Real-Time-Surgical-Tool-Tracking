@@ -39,31 +39,26 @@
       <img id="video" alt="" aria-label="Live colour picture from the camera" src="/control/frame.jpg">
       <svg id="over" aria-hidden="true"></svg>
       <span class="recon" id="recon" hidden>reconnecting</span>
-      <p class="paused" id="paused" hidden>Waiting for the arm to reach the capture pose</p>
-      <figcaption id="cap"></figcaption>
+      <span class="moving" id="moving" hidden>moving</span>
+      <p class="viewwarn" id="viewwarn" role="status" hidden></p>
     </figure>
     <aside class="side">
+      <section class="arm" id="arm" hidden aria-label="Arm controls">
+        <button type="button" class="stopbtn" id="arm-stop" hidden aria-label="STOP the arm (Space)">STOP<small>Space</small></button>
+        <p class="arm-status" id="arm-status" role="status" aria-live="polite" data-kind="ok">Ready</p>
+        <div class="arm-row">
+          <button type="button" class="arm-btn" id="arm-grip" disabled>Open</button>
+          <span class="arm-grip-state" id="arm-grip-state">gripper: unknown</span>
+        </div>
+        <div class="arm-row">
+          <button type="button" class="arm-btn" id="arm-home" disabled>Home</button>
+          <label class="arm-dz">Grasp height <input type="number" id="arm-dz" min="3" max="60" step="1" value="5" inputmode="numeric"> mm</label>
+        </div>
+      </section>
       <section class="tally" aria-labelledby="count-h">
         <h2 id="count-h">On the table <span class="updating" id="updating" hidden>updating</span></h2>
         <p class="total"><span id="total">0</span><span class="unit" id="total-unit">tools</span></p>
         <ul class="rows" id="rows" aria-live="polite"></ul>
-      </section>
-      <section class="arm" id="arm" hidden aria-labelledby="arm-h">
-        <h2 id="arm-h">Move the arm</h2>
-        <p class="arm-warn" id="arm-warn">This page can MOVE THE ARM. Keep the tablet e-stop in reach: it is the real safety stop.</p>
-        <label class="arm-dry"><input type="checkbox" id="arm-dry" checked> Dry-run (compute and show, send nothing)</label>
-        <p class="arm-mode" id="arm-mode"></p>
-        <p class="arm-hint" id="arm-hint" role="status"></p>
-        <p class="arm-how" id="arm-how">Click a detected tool to PICK it, or an empty spot to go above it. The arm must stand at the capture pose.</p>
-        <label class="arm-dz">Grasp height <input type="number" id="arm-dz" min="3" max="60" step="1" value="10" inputmode="numeric"> mm above the table (3-60)</label>
-        <p class="arm-target" id="arm-target"></p>
-        <div class="arm-row"><button type="button" id="arm-cancel" hidden>Cancel</button></div>
-        <div class="arm-row"><button type="button" id="arm-place" disabled>Place back</button><button type="button" id="arm-home" disabled>Home</button><button type="button" id="arm-lower" disabled title="for tests">Lower</button></div>
-        <div class="arm-row"><button type="button" id="arm-open" disabled>Open</button><button type="button" id="arm-close" disabled>Close</button><span class="arm-grip" id="arm-grip"></span></div>
-        <p class="arm-live" id="arm-live"></p>
-        <p class="arm-result" id="arm-result" role="status" aria-live="polite"></p>
-        <p class="arm-legend" id="arm-legend" hidden><span class="sw red"></span> out of reach <span class="sw orange"></span> only at a lower height <span class="sw grey"></span> outside the allowed area</p>
-        <p class="arm-last" id="arm-last"></p>
       </section>
       <section class="thr">
         <button type="button" class="thr-btn" id="thr-btn" aria-expanded="false" aria-controls="thr-panel">Thresholds</button>
@@ -76,7 +71,6 @@
     </aside>
   </main>
 </div>
-<button type="button" class="stopbtn" id="arm-stop" hidden aria-label="STOP the arm (Space)">STOP<small>Space</small></button>
 <script src="/static/control.js"></script>
 </body>
 </html>

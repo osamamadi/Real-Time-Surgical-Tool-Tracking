@@ -81,8 +81,10 @@ class ControlApp:
     camera = None                      # server.py: the old Eyes picture route stays off
 
     def __init__(self, camera, loop, detector, robot=None, gripper=None, calib_path=None, usb=None, collector=None,
-                 replay=False, log=print, weights_dir=None, loader=None, thresholds=None, calib_legacy_path=None):
+                 replay=False, log=print, weights_dir=None, loader=None, thresholds=None, calib_legacy_path=None, live=None):
         self.cam, self.loop, self.detector = camera, loop, detector
+        self.live = live if live is not None else camera        # the picture on the page (also while the arm moves); `camera`: still pictures only
+        self.closers = []                                       # other things with close(): the still gate, the robot pose stream
         self.robot, self.gripper = robot, gripper
         self.calib_path = calib_path             # data/calib/hand_eye.json: the one calibration the page reads
         self.calib_legacy_path = calib_legacy_path       # the old camera_to_robot_usb.json: only a fallback, always with a warning
@@ -225,8 +227,17 @@ class ControlApp:
         """The newest detections that pass their threshold, WITH their masks (click-to-pick needs them; never sent to the page)."""
         if self.loop is None or not hasattr(self.loop, "detections"):
             return []
-        dets, _seq = self.loop.detections()
+        dets, seq = self.loop.detections()
+        if self._other_view(seq):
+            return []                                            # detections from before the arm moved: another view
         return [d for d in dets if self.thresholds.passes(d.class_name, d.score)]
+
+    def _moving(self):
+        return hasattr(self.cam, "status") and not self.cam.status()["still"]
+
+    def _other_view(self, det_seq):
+        """True if the arm moves now, or the detections are from before its latest movement."""
+        return self._moving() or (bool(det_seq) and det_seq < getattr(self.cam, "still_since_seq", 0))
 
     def overlay(self, f, det):
         """How the masks relate to the newest frame: lag_s = newest frame time - the detected frame's time.
@@ -252,12 +263,16 @@ class ControlApp:
         return self._cal_cache[1]
 
     def state(self):
-        f = self.cam.newest()
+        f = self.live.newest()
         det = self.loop.result()
         now = time.time()
         shown, counts = self.visible(det)
         det = dict(det, detections=shown, counts=counts)
         ov = self.overlay(f, det)
+        if self._other_view(det.get("seq")):
+            ov = dict(ov, cleared=True)                         # no boxes from another view; the count stays ("updating")
+        arm = self.arm_move.state() if self.arm_move is not None else {"enabled": False}
+        view = arm.get("view") or {"moving": self._moving(), "warning": "", "have_pose": False}
         return {"time": now, "replay": self.replay,
                 "chips": [self._chip_robot(), self._chip_camera(), self._chip_model()],
                 "frame": {"seq": f.seq if f else 0, "age_s": round(now - f.t, 2) if f else None,
@@ -265,15 +280,15 @@ class ControlApp:
                 "fps": round(self.cam.fps, 1) if self.cam.alive() else 0,
                 "detections": det, "counts": counts, "total": sum(c["n"] for c in counts),
                 "detections_age_s": round(now - det["t"], 2) if det["t"] else None,
-                "arm": self.cam.pose_status() if hasattr(self.cam, "pose_status") else {"enabled": False, "at_pose": True},
+                "view": view,
                 "overlay": ov, "updating": ov["stale"] or ov["cleared"],
                 "thresholds": self.thresholds.to_json(), "motion": False, "calibration": self.calibration(),
-                "arm_move": self.arm_move.state() if self.arm_move is not None else {"enabled": False}}
+                "arm_move": arm}
 
     # ------------------------------------------------------------------ pictures
     def jpeg(self, quality=80):
         import cv2
-        f = self.cam.newest()
+        f = self.live.newest()
         return cv2.imencode(".jpg", f.color, [cv2.IMWRITE_JPEG_QUALITY, quality])[1].tobytes() if f is not None else None
 
     def _stream(self, h, max_fps=15.0):
@@ -286,12 +301,12 @@ class ControlApp:
         seq, last = 0, 0.0
         try:
             while True:
-                f = self.cam.wait_new(seq, timeout=1.0)
+                f = self.live.wait_new(seq, timeout=1.0)
                 if f is None:
-                    if not self.cam.alive():
+                    if not self.live.alive():
                         return
-                    f = self.cam.newest()                 # nothing new (e.g. the arm is off the capture pose): repeat the last
-                    if f is None or time.time() - last < 1.0:      # good picture once a second, so the page never sees a dead stream
+                    f = self.live.newest()                # nothing new: repeat the last
+                    if f is None or time.time() - last < 1.0:      # picture once a second, so the page never sees a dead stream
                         continue
                 else:
                     seq = f.seq
@@ -364,7 +379,7 @@ class ControlApp:
 
     # ------------------------------------------------------------------ lifecycle
     def shutdown(self):
-        for part in (self.loop, self.gripper, self.robot, getattr(getattr(self, "arm_move", None), "stop_ch", None)):
+        for part in [self.loop, self.gripper, self.robot, getattr(getattr(self, "arm_move", None), "stop_ch", None)] + self.closers:
             try:
                 if part is not None:
                     part.close()
