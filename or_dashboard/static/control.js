@@ -147,14 +147,31 @@
     if (n) shape(svg, "rect", { x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1] }, "nodepth");
     if (reach.red) shape(svg, "path", { d: reach.red }, "reach");
   }
+  var refused = null;                                      // a refused plan stays on the picture for a moment: it shows WHY
   function armTarget(svg) {
-    if (!planInfo) return;
-    var p = planInfo.plan, u = p.pixel[0], v = p.pixel[1];
-    if (p.jaw_px) shape(svg, "line", { x1: p.jaw_px[0][0], y1: p.jaw_px[0][1], x2: p.jaw_px[1][0], y2: p.jaw_px[1][1] },
-                        "jawline" + (p.warnings && p.warnings.some(function (w) { return w.indexOf("ALONG") >= 0; }) ? " warn" : ""));
-    shape(svg, "circle", { cx: u, cy: v, r: 22 }, "target");
+    if (refused && performance.now() > refused.until) refused = null;
+    var p = planInfo ? planInfo.plan : (refused && refused.plan);
+    if (!p) return;
+    drawPlan(svg, p.draw);
+    var u = p.pixel[0], v = p.pixel[1];
+    shape(svg, "circle", { cx: u, cy: v, r: 9 }, "target");
+    [[-15, 0, -5, 0], [5, 0, 15, 0], [0, -15, 0, -5], [0, 5, 0, 15]].forEach(function (d) {
+      shape(svg, "line", { x1: u + d[0], y1: v + d[1], x2: u + d[2], y2: v + d[3] }, "target");
+    });
+    if (!planInfo) return;                                 // the countdown sits beside the target, so fingertips and contacts stay visible
+    var x = u > 580 ? u - 34 : u + 34, y = v < 50 ? v + 34 : v - 34;
     var left = Math.max(1, Math.ceil(p.countdown_s - (performance.now() - planInfo.t0) / 1000));
-    shape(svg, "text", { x: u, y: v + 9 }, "count").textContent = String(left);
+    shape(svg, "circle", { cx: x, cy: y, r: 17 }, "badge");
+    shape(svg, "text", { x: x, y: y + 8 }, "count").textContent = String(left);
+  }
+  function line(svg, l, cls) { shape(svg, "line", { x1: l[0][0], y1: l[0][1], x2: l[1][0], y2: l[1][1] }, cls); }
+  function drawPlan(svg, d) {                              // one layer for every tool: what the server says the robot will really do
+    if (!d) return;
+    (d.pads || []).forEach(function (q) { shape(svg, "polygon", { points: q.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "pad"); });
+    if (d.axis) line(svg, d.axis, "axis");
+    if (d.jaw) line(svg, d.jaw, "jawline" + (d.jaw_warn ? " warn" : ""));
+    (d.contacts || []).forEach(function (c) { shape(svg, "circle", { cx: c[0], cy: c[1], r: 3 }, "contact"); });
+    if (d.turn) shape(svg, "text", { x: Math.min(d.at[0] + 16, 470), y: Math.min(d.at[1] + 30, 470) }, "turnlab").textContent = d.turn;
   }
   function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
     var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;
@@ -170,11 +187,15 @@
     if (A.moving || A.gripping || countingDown() || armBusy || (S && S.view && S.view.moving)) return;    // clicks are paused
     var xy = pictureXY(e);
     if (!xy) return;
-    armBusy = true; setStatus({ text: "Measuring...", kind: "busy" });
+    armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" });
     armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value }).then(function (r) {
       armBusy = false;
       answered(r);
-      if (!r.ok || !r.plan || !r.plan.allowed) { planInfo = null; redraw(); return; }
+      if (!r.ok || !r.plan || !r.plan.allowed) {
+        planInfo = null;
+        if (r.ok && r.plan) { refused = { plan: r.plan, until: performance.now() + 3000 }; setTimeout(redraw, 3100); }
+        redraw(); return;
+      }
       planInfo = { plan: r.plan, t0: performance.now() };
       countTimer = setInterval(armTick, 100);
       armTick();
@@ -194,7 +215,7 @@
     });
   }
   function armStop() {
-    stopCount(); planInfo = null; redraw();
+    stopCount(); planInfo = null; refused = null; redraw();
     armPost("/api/arm/stop", {}).then(function (r) { answered(r, "STOP not sent - use the e-stop on the tablet"); });
   }
   $("arm-stop").addEventListener("click", armStop);

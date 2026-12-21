@@ -61,6 +61,8 @@ class StillCam:
         self.shift_mm = [0.0, 0.0, 0.0]
         self.tcp_offset = list(TCP_OFFSET)
         self.tcp = list(TCP_AT_CAPTURE)
+        self.q = list(CAPTURE_FULL["joints_rad"])        # the joints the path checks start from
+        self.color = None                                # a picture to show (None: black)
 
     def flange(self):
         tcp = list(self.tcp)
@@ -78,7 +80,8 @@ class StillCam:
         return self.streaming
 
     def newest(self):
-        return types.SimpleNamespace(seq=self.seq, t=time.time() - self.age, color=np.zeros((480, 640, 3), np.uint8), depth_mm=self.depth,
+        return types.SimpleNamespace(seq=self.seq, t=time.time() - self.age, depth_mm=self.depth, q=list(self.q),
+                                     color=np.zeros((480, 640, 3), np.uint8) if self.color is None else self.color,
                                      intr=dict(INTR), flange=self.flange() if self.pose_known else None, tcp_offset=list(self.tcp_offset))
 
     def wait_new(self, after_seq, timeout=3.0):
@@ -153,7 +156,8 @@ class Base(unittest.TestCase):
         self.arm = self.make_arm()
 
     def make_arm(self, **kw):
-        args = dict(robot=self.link, stop_channel=self.stop, log=lambda s: None, log_path=os.path.join(self.tmp, "arm.jsonl"), countdown_s=0.15)
+        args = dict(robot=self.link, stop_channel=self.stop, log=lambda s: None, log_path=os.path.join(self.tmp, "arm.jsonl"), countdown_s=0.15,
+                    dry_run=False)                       # these tests are about the live flow; dry run is the default and tested on its own
         args.update(kw)
         return AM.ArmMove(self.cam, CAPTURE_FULL, self.path, **args)
 
@@ -263,7 +267,7 @@ class Plan(Base):
         self.cam.tcp = TCP_AT_CAPTURE[:3] + [2.45, 2.0, -0.0857]                    # freedrive: the gripper no longer points down
         with self.assertRaisesRegex(AM.ArmError, "orientation"):
             self.arm.plan(320, 240)
-        self.assertEqual(self.status(), "The gripper is tilted - press Home")
+        self.assertEqual(self.status(), "The gripper is turned or tilted - press Home")
         self.cam.tcp = list(TCP_AT_CAPTURE)
         self.cam.tcp_offset = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]                        # another TCP chosen on the tablet
         with self.assertRaisesRegex(AM.ArmError, "active TCP"):
@@ -306,8 +310,8 @@ class Plan(Base):
 
 
 class Go(Base):
-    def test_live_at_start_and_the_dry_run_flag_sends_nothing(self):
-        self.assertFalse(self.arm.dry_run)
+    def test_dry_run_is_the_default_and_sends_nothing(self):
+        self.assertTrue(AM.ArmMove(self.cam, CAPTURE_FULL, self.path, log=lambda s: None).dry_run)          # live only when asked for
         self.assertEqual(self.status(), "Ready")
         self.arm = self.make_arm(dry_run=True, robot=None, stop_channel=None)
         self.assertEqual(self.status(), "Dry run - Ready")

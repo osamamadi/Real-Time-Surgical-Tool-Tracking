@@ -20,7 +20,7 @@ from or_dashboard.tests.test_arm_move import (CAPTURE_FULL, GOOD_SCRIPT, Base, F
                                               on_table, wait_until)
 from or_dashboard.tests.test_calib import INTR                   # noqa: E402
 
-PICK_SCRIPT = GOOD_SCRIPT + "-pick-put"
+PICK_SCRIPT = GOOD_SCRIPT + "-pick-put-rot"
 REF = [2.1774, 2.2573, -0.0857]
 T = np.array(hand_eye_doc()["T_base_cam"])
 TABLE_Z = -14.14
@@ -332,7 +332,7 @@ class Http(ArmHttp):
 
     def test_the_page_sends_the_toggle_word_for_the_state_it_shows(self):
         js = self.req("GET", "/static/control.js")[1].decode()
-        for needle in ("jaw_px", "arm-dz", "/api/arm/gripper", 'closed === false ? "GRIP" : "RELEASE"'):
+        for needle in ("d.jaw", "d.pads", "d.axis", "d.contacts", "d.turn", "arm-dz", "/api/arm/gripper", 'closed === false ? "GRIP" : "RELEASE"'):
             self.assertIn(needle, js)
 
 

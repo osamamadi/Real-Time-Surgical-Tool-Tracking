@@ -73,10 +73,15 @@ body { overflow: auto; }
 #over.late .poly { fill-opacity: .08; stroke-opacity: .5; stroke-dasharray: 6 5; }
 #over .reach { fill: rgba(255, 70, 70, .16); stroke: none; }
 #over .nodepth { fill: rgba(150, 150, 150, .14); stroke: none; }
-#over .jawline { stroke: #35e0ff; stroke-width: 3; vector-effect: non-scaling-stroke; fill: none; }
+#over .jawline { stroke: #35e0ff; stroke-width: 3; vector-effect: non-scaling-stroke; fill: none; }        /* where the fingers close */
 #over .jawline.warn { stroke: #ffb020; }
-#over .target { fill: rgba(0, 0, 0, .45); stroke: #ffb020; stroke-width: 3; vector-effect: non-scaling-stroke; }
-#over .count { fill: #fff; font: 800 26px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+#over .axis { stroke: #ffd400; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; fill: none; }    /* the tool's long axis */
+#over .pad { fill: rgba(46, 230, 46, .28); stroke: #2ee62e; stroke-width: 2; vector-effect: non-scaling-stroke; }          /* fingertips */
+#over .contact { fill: #ffe600; stroke: #000; stroke-width: 1; }                                                            /* expected contacts */
+#over .turnlab { fill: #fff; font: 800 15px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+#over .target { fill: none; stroke: #ff5b3b; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#over .badge { fill: rgba(0, 0, 0, .7); stroke: #ffb020; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#over .count { fill: #fff; font: 800 22px system-ui, sans-serif; text-anchor: middle; }
 
 /* ---- the count: the main thing ---- */
 .side { display: flex; flex-direction: column; gap: 10px; }
