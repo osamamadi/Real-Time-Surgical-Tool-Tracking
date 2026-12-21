@@ -314,9 +314,10 @@ class Http(ArmHttp):
     def test_the_page_has_the_new_controls(self):
         html = self.req("GET", "/")[1].decode()
         js = self.req("GET", "/static/control.js")[1].decode()
-        for needle in ('id="arm-open"', 'id="arm-close"', 'id="arm-place"', 'id="arm-dz"', 'value="10"', 'id="arm-grip"', 'id="arm-stop"'):
+        for needle in ('id="arm-open"', 'id="arm-close"', 'id="arm-place"', 'id="arm-dz"', 'value="10"', 'id="arm-grip"', 'id="arm-stop"',
+                       'id="arm-hint"'):
             self.assertIn(needle, html)
-        for needle in ("jaw_px", "MISSED", "arm-dz", "/api/arm/gripper", "/api/arm/place"):
+        for needle in ("jaw_px", "MISSED", "arm-dz", "/api/arm/gripper", "/api/arm/place", "Home would send NOTHING"):
             self.assertIn(needle, js)
 
 

@@ -472,6 +472,39 @@ class ReachMap(Base):
         self.assertTrue(self.arm.state()["reach_available"])
 
 
+class HomeJoints(Base):
+    """After "OK HOME" the gate said J4 0.69 deg off: the reply now carries the final joints and the PC compares them with capture_pose.json."""
+
+    def home(self, reply):
+        self.arm.set_dry_run(False)
+        self.link.reply = reply
+        lines = []
+        self.arm.log = lines.append
+        self.arm.home()
+        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        return self.arm.state()["last"], lines
+
+    def joints(self, **off):
+        q = list(CAPTURE_FULL["joints_deg"])
+        for k, v in off.items():
+            q[int(k[1]) - 1] += v
+        return ",".join("%.6g" % v for v in q)
+
+    def test_final_joints_are_parsed_compared_and_logged(self):
+        last, lines = self.home((True, "OK HOME q=%s err_deg=6.3e-15 hb_max=0" % self.joints()))
+        self.assertEqual((last["ok"], last["off_capture_deg"]), (True, 0.0))
+        self.assertEqual(len(last["final_q_deg"]), 6)
+        self.assertTrue(any("HOME ended at q = -72.580, -92.670, 41.600" in ln and "pose gate allows 0.1" in ln for ln in lines), lines)
+
+    def test_the_worst_joint_is_named_and_a_full_turn_does_not_count(self):
+        last, _ = self.home((False, "ERR HOME not_at_capture_pose err_deg=0.69 q=%s hb_max=0" % self.joints(j4=0.69, j6=-360.0)))
+        self.assertEqual((last["off_capture_deg"], last["off_joint"], last["ok"]), (0.69, "J4", False))
+
+    def test_a_reply_without_joints_is_fine_too(self):
+        last, _ = self.home((True, "OK HOME hb_max=0"))                              # the older script
+        self.assertNotIn("final_q_deg", last)
+
+
 class Http(Base):
     def setUp(self):
         super().setUp()
@@ -527,6 +560,67 @@ class Http(Base):
         self.assertNotIn("Nothing on this page moves the arm", html + js)
         self.assertIn('e.code === "Space"', js)
         self.assertIn("/api/arm/stop", js)
+
+
+class SlowMove(unittest.TestCase):
+    """At a low speed slider a move takes minutes: the PC must not give up (and send STOP) while the robot answers its keep-alive."""
+
+    def setUp(self):
+        port = free_port()
+        self.link = RobotLink("127.0.0.1", port=port, dash_port=free_port(), bind="127.0.0.1", poll_every=60, ping_every=600).start()
+        self.robot = socket.create_connection(("127.0.0.1", port), timeout=5)
+        self.robot.sendall(("HELLO test.urp ready %s\n" % GOOD_SCRIPT).encode())
+        self.assertTrue(wait_until(lambda: self.link.conn is not None and self.link.version))
+        self.robot.settimeout(0.05)
+
+    def tearDown(self):
+        self.robot.close()
+        self.link.close()
+
+    def play(self, lines_before, answer_pings_for, then=None, **kw):
+        """send HOME; the fake robot sends lines_before, answers PINGs for answer_pings_for seconds, then sends `then`."""
+        res = {}
+        t = threading.Thread(target=lambda: res.update(r=self.link.motion("HOME", **kw)))
+        t.start()
+        self.assertTrue(wait_until(lambda: self.recv_some() is not None))
+        for ln in lines_before:
+            self.robot.sendall((ln + "\n").encode())
+        pings, end = 0, time.time() + answer_pings_for
+        while time.time() < end and t.is_alive():
+            got = self.recv_some()
+            if got and b"<PING>" in got:
+                pings += got.count(b"<PING>")
+                self.robot.sendall(b"OK PING %s\n" % GOOD_SCRIPT.encode())
+        if then:
+            self.robot.sendall((then + "\n").encode())
+        t.join(5)
+        return res.get("r"), pings
+
+    def recv_some(self):
+        try:
+            return self.robot.recv(200) or None
+        except socket.timeout:
+            return None
+
+    def test_a_move_longer_than_the_silence_limit_is_kept_alive(self):
+        r, pings = self.play(["STEP Arm -> capture pose"], 1.6, then="OK HOME q=1,2,3,4,5,6 hb_max=0", timeout=0.6, keepalive=0.2)
+        self.assertEqual(r, (True, "OK HOME q=1,2,3,4,5,6 hb_max=0"))             # 1.6 s of moving with a 0.6 s silence limit
+        self.assertGreaterEqual(pings, 3)
+
+    def test_a_silent_robot_is_still_given_up_on(self):
+        r, _ = self.play(["STEP Arm -> capture pose"], 0.0, timeout=0.5, keepalive=0.2)
+        self.assertFalse(r[0])
+        self.assertIn("no answer: the robot was silent", r[1])
+
+    def test_a_late_ping_answer_from_the_last_command_does_not_count_as_a_first_reply(self):
+        r, pings = self.play(["OK PING %s" % GOOD_SCRIPT], 0.0, timeout=30, first_reply_timeout=0.5, keepalive=0.2)
+        self.assertEqual(r[0], False)
+        self.assertIn("no reply from the robot", r[1])
+        self.assertEqual(pings, 0)                                                   # no keep-alive before the robot has answered
+
+    def test_the_whole_wait_is_still_capped(self):
+        r, _ = self.play(["STEP Arm -> capture pose"], 2.0, timeout=0.6, keepalive=0.2, max_total=0.8)
+        self.assertEqual(r, (False, "no answer within 0 s"))
 
 
 class Wire(unittest.TestCase):

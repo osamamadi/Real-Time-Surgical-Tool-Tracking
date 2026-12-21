@@ -229,7 +229,7 @@ global BOX_X_LO = -0.5221
 global BOX_X_HI = -0.1739
 global BOX_Y_LO = -0.0811
 global BOX_Y_HI = 0.2706            # XY bounding box of the calibration's robot points + 30 mm (m)
-global CAP_Q    = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]   # the capture pose (rad)
+global CAP_Q    = [-1.26675997, -1.61739313, 0.72605173, -0.65031492, -1.51860749, 4.98151701]   # the capture pose (rad): capture_pose.json
 global TCP_OFF  = [0.025, 0.0, 0.2]   # the active TCP offset the calibration was made with (m)
 # END HAND_EYE CONSTANTS
 
@@ -261,7 +261,7 @@ global RQ_MISS_POS = 225      # a gripper closed this far holds nothing
 global XY_TOL    = 0.003      # m, "arrived" and "at the above point"
 global Z_TOL     = 0.005      # m
 global ORIENT_TOL = 0.05      # rad (about 3 deg): the arm must already stand in REF orientation (it never turns by itself)
-global JOINT_TOL = 0.01       # rad, HOME "arrived"
+global JOINT_TOL = 0.00035    # rad (0.02 deg): HOME ends AT the capture joints (the pose gate allows 0.1 deg)
 global TCP_TOL   = 0.0005     # m, the active TCP offset must equal TCP_OFF within this
 global HB_MAX    = 8          # STOP-channel silence (loop turns of about 0.1-0.6 s): after this a move is stopped
 global HB_OK     = 4          # ... and no move STARTS when it is already more than this silent
@@ -906,6 +906,31 @@ def do_lower():
   end
 end
 
+# the largest difference (rad) between the joints and the target mv_q, read once the arm is at rest (waits at most 2 s for that)
+def home_error():
+  he_t = 0
+  while not is_steady() and he_t < 100:
+    sleep(0.02)
+    he_t = he_t + 1
+  end
+  he_q = get_actual_joint_positions()
+  he_e = 0.0
+  he_j = 0
+  while he_j < 6:
+    if norm(he_q[he_j] - mv_q[he_j]) > he_e:
+      he_e = norm(he_q[he_j] - mv_q[he_j])
+    end
+    he_j = he_j + 1
+  end
+  return he_e
+end
+
+# where the arm is now, joint by joint in degrees: " q=j1,j2,j3,j4,j5,j6"
+def joints_text():
+  jt_q = get_actual_joint_positions()
+  return str_cat(str_cat(str_cat(str_cat(str_cat(str_cat(" q=", r2d(jt_q[0])), str_cat(",", r2d(jt_q[1]))), str_cat(",", r2d(jt_q[2]))), str_cat(",", r2d(jt_q[3]))), str_cat(",", r2d(jt_q[4]))), str_cat(",", r2d(jt_q[5])))
+end
+
 def do_home():
   cmd_begin(Z_LOW)
   ho_r = arm_pre(0)
@@ -971,21 +996,24 @@ def do_home():
     st[S_ABOVE] = 0
     say(str_cat(str_cat(str_cat("STEP Arm -> capture pose ch=", st[S_CH]), str_cat(" hb_age=", st[S_AGE])), str_cat(" rise_to_z=", ho_h * 1000.0)))
     if arm_run(pl[0], 1) == 1:                       # HOME never touches the gripper: a held object stays held
-      say(str_cat("ERR HOME stopped hb_max=", st[S_HBMAX]))
+      say(str_cat(str_cat("ERR HOME stopped", joints_text()), str_cat(" hb_max=", st[S_HBMAX])))
     else:
-      ho_end = get_actual_joint_positions()
-      ho_j = 0
-      ho_bad = False
-      while ho_j < 6:
-        if norm(ho_end[ho_j] - mv_q[ho_j]) > JOINT_TOL:
-          ho_bad = True
+      ho_err = home_error()
+      ho_try = 0
+      while ho_err > JOINT_TOL and ho_try < 2 and st[S_STOP] == 0:     # not there yet: move to the same joints again
+        ho_try = ho_try + 1
+        textmsg(str_cat("HOME: correcting, off by deg ", r2d(ho_err)))
+        pl[0] = 0
+        if arm_run(0, 1) == 0:
+          ho_err = home_error()
         end
-        ho_j = ho_j + 1
       end
-      if ho_bad:
-        say("ERR HOME not_at_capture_pose")
+      if st[S_STOP] == 1:
+        say(str_cat(str_cat("ERR HOME stopped", joints_text()), str_cat(" hb_max=", st[S_HBMAX])))
+      elif ho_err > JOINT_TOL:
+        say(str_cat(str_cat("ERR HOME not_at_capture_pose err_deg=", r2d(ho_err)), str_cat(joints_text(), str_cat(" hb_max=", st[S_HBMAX]))))
       else:
-        say(str_cat("OK HOME hb_max=", st[S_HBMAX]))
+        say(str_cat(str_cat("OK HOME", joints_text()), str_cat(str_cat(" err_deg=", r2d(ho_err)), str_cat(" hb_max=", st[S_HBMAX]))))
       end
     end
   end

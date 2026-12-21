@@ -32,6 +32,7 @@ import re
 from . import calib as C
 from . import grasp as G
 from . import reach as R
+from .camera.pose_gate import joint_diff
 
 STOP_PORT = 50008
 COUNTDOWN_S = 3.0                # the target is shown this long, with Cancel, before anything is sent
@@ -39,7 +40,7 @@ PLAN_TTL_S = 30.0                # a plan nobody confirmed is forgotten after th
 FRESH_S = 2.0                    # camera alive = the newest picture is younger than this. (The table is static and the target is computed at click time:
                                  # what matters at send time is that the arm STILL stands at the capture pose, not that the picture is a few 100 ms old.)
 NO_REPLY_S = 5.0                 # the robot says nothing at all after a command (not even STEP): the page goes back to idle and STOP is sent
-MOVE_TIMEOUT_S = 90.0
+MOVE_SILENCE_S = 30.0            # a move may take as long as it takes (low speed slider); the robot must not be silent longer than this
 HB_EVERY_S = 0.25                # heartbeat on the stop channel: the robot stops a move when it goes silent
 NEEDS_SCRIPT = "-move"           # the robot's PING answer must carry this (script v9): older scripts cannot do any of this
 NEEDS_PICK = "-pick"             # ... and this for PICK / PLACE
@@ -524,6 +525,17 @@ class ArmMove:
             self._event("reply", command=word, ok=bool(ok), reply=reply, pos=None if self.grip is None else self.grip["pos"])
             return {"sent": True, "dry_run": False, "command": word, "reply": reply, "done": bool(ok)}
 
+    def _final_joints(self, reply):
+        """HOME says where it ended (` q=j1,...,j6` in degrees): compare with capture_pose.json, the pose the gate checks."""
+        m = re.search(r"\bq=(-?[\d.]+(?:e-?\d+)?(?:,-?[\d.]+(?:e-?\d+)?){5})", reply or "")
+        try:
+            q = [float(v) for v in m.group(1).split(",")]
+            d = [abs(joint_diff(a, b)) for a, b in zip(q, self.capture["joints_deg"])]
+        except (AttributeError, ValueError, KeyError, TypeError):
+            return {}
+        worst = max(range(6), key=lambda i: d[i])
+        return {"final_q_deg": q, "off_capture_deg": round(d[worst], 3), "off_joint": "J%d" % (worst + 1)}
+
     def _gripper_reading(self, reply):
         m = re.search(r"\bpos=(\d+)", reply or "")
         if m:
@@ -562,7 +574,7 @@ class ArmMove:
 
     def _work(self, word, cmd, info, mark):
         try:
-            ok, reply = self.robot.motion(cmd, MOVE_TIMEOUT_S, on_line=self._on_line, first_reply_timeout=NO_REPLY_S)
+            ok, reply = self.robot.motion(cmd, MOVE_SILENCE_S, on_line=self._on_line, first_reply_timeout=NO_REPLY_S)
         except Exception as e:                           # noqa: BLE001
             ok, reply = False, "error: %s" % e
         no_reply = (not ok) and (reply.startswith("no reply") or reply.startswith("no answer"))
@@ -586,9 +598,13 @@ class ArmMove:
             elif word == "PICK" and ok:
                 self.held = True
             self._gripper_reading(reply)
+            joints = self._final_joints(reply)
             self.last = {"cmd": word, "command": cmd, "ok": bool(ok), "miss": miss, "result": result, "dry_run": False, "reply": reply,
-                         "time": C.now_iso(), "z_mm": float(z) if z else None, "no_reply": no_reply, **info}
-            self._event("reply", command=cmd, ok=bool(ok), reply=reply, robot_side=robot_side, pc_side=pc_side)
+                         "time": C.now_iso(), "z_mm": float(z) if z else None, "no_reply": no_reply, **joints, **info}
+            self._event("reply", command=cmd, ok=bool(ok), reply=reply, robot_side=robot_side, pc_side=pc_side, **joints)
+            if joints:
+                self.log("arm: %s ended at q = %s deg; off capture_pose.json by %.3f deg at most (%s; the pose gate allows 0.1)"
+                         % (word, ", ".join("%.3f" % v for v in joints["final_q_deg"]), joints["off_capture_deg"], joints["off_joint"]))
             if word == "PICK":
                 pos = m(r"\bpos=(\d+)", reply)
                 self._event("pick", cls=info.get("class"), x_mm=info.get("x_mm"), y_mm=info.get("y_mm"), dz_mm=info.get("dz_mm"),

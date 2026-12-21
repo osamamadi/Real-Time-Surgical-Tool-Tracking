@@ -263,6 +263,9 @@
     $("arm").hidden = !on; $("arm-stop").hidden = !on;
     if (!on) return;
     var down = countingDown() || armBusy, mv = !!A.moving;
+    var gate = S && S.arm, away = !!(gate && gate.enabled && !gate.at_pose) && !mv;       // the arm is not where the picture is taken from
+    $("arm-hint").textContent = !away ? "" : "The arm is NOT at the capture pose (" + (gate.reason || "unknown") + "). " +
+      (A.dry_run ? "Dry-run is ON, so Home would send NOTHING: untick Dry-run first, then press Home." : "Press Home to go back.");
     var box = $("arm-dry"); if (document.activeElement !== box) box.checked = !!A.dry_run;
     box.disabled = mv || down;
     var mode = $("arm-mode");
@@ -289,9 +292,10 @@
     var last = A.last, res = $("arm-result");
     if (!mv && last) {
       res.textContent = last.dry_run ? last.reply : (last.ok ? "Robot: " + last.reply : last.miss ? "MISSED (nothing in the jaws): " + last.reply : (last.no_reply ? "NO REPLY from the robot (" + last.reply + "). STOP was sent to be safe. " : "ROBOT REFUSED / FAILED: ") + (last.no_reply ? "" : last.reply));
-      res.className = "arm-result" + (last.dry_run ? "" : (last.ok ? " good" : (last.miss ? " warn" : " bad")));
+      res.className = "arm-result" + (last.dry_run ? " warn" : (last.ok ? " good" : (last.miss ? " warn" : " bad")));
     } else { res.textContent = ""; res.className = "arm-result"; }
-    $("arm-last").textContent = last ? "Last: " + last.time + (last.z_mm != null ? "  (above-height used: z " + last.z_mm + " mm)" : "") : "";
+    $("arm-last").textContent = last ? "Last: " + last.time + (last.z_mm != null ? "  (above-height used: z " + last.z_mm + " mm)" : "") +
+      (last.off_capture_deg != null ? "  (ended " + last.off_capture_deg + " deg from the capture pose, " + last.off_joint + ")" : "") : "";
   }
 
   /* ---------- the count ---------- */

@@ -112,6 +112,11 @@ class ArmPose:
             return [(ts, list(p)) for ts, p in self._tcp_hist if ts >= t]
 
 
+def joint_diff(a, b):
+    """a - b in degrees, ignoring whole turns: a joint at -74.58 stands where 285.42 does (HOME takes the turn nearest to it)."""
+    return (a - b + 180.0) % 360.0 - 180.0
+
+
 def check(arm, capture_q, tol=TOL_DEG, still=STILL_S, fresh=FRESH_S, now=None):
     """Is the arm at the capture pose, and standing there? -> {"at_pose", "max_diff_deg", "worst", "diffs_deg", "reason"}."""
     now = time.time() if now is None else now
@@ -120,14 +125,14 @@ def check(arm, capture_q, tol=TOL_DEG, still=STILL_S, fresh=FRESH_S, now=None):
     if q is None or now - t > fresh:
         out["reason"] = "arm position unknown (%s)" % (getattr(arm, "error", "") or "no reading")
         return out
-    diffs = [a - b for a, b in zip(q, capture_q)]
+    diffs = [joint_diff(a, b) for a, b in zip(q, capture_q)]
     worst = max(range(6), key=lambda i: abs(diffs[i]))
     out.update(max_diff_deg=round(abs(diffs[worst]), 3), worst=NAMES[worst], diffs_deg=[round(d, 3) for d in diffs])
     if abs(diffs[worst]) > tol:
         out["reason"] = "%s is %.2f deg off the capture pose (limit %.2f)" % (NAMES[worst], abs(diffs[worst]), tol)
         return out
     recent = arm.since(now - still)
-    if not recent or any(max(abs(a - b) for a, b in zip(r, capture_q)) > tol for _t, r in recent) or \
+    if not recent or any(max(abs(joint_diff(a, b)) for a, b in zip(r, capture_q)) > tol for _t, r in recent) or \
             min(ts for ts, _r in recent) > now - still + 0.15:
         out["reason"] = "arm just arrived or is moving - waiting %.1f s" % still
         return out

@@ -83,6 +83,16 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(r["worst"], "J6")
         self.assertIn("J6", r["reason"])
 
+    def test_a_joint_one_full_turn_away_is_the_same_pose(self):
+        # HOME takes the turn of wrist 3 nearest to where the arm is: 284.11 and -75.89 are the same pose, not 360 deg apart
+        r = G.check(FakeArm(off(-360.0, joint=5)), CAPTURE, still=0.05, now=time.time() + 0.1)
+        self.assertTrue(r["at_pose"], r)
+        self.assertEqual(r["max_diff_deg"], 0.0)
+        r = G.check(FakeArm(off(360.5, joint=5)), CAPTURE, still=0.05, now=time.time() + 0.1)
+        self.assertFalse(r["at_pose"])
+        self.assertAlmostEqual(r["max_diff_deg"], 0.5, places=2)
+        self.assertAlmostEqual(G.joint_diff(179.9, -179.9), -0.2, places=6)
+
     def test_the_old_capture_pose_3_5_degrees_away_is_refused(self):
         r = G.check(FakeArm(off(3.49)), CAPTURE, now=time.time() + 0.1)
         self.assertFalse(r["at_pose"])

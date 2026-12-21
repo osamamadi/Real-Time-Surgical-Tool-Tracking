@@ -205,13 +205,16 @@ class RobotLink:
                 self._drop()
                 return False, "link lost: %s" % e
 
-    def motion(self, cmd, timeout=90.0, on_line=None, first_reply_timeout=None):
+    def motion(self, cmd, timeout=30.0, on_line=None, first_reply_timeout=None, keepalive=5.0, max_total=900.0):
         """MOVEABOVE#x#y# / PICK#x#y#dz# / PLACE / LOWER / HOME (robot script v9; the arm MOVES). -> (ok, reply line). A PICK that
         closed on nothing ends with `MISS pos=N ...`: (False, that line).
         Goes through robot_guard (allow_motion): nothing else can be sent from here. The robot answers STEP ... while it moves and
         `OK <word>` on arrival or `ERR <word> <reason>`. STOP is NOT sent here (it has its own channel, or_dashboard/arm_move.py).
         on_line(line) is called for every line the robot sends (the page learns that the move STARTED from the first STEP line). If the robot sends
-        NOTHING within first_reply_timeout seconds the answer is (False, "no reply ...") - the caller then stops the arm to be safe."""
+        NOTHING within first_reply_timeout seconds the answer is (False, "no reply ...") - the caller then stops the arm to be safe.
+        `timeout` is the longest SILENCE once the robot has answered, NOT the length of the move (at a low speed slider a PICK takes minutes,
+        and giving up would send STOP in the middle of it): while quiet the PC sends PING every `keepalive` s, which script v9 answers
+        during a move. `max_total` caps the whole wait."""
         word = cmd.split("#", 1)[0]
         if word not in ("MOVEABOVE", "PICK", "PLACE", "LOWER", "HOME"):
             raise ValueError("only MOVEABOVE, PICK, PLACE, LOWER and HOME")
@@ -220,19 +223,29 @@ class RobotLink:
                 return False, "the robot is not connected (press Play on test.urp)"
             try:
                 guarded_send(self.conn, cmd, self.log, allow_motion=True)
-                start = time.monotonic()
-                end = start + timeout
+                start = last = ping_at = time.monotonic()
                 heard = False
-                while time.monotonic() < end:
+                while True:
+                    now = time.monotonic()
+                    if now - start > max_total:
+                        return False, "no answer within %d s" % max_total
+                    if heard and now - last > timeout:
+                        return False, "no answer: the robot was silent for %d s" % timeout
+                    if not heard and now - start > (first_reply_timeout or timeout):
+                        return False, "no reply from the robot within %d s" % (first_reply_timeout or timeout)
+                    if heard and now - last >= keepalive and now >= ping_at:
+                        guarded_send(self.conn, "PING", self.log)
+                        ping_at = now + keepalive
                     try:
-                        line = self._readline(min(1.0, max(0.1, end - time.monotonic())))
+                        line = self._readline(min(1.0, max(0.05, keepalive / 4.0)))
                     except socket.timeout:
                         self.last_ping_ok = time.time()          # nothing yet, the connection is fine: the page must not call it lost
-                        if not heard and first_reply_timeout and time.monotonic() - start > first_reply_timeout:
-                            return False, "no reply from the robot within %d s" % first_reply_timeout
+                        continue
+                    last = time.monotonic()
+                    self.last_ping_ok = time.time()
+                    if line.startswith("OK PING"):               # the answer to a keep-alive (or a late one): not an answer to the command
                         continue
                     heard = True
-                    self.last_ping_ok = time.time()
                     self.log("<- " + line)
                     if on_line is not None:
                         try:
@@ -243,7 +256,6 @@ class RobotLink:
                         return True, line
                     if line.startswith(("ERR " + word, "ERR unknown_command")) or (word == "PICK" and line.startswith("MISS ")):
                         return False, line
-                return False, "no answer within %d s" % timeout
             except (OSError, ConnectionError) as e:
                 self.log("link lost: %s" % e)
                 self._drop()

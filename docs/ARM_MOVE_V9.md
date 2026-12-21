@@ -49,6 +49,17 @@ create `data/calib/grasp.json` with `{"jaw_axis": "x"}` (read at every click, no
 6. STOP during a descent (and Space); then HOME.
 7. Real pick of the round box, then **Place back**; then scissors, tweezers (dz 3-10).
 
+## HOME and the pose gate ("J4 is 0.69 deg off" after OK HOME), 21 Dec 2026
+**What happened (controller log):** HOME answered OK at 15:44:47, the program was stopped at 15:44:58, the robot was **powered off at 16:11 and on again at
+16:15 (brake release)**; the joints settle by a fraction of a degree then. All six joints were off (J4 0.70 deg). The Home presses afterwards were in **dry-run**,
+so nothing was sent. **After every power-on, press Home (dry-run off) before clicking.** `CAP_Q` matched `capture_pose.json` to 0.0001 deg.
+**Changed anyway:** HOME used to accept 0.57 deg (the gate needs 0.1). Now it waits until the arm is at rest, allows **0.02 deg**, moves to the same joints again if
+it is further off (twice at most), and answers `OK HOME q=j1,...,j6 err_deg=... hb_max=N` (degrees), or `ERR HOME not_at_capture_pose err_deg=... q=...`.
+`CAP_Q` now comes from `capture_pose.json` itself (the file the gate reads); `motion_constants` refuses if hand_eye.json was made at another pose.
+The PC compares the final joints with the file and shows the difference. The gate compares angles ignoring whole turns (HOME takes wrist 3's nearest turn).
+The PC no longer gives up 90 s after sending a move (at a low speed slider a PICK takes longer and STOP would have cut it): it now gives up only after 30 s of
+silence, sending PING while a move runs.
+
 ## 21 Dec 2026: first Play failed - "Compile error: name 'kill_thread' is not defined" - and the audit that followed
 **Cause:** I used `start_thread()` / `kill_thread()`. They do not exist in URScript (threads are `thrd = run myThread()`, `kill thrd`, `join thrd`), and my fake robot
 handed the script those two names, so the tests passed. Nothing moved. **Fixed:** `mv_hd = run motion_thread()`, `sp_hd = run stop_thread()`, `kill mv_hd`; thread handles are
@@ -110,7 +121,7 @@ everything is computed and shown, nothing is sent.
 |---|---|
 | `MOVEABOVE#x#y#` | to x, y at z = TABLE_Z + 100 mm, orientation REF. **First straight up or down at the arm's current x y to that height, then across at that height** (from the capture pose: down first). If a leg is out of reach it tries 5 mm lower, down to TABLE_Z + 80 mm and never lower, and answers `OK MOVEABOVE x= y= z=<height used, mm> hb_max=N`. `movel` a 0.3, v 0.10, the last 30 mm down 0.02 |
 | `LOWER` | only from the above-point reached by MOVEABOVE (whatever height it used): straight down to TABLE_Z + 20 mm (v 0.10, the last 30 mm 0.02), force guard on. Only PICK / PLACE may go lower (never below TABLE_Z + 3 mm). |
-| `HOME` | straight up to TABLE_Z + 100 mm if lower, then `movej` to the capture joints (each joint the turn nearest to where it is) |
+| `HOME` | straight up to TABLE_Z + 100 mm if lower, then `movej` to the capture joints (each joint the turn nearest to where it is); ends within 0.02 deg and answers with the joints |
 | `STOP` | **own socket (PC port 50008) and own thread**: `stopl`, kill the motion thread, `stopl`, reply `STOPPED` |
 
 Limits on the ROBOT (`setup.script`, block `HAND_EYE CONSTANTS`, made from hand_eye.json by `python -m robot.motion_constants --write`):

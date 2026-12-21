@@ -56,8 +56,8 @@ class Rig(ScriptRobot):
         return super().run()
 
     def says(self):
-        """the robot's OK / ERR lines, without the ` hb_max=N` diagnostics tail (tested on its own)"""
-        return [re.sub(r" hb_max=\d+", "", s) for s in self.sent if s.startswith(("OK", "ERR", "MISS"))]
+        """the robot's OK / ERR lines, without the diagnostics tail (hb_max, HOME's final joints and error: tested on their own)"""
+        return [re.sub(r" (hb_max=\d+|q=[-\d.,e]+|err_deg=[-\d.e+]+)", "", s) for s in self.sent if s.startswith(("OK", "ERR", "MISS"))]
 
     def targets(self):
         return [m[2] for m in self.moves if m[0] == "movel"]
@@ -83,6 +83,27 @@ class Limits(unittest.TestCase):
         he = os.path.join(REPO, "data", "calib", "hand_eye.json")
         if os.path.exists(he):                                      # data/ is git-ignored: only on the lab PC
             self.assertEqual(MC.main(["--check", "--hand-eye", he]), 0)
+
+    def test_cap_q_comes_from_capture_pose_json_and_another_pose_is_refused(self):
+        deg = [-72.58, -92.6698, 41.5997, -37.2603, -87.0098, 285.4199]
+        pts = [{"robot_mm": [-210.0 - 10 * i, 100.0 + 5 * i, -14.0]} for i in range(6)]
+        doc = {"saved": "t", "table_z_mm": -14.14, "reference_orientation": {"rotvec": REF}, "tcp_offset_mm": [25.0, 0.0, 200.0], "points": pts,
+               "capture_pose": {"joints_deg": deg, "joints_rad": [round(math.radians(v), 6) for v in deg]}}
+        c = MC.constants(doc, capture={"joints_deg": deg})
+        for q, d in zip(c["capture_q_rad"], deg):
+            self.assertAlmostEqual(math.degrees(q), d, places=5)                    # wrist 3 = 285.42, not -74.58
+        self.assertGreater(c["capture_q_rad"][5], 4.9)
+        with self.assertRaisesRegex(MC.ConstantsError, "another capture pose"):
+            MC.constants(doc, capture={"joints_deg": deg[:3] + [deg[3] + 0.5] + deg[4:]})
+        with self.assertRaises(MC.ConstantsError):
+            MC.constants(doc, capture={})
+        real = os.path.join(REPO, "data", "calib", "capture_pose.json")
+        if os.path.exists(real):                                                      # the lab PC: the script holds exactly the file's joints
+            with open(os.path.join(V9, "setup.script"), encoding="utf-8") as fh:
+                q = [float(v) for v in re.search(r"CAP_Q\s*=\s*\[([^\]]*)\]", fh.read()).group(1).split(",")]
+            with open(real, encoding="utf-8") as fh:
+                for a, b in zip(q, json.load(fh)["joints_deg"]):
+                    self.assertAlmostEqual(math.degrees(a), b, delta=0.001)
 
     def test_the_constants_are_made_from_hand_eye_json(self):
         doc = {"saved": "t", "table_z_mm": -14.14, "reference_orientation": {"rotvec": REF},
@@ -423,6 +444,62 @@ class Home(unittest.TestCase):
         self.assertEqual(r.moves, [])
 
 
+class ShortRig(Rig):
+    """A joint move that ends short on J4, as if cut short: the first `short_moves` movej end `short_deg` away from their target."""
+    short_deg, short_moves = 0.69, 1
+    movejs = 0
+
+    def movej(self, q, a, v):
+        super().movej(q, a, v)
+        self.movejs += 1
+
+    def joints(self):
+        j = super().joints()
+        if 0 < self.movejs <= self.short_moves:
+            j[3] += math.radians(self.short_deg)
+        return j
+
+
+class HomeEndsAtTheCaptureJoints(unittest.TestCase):
+    """21 Dec 2026: after "OK HOME" the pose gate said "J4 is 0.69 deg off the capture pose" (limit 0.1). HOME accepted 0.57 deg."""
+
+    def line(self, r):
+        return [s for s in r.sent if s.startswith(("OK HOME", "ERR HOME"))][-1]
+
+    def test_the_reply_carries_the_final_joints(self):
+        r = Rig(["HOME"])
+        r.run()
+        m = re.match(r"^OK HOME q=([-\d.,]+) err_deg=([-\d.e+]+) hb_max=\d+$", self.line(r))
+        self.assertTrue(m, self.line(r))
+        for got, cap in zip(m.group(1).split(","), CAP_Q):
+            self.assertAlmostEqual(float(got), math.degrees(cap), delta=0.02)
+        self.assertLess(float(m.group(2)), 0.02)
+
+    def test_a_move_that_ends_short_is_corrected_before_ok(self):
+        r = ShortRig(["HOME"])
+        r.run()
+        self.assertEqual(r.says(), ["OK HOME"])
+        self.assertEqual(r.movejs, 2)                                                 # the same joints, commanded again
+        self.assertEqual(r.joint_moves[0], r.joint_moves[1])
+        self.assertTrue(any(t.startswith("HOME: correcting, off by deg 0.69") for t in r.texts), r.texts)
+
+    def test_if_it_cannot_get_there_it_says_err_with_where_it_is(self):
+        r = ShortRig(["HOME"])
+        r.short_moves = 99
+        r.run()
+        self.assertEqual(r.movejs, 3)                                                 # two corrections, then give up
+        self.assertRegex(self.line(r), r"^ERR HOME not_at_capture_pose err_deg=0\.69\d* q=[-\d.,]+ hb_max=\d+$")
+        r = ShortRig(["HOME"])
+        r.short_moves, r.short_deg = 99, 0.03                                        # 0.03 deg is over the 0.02 limit
+        r.run()
+        self.assertTrue(self.line(r).startswith("ERR HOME not_at_capture_pose"), self.line(r))
+        r = ShortRig(["HOME"])
+        r.short_moves, r.short_deg = 99, 0.015                                       # within 0.02: fine, no correction
+        r.run()
+        self.assertTrue(self.line(r).startswith("OK HOME"), self.line(r))
+        self.assertEqual(r.movejs, 1)
+
+
 class Stop(unittest.TestCase):
     def inject_stop(self, delay=0.06):
         def stop(robot):
@@ -542,7 +619,7 @@ class NotUrscript(unittest.TestCase):
                 "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test", "gripper_do", "rq_read",
                 "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
                 "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread", "force_thread", "gripper_run", "gripper_holding",
-                "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above", "rep_tail", "descend", "pick_run", "do_pick", "do_place"}
+                "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above", "rep_tail", "descend", "pick_run", "do_pick", "do_place", "home_error", "joints_text"}
         kw = {"if", "elif", "while", "p", "and", "or", "not"}
         self.assertEqual(sorted(used - BUILTINS - ours - kw), [])
         for real in ("stopl", "get_tcp_offset", "get_inverse_kin", "get_forward_kin", "get_inverse_kin_has_solution", "textmsg", "sync", "socket_read_string"):

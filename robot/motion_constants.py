@@ -5,7 +5,8 @@ The limits must live ON THE ROBOT (setup.script), not only in Python, so they ar
     TABLE_Z            mean base Z of the calibration's robot points (the fingertip height when it touches the table), metres
     REF_RX/RY/RZ       the tool orientation of robot point 1 (rotation vector, rad): every move uses exactly this orientation
     BOX_X_LO..BOX_Y_HI the XY bounding box of the calibration's robot points + 30 mm: no target outside it, ever
-    CAP_Q              the capture pose joints (rad): HOME goes there
+    CAP_Q              the capture pose joints (rad): HOME goes there. Taken from data/calib/capture_pose.json - the file the pose gate compares
+                       with - and refused if hand_eye.json was made at another pose
     TCP_OFF            the active TCP offset of the calibration (x y z, m): TABLE_Z is only true for THIS tool tip; the robot refuses to
                        move if its active TCP differs by more than 0.5 mm
 
@@ -25,6 +26,8 @@ import sys
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 HAND_EYE = os.path.join(REPO, "data", "calib", "hand_eye.json")
 SETUP = os.path.join(REPO, "robot", "versions", "v9", "setup.script")
+CAPTURE = os.path.join(REPO, "data", "calib", "capture_pose.json")
+SAME_POSE_DEG = 0.01
 MARGIN_MM = 30.0
 BEGIN = "# BEGIN HAND_EYE CONSTANTS"
 END = "# END HAND_EYE CONSTANTS"
@@ -34,8 +37,9 @@ class ConstantsError(ValueError):
     pass
 
 
-def constants(doc, margin_mm=MARGIN_MM):
-    """-> dict of the numbers (metres / radians) from a hand_eye.json document. Raises ConstantsError if the file lacks something."""
+def constants(doc, margin_mm=MARGIN_MM, capture=None):
+    """-> dict of the numbers (metres / radians) from a hand_eye.json document. Raises ConstantsError if the file lacks something.
+    capture: the capture_pose.json document; its joints become CAP_Q (the calibration must have been made at that pose)."""
     try:
         pts = [p["robot_mm"] for p in doc["points"]]
         ref = [float(v) for v in doc["reference_orientation"]["rotvec"]]
@@ -46,13 +50,22 @@ def constants(doc, margin_mm=MARGIN_MM):
         raise ConstantsError("hand_eye.json is missing %s" % e)
     if len(pts) < 6 or len(ref) != 3 or len(q) != 6 or len(tcp) != 3:
         raise ConstantsError("hand_eye.json: need >= 6 points, a 3-number reference rotation, 6 capture joints and a 3-number TCP offset")
+    if capture is not None:
+        try:
+            deg = [float(v) for v in capture["joints_deg"]]
+            same = len(deg) == 6 and max(abs(a - b) for a, b in zip(deg, doc["capture_pose"]["joints_deg"])) <= SAME_POSE_DEG
+        except (KeyError, TypeError, ValueError):
+            raise ConstantsError("capture_pose.json has no 6 joints_deg")
+        if not same:
+            raise ConstantsError("hand_eye.json was made at another capture pose than capture_pose.json: calibrate again (or restore the pose)")
+        q = [math.radians(v) for v in deg]
     xs, ys = [float(p[0]) for p in pts], [float(p[1]) for p in pts]
     lo = lambda v: math.floor(v * 10.0 + 1e-9) / 10.0            # noqa: E731   outward to 0.1 mm
     hi = lambda v: math.ceil(v * 10.0 - 1e-9) / 10.0             # noqa: E731
     return {"table_z_m": round(table / 1000.0, 5), "ref_rotvec": [round(v, 4) for v in ref],
             "box_m": {"x_lo": round(lo(min(xs) - margin_mm) / 1000.0, 4), "x_hi": round(hi(max(xs) + margin_mm) / 1000.0, 4),
                       "y_lo": round(lo(min(ys) - margin_mm) / 1000.0, 4), "y_hi": round(hi(max(ys) + margin_mm) / 1000.0, 4)},
-            "capture_q_rad": [round(v, 6) for v in q], "tcp_off_m": [round(v / 1000.0, 5) for v in tcp], "saved": doc.get("saved")}
+            "capture_q_rad": [round(v, 8) for v in q], "tcp_off_m": [round(v / 1000.0, 5) for v in tcp], "saved": doc.get("saved")}
 
 
 def block(c):
@@ -66,7 +79,7 @@ def block(c):
              "global BOX_X_HI = %s" % b["x_hi"],
              "global BOX_Y_LO = %s" % b["y_lo"],
              "global BOX_Y_HI = %s            # XY bounding box of the calibration's robot points + 30 mm (m)" % b["y_hi"],
-             "global CAP_Q    = [%s]   # the capture pose (rad)" % ", ".join(repr(v) for v in c["capture_q_rad"]),
+             "global CAP_Q    = [%s]   # the capture pose (rad): capture_pose.json" % ", ".join(repr(v) for v in c["capture_q_rad"]),
              "global TCP_OFF  = [%s]   # the active TCP offset the calibration was made with (m)" % ", ".join(repr(v) for v in c["tcp_off_m"]),
              END]
     return "\n".join(lines)
@@ -81,11 +94,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--hand-eye", default=HAND_EYE)
     ap.add_argument("--setup", default=SETUP)
+    ap.add_argument("--capture", default=CAPTURE)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--write", action="store_true")
     a = ap.parse_args(argv)
     with open(a.hand_eye, encoding="utf-8") as f:
-        c = constants(json.load(f))
+        doc = json.load(f)
+    with open(a.capture, encoding="utf-8") as f:
+        c = constants(doc, capture=json.load(f))
     want = block(c)
     if not (a.check or a.write):
         print(want)
