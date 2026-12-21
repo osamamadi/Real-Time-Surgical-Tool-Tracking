@@ -43,6 +43,29 @@ def load_calibration(path):
         return False, {}
 
 
+def resolve_calibration(primary, legacy=None):
+    """ONE source of truth for the camera -> robot calibration: `primary` (data/calib/hand_eye.json, written by /calib).
+    If it is missing or unreadable, the OLD file `legacy` (camera_to_robot_usb.json) is used and `warning` says so.
+    -> {"ok", "source": "hand_eye" | "legacy" | None, "file", "warning", "info"}. Nothing at all = no warning (not calibrated yet)."""
+    name = os.path.basename(primary) if primary else "hand_eye.json"
+    if primary:
+        ok, info = load_calibration(primary)
+        if ok:
+            return {"ok": True, "source": "hand_eye", "file": name, "warning": "", "info": info}
+    why = ""
+    if primary and os.path.exists(primary):
+        why = "%s is unreadable" % name
+    elif legacy and os.path.exists(legacy):
+        why = "%s is missing" % name
+    if legacy:
+        ok, info = load_calibration(legacy)
+        if ok:
+            old = os.path.basename(legacy)
+            return {"ok": True, "source": "legacy", "file": old, "info": info,
+                    "warning": "Calibration: %s - using the OLD file %s (no tilt check, no flange pose). Fit again on /calib to write %s." % (why, old, name)}
+    return {"ok": False, "source": None, "file": None, "info": {}, "warning": ("Calibration: %s and there is no usable old file." % why) if why else ""}
+
+
 class Busy:
     """What /collect asks before it starts (`monitor.phase` / `.press`): 'stopped' = nothing else is using the arm."""
     phase = "stopped"
@@ -58,10 +81,12 @@ class ControlApp:
     camera = None                      # server.py: the old Eyes picture route stays off
 
     def __init__(self, camera, loop, detector, robot=None, gripper=None, calib_path=None, usb=None, collector=None,
-                 replay=False, log=print, weights_dir=None, loader=None, thresholds=None):
+                 replay=False, log=print, weights_dir=None, loader=None, thresholds=None, calib_legacy_path=None):
         self.cam, self.loop, self.detector = camera, loop, detector
         self.robot, self.gripper = robot, gripper
-        self.calib_path = calib_path
+        self.calib_path = calib_path             # data/calib/hand_eye.json: the one calibration the page reads
+        self.calib_legacy_path = calib_legacy_path       # the old camera_to_robot_usb.json: only a fallback, always with a warning
+        self._cal_cache = (None, None)
         self.usb, self.collector = usb, collector
         self.calib = None                        # CalibApp (the /calib page), set by __main__ when the pose gate is on
         self.replay = replay
@@ -205,6 +230,19 @@ class ControlApp:
         cleared = bool(self.replay and pic is not None and det["seq"] < pic)
         return {"lag_s": round(lag, 2), "stale": lag > STALE_S, "cleared": cleared}
 
+    def calibration(self):
+        """resolve_calibration() of the two files, re-read only when one of them changed on disk."""
+        def stamp(p):
+            try:
+                st = os.stat(p)
+                return (st.st_mtime_ns, st.st_size)
+            except (OSError, TypeError):
+                return None
+        key = (self.calib_path, self.calib_legacy_path, stamp(self.calib_path), stamp(self.calib_legacy_path))
+        if self._cal_cache[0] != key:
+            self._cal_cache = (key, resolve_calibration(self.calib_path, self.calib_legacy_path))
+        return self._cal_cache[1]
+
     def state(self):
         f = self.cam.newest()
         det = self.loop.result()
@@ -221,7 +259,7 @@ class ControlApp:
                 "detections_age_s": round(now - det["t"], 2) if det["t"] else None,
                 "arm": self.cam.pose_status() if hasattr(self.cam, "pose_status") else {"enabled": False, "at_pose": True},
                 "overlay": ov, "updating": ov["stale"] or ov["cleared"],
-                "thresholds": self.thresholds.to_json(), "motion": False}
+                "thresholds": self.thresholds.to_json(), "motion": False, "calibration": self.calibration()}
 
     # ------------------------------------------------------------------ pictures
     def jpeg(self, quality=80):

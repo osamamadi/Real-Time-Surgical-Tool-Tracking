@@ -321,6 +321,54 @@ class ControlAppTest(unittest.TestCase):
             f.write("{not json")
         self.assertFalse(C.load_calibration(self.app.calib_path)[0])
 
+    def _write_cal(self, name, ok=True):
+        path = os.path.join(self.folder, name)
+        with open(path, "w") as f:
+            json.dump({"T_base_cam": np.eye(4).tolist(), "max_mm": 2.5, "n_points": 9, "saved": name}, f) if ok else f.write("{broken")
+        return path
+
+    def test_the_page_reads_hand_eye_json_and_the_old_file_only_as_a_warned_fallback(self):
+        new = os.path.join(self.folder, "hand_eye.json")
+        old = os.path.join(self.folder, "camera_to_robot_usb.json")
+        self.app.calib_path, self.app.calib_legacy_path = new, old
+        state = lambda: json.loads(self.get("/api/control/state")[1])["calibration"]      # noqa: E731
+        cal = state()                                                  # neither file: not calibrated, nothing to warn about
+        self.assertFalse(cal["ok"])
+        self.assertEqual((cal["source"], cal["warning"]), (None, ""))
+        self._write_cal("camera_to_robot_usb.json")                    # only the old file: used, with a visible warning
+        cal = state()
+        self.assertTrue(cal["ok"])
+        self.assertEqual(cal["source"], "legacy")
+        self.assertIn("hand_eye.json is missing", cal["warning"])
+        self.assertIn("camera_to_robot_usb.json", cal["warning"])
+        self._write_cal("hand_eye.json")                               # the new file wins, no warning, even with the old one still there
+        cal = state()
+        self.assertEqual((cal["source"], cal["file"], cal["warning"]), ("hand_eye", "hand_eye.json", ""))
+        self.assertEqual(cal["info"]["max_mm"], 2.5)
+        self._write_cal("hand_eye.json", ok=False)                     # a broken new file is never silent: fallback + the reason
+        cal = state()
+        self.assertEqual(cal["source"], "legacy")
+        self.assertIn("hand_eye.json is unreadable", cal["warning"])
+        os.remove(old)                                                 # broken new file and no old file: not calibrated, and it says why
+        cal = state()
+        self.assertFalse(cal["ok"])
+        self.assertIn("unreadable", cal["warning"])
+
+    def test_the_main_page_shows_the_calibration_warning(self):
+        html = self.get("/")[1].decode()
+        self.assertIn('id="calwarn"', html)
+        js = self.get("/static/control.js")[1].decode()
+        self.assertIn("s.calibration", js)
+        self.assertIn("calwarn", js)
+
+    def test_main_uses_hand_eye_json_in_the_calib_folder(self):
+        import inspect
+        from or_dashboard import __main__ as M
+        src = inspect.getsource(M.build)
+        self.assertIn("HAND_EYE_FILE", src)
+        self.assertIn('"camera_to_robot_usb.json"', src)
+        self.assertEqual(M.HAND_EYE_FILE, "hand_eye.json")
+
     def test_robot_chip_with_a_link(self):
         dport, port = free_port(), free_port()
         dash = FakeDashboard(dport)

@@ -193,6 +193,8 @@
     var model = chip("model"), cam = chip("camera");
     var warn = $("warn");
     if (model && model.detail && model.ok) { warn.hidden = false; warn.textContent = "Warning: " + model.detail; } else warn.hidden = true;
+    var cw = $("calwarn"), cal = s.calibration;                  // the calibration comes from hand_eye.json; the old file only with this warning
+    if (cal && cal.warning) { cw.hidden = false; cw.textContent = cal.warning; } else cw.hidden = true;
     var msgs = [];
     if (model && !model.ok) msgs.push("No model: " + (model.detail || "not loaded") + " - the picture is live but nothing is detected.");
     if (model && model.models && model.models.error && !model.models.loading) msgs.push(model.models.error);

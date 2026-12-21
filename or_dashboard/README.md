@@ -122,4 +122,5 @@ points stay locked (their own Unlock also clears the robot points). Fit shows xy
 saves `data/calib/hand_eye.json` (old file backed up as `hand_eye_backup_<date-time>.json`) only if every point is within 5 mm with
 >= 6 points. Test mode: arm at the capture pose, click a pixel -> predicted base x, y, z; freedrive the fingertip onto the spot and press
 Compare -> error against the TCP. The PC only READS the robot (port 30013, RTDE `tcp_offset`); the two finger buttons need a
-confirm and the robot link (not `--no-robot`). Depth is missing in the left ~95 px of the picture: keep stickers to the right of it.
+confirm and the robot link (not `--no-robot`). The main page reads `data/calib/hand_eye.json` (one source of truth); if it is
+missing or unreadable it falls back to the old `camera_to_robot_usb.json` and shows an orange warning banner. Depth is missing in the left ~95 px of the picture: keep stickers to the right of it.

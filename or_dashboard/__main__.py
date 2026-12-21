@@ -13,6 +13,7 @@ import os
 import sys
 
 from . import DATA, REPO, paths                  # noqa: F401
+from .calib import HAND_EYE_FILE
 from .server import serve
 from .looklog import LookLog
 from .thresholds import MODEL_CONF, Thresholds
@@ -165,7 +166,9 @@ def build(argv=None):
     if thresholds.error:
         say(thresholds.error)
     app = ControlApp(page_cam, loop, detector, robot=robot, gripper=gripper,
-                     calib_path=os.path.join(a.data, "camera_to_robot_usb.json"), replay=a.camera == "replay", log=say,
+                     calib_path=os.path.join(a.calib_dir or paths.CALIB_DIR, HAND_EYE_FILE),
+                     calib_legacy_path=os.path.join(a.calib_dir or paths.CALIB_DIR, "camera_to_robot_usb.json"),
+                     replay=a.camera == "replay", log=say,
                      weights_dir=a.weights_dir, thresholds=thresholds,
                      loader=None if a.no_model else (lambda path: YoloDetector(path, conf=a.conf, say=say)))
 
