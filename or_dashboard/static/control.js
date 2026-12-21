@@ -172,6 +172,11 @@
     if (d.jaw) line(svg, d.jaw, "jawline" + (d.jaw_warn ? " warn" : ""));
     (d.contacts || []).forEach(function (c) { shape(svg, "circle", { cx: c[0], cy: c[1], r: 3 }, "contact"); });
     if (d.turn) shape(svg, "text", { x: Math.min(d.at[0] + 16, 470), y: Math.min(d.at[1] + 30, 470) }, "turnlab").textContent = d.turn;
+    if (d.dest) {                                          // where it will be put down, and how it will lie there
+      line(svg, [d.at, d.dest], "destpath");
+      if (d.dest_axis) line(svg, d.dest_axis, "destaxis");
+      shape(svg, "circle", { cx: d.dest[0], cy: d.dest[1], r: 12 }, "destmark");
+    }
   }
   function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
     var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;
@@ -184,7 +189,7 @@
 
   document.querySelector(".live").addEventListener("click", function (e) {
     if (!A || !A.enabled) return;
-    if (A.moving || A.gripping || countingDown() || armBusy || (S && S.view && S.view.moving)) return;    // clicks are paused
+    if (A.moving || A.gripping || A.cycle || countingDown() || armBusy || (S && S.view && S.view.moving)) return;    // clicks are paused
     var xy = pictureXY(e);
     if (!xy) return;
     armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" });
@@ -238,7 +243,7 @@
     var on = !!A;
     $("arm").hidden = !on; $("arm-stop").hidden = !on;
     if (!on) return;
-    var busy = !!A.moving || !!A.gripping || countingDown() || armBusy;
+    var busy = !!A.moving || !!A.gripping || !!A.cycle || countingDown() || armBusy;
     if (!armBusy) setStatus(A.status);
     var closed = A.gripper ? A.gripper.closed : null;
     $("arm-grip").textContent = closed === false ? "Close" : "Open";

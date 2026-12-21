@@ -42,6 +42,7 @@ class FakePose:
 
     def __init__(self):
         self.tcp, self.moving, self.lost, self.never = list(TCP_AT_CAPTURE), False, None, False
+        self.q = list(Q)
 
     def samples(self, t0, t1=None):
         if self.never:
@@ -50,14 +51,14 @@ class FakePose:
         t1 = min(t1, self.lost or t1)
         out, t = [], t0
         while t <= t1:
-            out.append(sample(t, qd=(0.2 if self.moving else 0.0,) * 6, tcp=self.tcp))
+            out.append(sample(t, q=self.q, qd=(0.2 if self.moving else 0.0,) * 6, tcp=self.tcp))
             t += 0.008
         return out
 
     def latest_sample(self):
         if self.never:
             return None
-        return sample(self.lost or time.time(), tcp=self.tcp)
+        return sample(self.lost or time.time(), q=self.q, tcp=self.tcp)
 
 
 class FakeCam:
@@ -107,11 +108,11 @@ class Stillness(unittest.TestCase):
         f = gate.newest()
         self.assertTrue(np.allclose(f.flange, V.flange_matrix(TCP_AT_CAPTURE, TCP_OFFSET)))
         self.assertEqual((f.seq, f.tcp_offset, gate.still_since_seq), (1, TCP_OFFSET, 1))
-        self.assertEqual(gate.status(), {"still": True, "have_pose": True, "reason": ""})
+        self.assertEqual(gate.status(), {"still": True, "have_pose": True, "at_pose": True, "reason": ""})
         pose.moving = True
         self.assertFalse(gate.feed(cam.frame()))
         self.assertEqual(gate.newest().seq, 1)                                   # nothing new reaches the detector
-        self.assertEqual(gate.status(), {"still": False, "have_pose": True, "reason": "moving"})
+        self.assertEqual(gate.status(), {"still": False, "have_pose": True, "at_pose": True, "reason": "moving"})
         pose.moving = False
         pose.tcp = TCP_AT_CAPTURE[:2] + [0.2] + TCP_AT_CAPTURE[3:]
         self.assertTrue(gate.moved_since(f))                                     # still again, but somewhere else than that picture
@@ -355,10 +356,47 @@ class WhileMoving(unittest.TestCase):
         self.assertEqual((s["overlay"]["cleared"], app.shown_tools()), (True, []))
 
 
+class CaptureGate(unittest.TestCase):
+    """Fixed mode (the default): only pictures taken still AT the capture pose count; a lost robot position lets nothing through."""
+
+    def test_only_still_pictures_at_the_capture_pose(self):
+        cam, pose = FakeCam(), FakePose()
+        gate = SG.StillGate(cam, pose, capture_q_deg=CAPTURE_FULL["joints_deg"])
+        self.assertTrue(gate.feed(cam.frame()))
+        self.assertEqual(gate.status(), {"still": True, "have_pose": True, "at_pose": True, "reason": ""})
+        pose.q = [Q[0], Q[1], Q[2], Q[3] + math.radians(0.69), Q[4], Q[5]]               # the 21 Dec "J4 0.69 deg off"
+        self.assertFalse(gate.feed(cam.frame()))
+        st = gate.status()
+        self.assertEqual((st["still"], st["at_pose"]), (True, False))
+        self.assertIn("J4 is 0.69 deg", st["reason"])
+        pose.q = Q[:5] + [Q[5] - 2 * math.pi]                                            # a full wrist turn: the same pose
+        self.assertTrue(gate.feed(cam.frame()))
+        pose.never = True
+        self.assertFalse(gate.feed(cam.frame()))
+        self.assertEqual((gate.status()["have_pose"], gate.status()["at_pose"]), (False, False))
+
+
+class StaleAfterReturn(unittest.TestCase):
+    def test_old_detections_stay_hidden_until_a_picture_from_the_new_pose_is_in(self):
+        cam, pose = FakeCam(), FakePose()
+        gate = SG.StillGate(cam, pose, capture_q_deg=CAPTURE_FULL["joints_deg"])
+        for _ in range(5):
+            gate.feed(cam.frame())
+        app = CT.ControlApp(gate, FixedLoop(), CropDetector(), live=cam)
+        app.thresholds.set({"scissors": 0.95})
+        self.assertEqual(app.shown_tools(), [])
+        self.assertEqual(len(app.current_tools()), 1)          # the checks see it although the slider hides it
+        pose.moving = True
+        gate.feed(cam.frame())
+        pose.moving = False                                    # back and still, but no frame from here yet
+        self.assertTrue(gate.status()["still"])
+        self.assertIsNone(app.current_tools())
+
+
 class Wiring(unittest.TestCase):
     """The start-up path with a LIVE camera (what runs in the lab; the other start-up test uses the replay camera)."""
 
-    def test_the_dashboard_builds_the_still_gate_the_calib_gate_and_click_to_move(self):
+    def build(self, *extra):
         import io
         from or_dashboard import __main__ as M
         from or_dashboard.tests.helpers import FakeUsbCam, free_port
@@ -376,30 +414,38 @@ class Wiring(unittest.TestCase):
         old_open, old_out = M.open_camera, sys.stdout
         M.open_camera, sys.stdout = (lambda a: Cam()), io.StringIO()
         try:
-            a, app, httpd, cam, log = M.build(["--no-robot", "--no-model", "--dry-run", "--robot-ip", "127.0.0.1", "--port", str(free_port()),
-                                               "--data", d, "--calib-dir", d, "--capture-pose", capture, "--usb-root", os.path.join(d, "raw")])
+            a, app, httpd, cam, log = M.build(["--no-robot", "--no-model", "--robot-ip", "127.0.0.1", "--port", str(free_port()),
+                                               "--rtde-port", str(free_port()), "--data", d, "--calib-dir", d, "--capture-pose", capture,
+                                               "--usb-root", os.path.join(d, "raw")] + list(extra))
             out = "\n".join(M.banner(a, app))
         finally:
             M.open_camera, sys.stdout = old_open, old_out
-        try:
-            self.assertIsInstance(app.cam, SG.StillGate)                   # detection and targets: still pictures with the robot pose
-            self.assertIs(app.live, cam)                                   # the page: the live camera
-            self.assertIsNotNone(app.calib)
-            self.assertIsNot(app.calib.cam, app.cam)                       # /calib keeps its own capture-pose gate
-            self.assertTrue(app.arm_move.dry_run)
-            self.assertEqual(app.loop.full_frame, app.arm_move.full_frame)
-            self.assertIn("--dry-run: nothing is sent", out)
-            with open(os.path.join(d, "hand_eye.json"), encoding="utf-8") as f:
-                self.assertIn("T_flange_cam", json.load(f))                # stored at start-up
-            self.assertTrue(wait_until(lambda: app.cam.newest() is not None, 3.0))       # no robot: still a working camera
-            st = app.state()
-            self.assertEqual((st["view"]["have_pose"], st["view"]["moving"], st["view"]["warning"]), (False, False, "no robot position"))
-            self.assertEqual(st["arm_move"]["status"]["text"], "Dry run - Ready")
-        finally:
-            httpd.server_close()
-            app.collector.shutdown()
-            app.shutdown()
-            log.close()
+        self.addCleanup(lambda: (httpd.server_close(), app.collector.shutdown(), app.shutdown(), log.close()))
+        return app, cam, d, out
+
+    def test_the_default_is_fixed_pose_dry_run_with_the_cycle(self):
+        app, cam, d, out = self.build()
+        self.assertIsInstance(app.cam, SG.StillGate)
+        self.assertEqual(app.cam.capture_q_deg, CAPTURE_FULL["joints_deg"])
+        self.assertIs(app.live, cam)                                   # the page: the live camera
+        self.assertIsNotNone(app.calib)
+        self.assertIsNot(app.calib.cam, app.cam)                       # /calib keeps its own capture-pose gate
+        self.assertTrue(app.arm_move.dry_run and app.arm_move.sequences)
+        self.assertEqual(app.loop.full_frame, app.arm_move.full_frame)
+        self.assertIn("DRY RUN (default): nothing is sent", out)          # no --live: nothing can move
+        with open(os.path.join(d, "hand_eye.json"), encoding="utf-8") as f:
+            self.assertIn("T_flange_cam", json.load(f))                # stored at start-up
+        time.sleep(0.3)
+        st = app.state()
+        self.assertIsNone(app.cam.newest())                            # no robot position: nothing to detect or plan on
+        self.assertEqual((st["view"]["have_pose"], st["view"]["warning"]), (False, "no robot position"))
+        self.assertEqual(st["arm_move"]["status"]["text"], "Dry run - No robot position")
+
+    def test_any_pose_is_the_experimental_option(self):
+        app, _cam, _d, _out = self.build("--any-pose")
+        self.assertIsNone(app.cam.capture_q_deg)
+        self.assertFalse(app.arm_move.sequences)
+        self.assertTrue(wait_until(lambda: app.cam.newest() is not None, 3.0))       # no robot: still a working camera
 
 
 if __name__ == "__main__":

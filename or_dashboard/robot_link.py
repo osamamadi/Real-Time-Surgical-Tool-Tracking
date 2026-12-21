@@ -218,6 +218,10 @@ class RobotLink:
         word = cmd.split("#", 1)[0]
         if word not in ("MOVEABOVE", "PICK", "PLACEAT", "LOWER", "HOME"):
             raise ValueError("only MOVEABOVE, PICK, PLACEAT, LOWER and HOME")
+        parts = [x for x in cmd.split("#") if x]
+        turned = (word == "PICK" and len(parts) == 5) or (word == "PLACEAT" and len(parts) == 4)
+        if turned and "-rot" not in (self.version or ""):              # capability check: an older script cannot turn the gripper
+            return False, "ERR %s rotation needs a newer robot script (it is %s)" % (word, self.version or "unknown")
         with self.io:
             if self.conn is None:
                 return False, "the robot is not connected (press Play on test.urp)"

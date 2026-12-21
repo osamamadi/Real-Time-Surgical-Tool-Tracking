@@ -4,6 +4,9 @@
                               the pose unchanged during that time. Each passed frame carries the robot's flange pose at that moment
                               (frame.flange: 4x4 mm, frame.tcp_offset), so T_base_cam = flange @ T_flange_cam.
     While the arm moves the last still frame stays (the page shows the live camera separately, with a "moving" badge).
+
+    FIXED CAPTURE-POSE mode (the default, capture_q_deg given): a picture ALSO has to be taken AT the capture pose (every joint within
+    CAPTURE_TOL_DEG, whole turns ignored); without a robot position nothing passes. The any-pose mode (--any-pose) is experimental.
     No robot pose (never seen, or none for LOST_S: the robot is off or unreachable): frames pass without a pose - pictures and
     detections keep working, but nothing can be targeted. A shorter gap closes the gate (we cannot know the arm is still).
 """
@@ -19,6 +22,7 @@ Q_SPREAD_MAX = math.radians(0.05)       # the joints may not move more than this
 TCP_SPREAD_MAX = 0.0003                 # m
 COVER_S = 0.1              # the samples must cover the window to within this
 LOST_S = 2.0               # no robot reading for this long = no robot position (a plain camera again)
+CAPTURE_TOL_DEG = 0.1      # fixed mode: every joint this close to the capture pose (HOME ends within 0.02)
 
 
 def stillness(samples, t_end, still_s=STILL_S):
@@ -57,8 +61,9 @@ class PosedFrame:
 class StillGate:
     """Same reading methods as the camera (newest / wait_new / alive; everything else is the camera's own)."""
 
-    def __init__(self, cam, pose, clock=time.time, still_s=STILL_S):
+    def __init__(self, cam, pose, clock=time.time, still_s=STILL_S, capture_q_deg=None):
         self._cam, self.pose, self._clock, self.still_s = cam, pose, clock, still_s
+        self.capture_q_deg = None if capture_q_deg is None else [float(v) for v in capture_q_deg]
         self._cv = threading.Condition()
         self._good = None
         self._stop = threading.Event()
@@ -78,12 +83,15 @@ class StillGate:
 
     def feed(self, f):
         """One camera frame: pass it (with its pose) if the arm was still when it was taken."""
-        if not self._have_pose():                               # no robot: plain camera
+        if not self._have_pose():                               # no robot: a plain camera (any-pose mode) or nothing (fixed mode)
+            if self.capture_q_deg is not None:
+                self._was_still = False
+                return False
             wrapped = PosedFrame(f, None)
         else:
             window = self.pose.samples(f.t - self.still_s, f.t + 0.02)
             ok, _why = stillness(window, f.t, self.still_s)
-            if not ok:
+            if not ok or self._off_capture(window[-1])[0]:
                 self._was_still = False
                 return False
             wrapped = PosedFrame(f, window[-1])
@@ -94,6 +102,15 @@ class StillGate:
             self._good = wrapped
             self._cv.notify_all()
         return True
+
+    def _off_capture(self, sample):
+        """-> (True, "J4 is 0.69 deg off") if the sample is not at the capture pose (fixed mode), else (False, "")."""
+        if self.capture_q_deg is None:
+            return False, ""
+        from .pose_gate import joint_diff
+        d = [abs(joint_diff(math.degrees(a), b)) for a, b in zip(sample["q"], self.capture_q_deg)]
+        worst = max(range(6), key=lambda i: d[i])
+        return (True, "J%d is %.2f deg off the capture pose" % (worst + 1, d[worst])) if d[worst] > CAPTURE_TOL_DEG else (False, "")
 
     def _have_pose(self):
         s = None if self.pose is None else self.pose.latest_sample()
@@ -109,12 +126,21 @@ class StillGate:
             self.feed(f)
 
     def status(self):
-        """Is the arm still NOW? -> {"still", "have_pose", "reason"}. Without a robot position: still (a plain camera)."""
+        """Is the arm still NOW, and usable for targets? -> {"still", "have_pose", "at_pose", "reason"}. at_pose: always True in any-pose
+        mode. Without a robot position: still (a plain camera), at_pose False in fixed mode."""
+        fixed = self.capture_q_deg is not None
         if not self._have_pose():
-            return {"still": True, "have_pose": False, "reason": getattr(self.pose, "error", "") or "no robot pose"}
+            return {"still": True, "have_pose": False, "at_pose": not fixed, "reason": getattr(self.pose, "error", "") or "no robot pose"}
         now = self._clock()
-        ok, why = stillness(self.pose.samples(now - self.still_s - 0.02, None), now - 0.02, self.still_s)
-        return {"still": ok, "have_pose": True, "reason": why}
+        window = self.pose.samples(now - self.still_s - 0.02, None)
+        ok, why = stillness(window, now - 0.02, self.still_s)
+        off, why_off = self._off_capture(window[-1]) if ok else (False, "")
+        return {"still": ok, "have_pose": True, "at_pose": not off, "reason": why or why_off}
+
+    def passed_newest(self):
+        """True if the last camera frame passed. False while the arm is away: detections from before are then not the current view,
+        even in the instant after it arrives and before the first new frame is in."""
+        return self._was_still
 
     def current_sample(self):
         return None if self.pose is None else self.pose.latest_sample()

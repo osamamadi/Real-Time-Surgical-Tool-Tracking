@@ -232,12 +232,24 @@ class ControlApp:
             return []                                            # detections from before the arm moved: another view
         return [d for d in dets if self.thresholds.passes(d.class_name, d.score)]
 
+    def current_tools(self):
+        """For the grasp / destination checks: EVERY detection (not only those above the display sliders), and None until the detector
+        has processed a picture taken since the arm last came to rest."""
+        if self.loop is None or not hasattr(self.loop, "detections"):
+            return None
+        dets, seq = self.loop.detections()
+        if not seq or self._other_view(seq):
+            return None
+        return list(dets)
+
     def _moving(self):
         return hasattr(self.cam, "status") and not self.cam.status()["still"]
 
     def _other_view(self, det_seq):
-        """True if the arm moves now, or the detections are from before its latest movement."""
-        return self._moving() or (bool(det_seq) and det_seq < getattr(self.cam, "still_since_seq", 0))
+        """True if the arm moves now (or, fixed mode, is not at the capture pose), or the detections are from before its latest movement."""
+        away = hasattr(self.cam, "status") and not self.cam.status().get("at_pose", True)
+        passed = getattr(self.cam, "passed_newest", lambda: True)()
+        return self._moving() or away or not passed or (bool(det_seq) and det_seq < getattr(self.cam, "still_since_seq", 0))
 
     def overlay(self, f, det):
         """How the masks relate to the newest frame: lag_s = newest frame time - the detected frame's time.

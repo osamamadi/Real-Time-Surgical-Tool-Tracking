@@ -1,5 +1,7 @@
 # Click-to-move and pick (robot script v9) - how it works, reach and limits, deploy and lab test
 
+> **v10 (`feat/v10-integration`) changes this:** the page starts as a DRY RUN (`--live` to move) and works from the fixed HOME pose; any-pose is `--any-pose`. See `V10_INTEGRATION.md`.
+
 **Status, 21 Dec 2026 evening.** Branch `v9-click-to-move`, not merged until the lab test passes. **The robot still needs a redeploy**: the script on it (deployed 16:15)
 has neither the 0.02 deg HOME nor `PLACEAT` (put the held tool down anywhere). Until then PICK and "move above" work; putting down answers "The robot needs the new script".
 

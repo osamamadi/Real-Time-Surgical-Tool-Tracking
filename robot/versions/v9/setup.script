@@ -267,7 +267,9 @@ global TCP_ERR_X = 0.0        # m, base x: (the real jaw centre) minus (the TCP 
 global TCP_ERR_Y = 0.0        # jaw centre by (I - Rz) * err; with it set (tablet test, docs/ORIENTATION.md) a turned PICK / PLACEAT moves the TCP so the jaw centre stays
                               # put. The PC reads these two numbers from this file too (views from a turned wrist): measure, set them here, redeploy.
 global ROT_MAX   = 180        # whole degrees: the largest turn from REF a PICK may ask for
-global ROT_LEG   = 90.0       # degrees: a turn larger than this is made in two legs (half, then the rest): never ONE leg of 180
+global ROT_PUT_MAX = 270      # ... and a PLACEAT: the long way round (e.g. +268 instead of -92) keeps wrist 3 inside J_LIM when a ring tool
+                              # must end up pointing a set way. Before ROTATE_OK: check the camera cable over that wrist range.
+global ROT_LEG   = 90.0       # degrees: a larger turn is made in equal legs of at most this: every leg has one shortest way, never ambiguous
 global V_ROT     = 0.10       # speed of a turn on the spot (movel, position unchanged), V_CAP still caps it
 global A_ROT     = 0.2
 global J_LIM     = 6.10       # rad (350 deg): no joint may get beyond this on the whole turned path (wrist 3 winds up; the joints stop at 360)
@@ -765,6 +767,25 @@ def add_down(ad_from, ad_to):
   add_leg(ad_to, V_SLOW, A_SLOW)
 end
 
+# how many equal legs a turn of tc_d degrees needs (each at most ROT_LEG)
+def turn_count(tc_d):
+  tc_n = 1
+  while norm(tc_d) > tc_n * ROT_LEG + 0.001:
+    tc_n = tc_n + 1
+  end
+  return tc_n
+end
+
+# legs that turn on the spot at x y h from tn_from to tn_to degrees
+def add_turns(tn_x, tn_y, tn_h, tn_from, tn_to):
+  tn_n = turn_count(tn_to - tn_from)
+  tn_k = 1
+  while tn_k <= tn_n:
+    add_leg(at_turn(tn_x, tn_y, tn_h, tn_from + (tn_to - tn_from) * 1.0 * tn_k / tn_n), V_ROT, A_ROT)
+    tn_k = tn_k + 1
+  end
+end
+
 # The legs to the above-point at height ph (m): first STRAIGHT UP OR DOWN at the current x y to ph, then ACROSS at ph - both turned pf degrees from
 # REF (how the arm stands now: 0, or the turn of a held object) - then, if pd differs from pf, a TURN ON THE SPOT to pd degrees about the table
 # normal (in two legs when more than ROT_LEG): the gripper turns above the table, before it descends.
@@ -785,10 +806,7 @@ def plan_above(pc, px, py, ph, pf, pd):
     add_leg(pa_a, V_MOVE, A_MOVE)
   end
   if pd != pf:
-    if norm(pd - pf) > ROT_LEG:
-      add_leg(at_turn(px, py, ph, (pf + pd) / 2.0), V_ROT, A_ROT)
-    end
-    add_leg(at_turn(px, py, ph, pd), V_ROT, A_ROT)
+    add_turns(px, py, ph, pf, pd)
   end
   pa_prev = pc
   pa_i = 0
@@ -888,13 +906,13 @@ end
 def follow_back(fb_lifted, fb_top, fb_x, fb_y, fb_h, fb_deg):
   fb_r = mv_follow(fb_lifted, fb_top)
   fb_at = fb_top
-  if fb_r == "" and norm(fb_deg) > ROT_LEG:
-    fb_half = at_turn(fb_x, fb_y, fb_h, fb_deg / 2.0)
-    fb_r = mv_follow(fb_at, fb_half)
-    fb_at = fb_half
-  end
-  if fb_r == "":
-    fb_r = mv_follow(fb_at, at_turn(fb_x, fb_y, fb_h, 0))
+  fb_n = turn_count(fb_deg)
+  fb_k = 1
+  while fb_r == "" and fb_k <= fb_n:
+    fb_next = at_turn(fb_x, fb_y, fb_h, fb_deg - fb_deg * 1.0 * fb_k / fb_n)
+    fb_r = mv_follow(fb_at, fb_next)
+    fb_at = fb_next
+    fb_k = fb_k + 1
   end
   return fb_r
 end
@@ -903,10 +921,7 @@ end
 def add_back(bk_x, bk_y, bk_h, bk_deg):
   if bk_deg != 0:
     add_leg(at_turn(bk_x, bk_y, bk_h, bk_deg), V_MOVE, A_MOVE)
-    if norm(bk_deg) > ROT_LEG:
-      add_leg(at_turn(bk_x, bk_y, bk_h, bk_deg / 2.0), V_ROT, A_ROT)
-    end
-    add_leg(at_turn(bk_x, bk_y, bk_h, 0), V_ROT, A_ROT)
+    add_turns(bk_x, bk_y, bk_h, bk_deg, 0)
   end
 end
 
@@ -1089,7 +1104,11 @@ def do_home():
     ho_qc = get_actual_joint_positions()
     ho_j = 0
     while ho_j < 6:
-      mv_q[ho_j] = near_turn(CAP_Q[ho_j], ho_qc[ho_j])
+      if ho_j == 5:
+        mv_q[ho_j] = CAP_Q[ho_j]                     # wrist 3: ALWAYS the capture turn (the camera and cable as calibrated), never the nearest one
+      else:
+        mv_q[ho_j] = near_turn(CAP_Q[ho_j], ho_qc[ho_j])
+      end
       ho_j = ho_j + 1
     end
     ho_k = 0                                         # the joint move is not a straight line: sample it, stay above the table
@@ -1287,30 +1306,49 @@ def do_pick(cmd):
   end
 end
 
-# PLACEAT#x#y#: put the held object down at (x, y), turned the way it was picked (pick_deg): up / down and across as the arm stands now, a turn on
-# the spot if needed (e.g. after HOME), a guarded descent to the height it was picked at, open, lift 50 mm - and after a turned put-down straight up
-# to the above height and back to REF. Every check (with a turn: the joints along the whole path) BEFORE anything moves.
+# PLACEAT#x#y#  or  PLACEAT#x#y#a#: put the held object down at (x, y) with the gripper turned a degrees (no a: the way it was picked,
+# pick_deg - so the object lies at the angle it had; another a sets its final angle): up / down and across as the arm stands now, a turn on the
+# spot if needed, a guarded descent to the height it was picked at, open, lift 50 mm - and after a turned put-down straight up to the above
+# height and back to REF. Every check (with a turn: the joints along the whole path) BEFORE anything moves.
 def do_place_at(cmd):
   cmd_begin(Z_PICK_MIN)
   pc_r = arm_pre(1)
   pc_cur = get_actual_tcp_pose()
+  pc_n = 0
+  pc_a = 0
+  if parse_nums(cmd, 8, 3):
+    pc_n = 3
+    pc_a = arg[2]
+  elif parse_nums(cmd, 8, 2):
+    pc_n = 2
+  end
   if pc_r != "":
     say(str_cat(str_cat("ERR PLACEAT ", pc_r), rep_tail()))
-  elif not parse_nums(cmd, 8, 2):
-    say(str_cat("ERR PLACEAT bad_arguments (PLACEAT#x#y# whole mm)", rep_tail()))
+  elif pc_n == 0:
+    say(str_cat("ERR PLACEAT bad_arguments (PLACEAT#x#y# or PLACEAT#x#y#a#, whole mm and degrees)", rep_tail()))
   elif st[S_HELD] != 1:
     say(str_cat("ERR PLACEAT nothing_held (PICK first)", rep_tail()))
   else:
     pc_x = arg[0] / 1000.0
     pc_y = arg[1] / 1000.0
-    pc_d = pick_deg[0]                               # the turn the object was picked with
+    pc_d = pick_deg[0]                               # the turn to put down with: as picked ...
+    if pc_n == 3:
+      pc_d = pc_a                                    # ... or the one asked for
+    end
     pc_f = 0                                         # how the arm is turned now: REF (e.g. after HOME) or as it picked
-    if ref_dev(pc_cur) > ORIENT_TOL:
-      if pc_d != 0 and orient_dev(pc_cur, at_turn(pc_x, pc_y, Z_ABOVE, pc_d)) <= ORIENT_TOL:
-        pc_f = pc_d
+    if pc_d != pick_deg[0] and not ROTATE_OK:
+      pc_r = "rotation_disabled (ROTATE_OK is False in setup.script)"
+    elif norm(pc_d) > ROT_PUT_MAX:
+      pc_r = "rotation_too_big (at most 270 deg)"
+    elif ref_dev(pc_cur) > ORIENT_TOL:
+      if pick_deg[0] != 0 and orient_dev(pc_cur, at_turn(pc_x, pc_y, Z_ABOVE, pick_deg[0])) <= ORIENT_TOL:
+        pc_f = pick_deg[0]
       else:
         pc_r = "orientation_not_ref"
       end
+    end
+    if pc_r == "" and norm(pc_d - pc_f) > ROT_PUT_MAX:
+      pc_r = "rotation_too_big (from HOME first: more than 270 deg from how the arm stands now)"
     end
     if pc_r == "":
       if mv_limit(p[pc_x, pc_y, Z_ABOVE, 0, 0, 0], 1) != "":

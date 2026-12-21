@@ -48,6 +48,7 @@ def done(cmd, name=None):
 # (part of the robot's reply, what the page says, kind); the first match wins
 _ERRORS = (
     ("rotation_disabled", "Gripper rotation is off on the robot", WARN),
+    ("rotation needs a newer", "The robot needs the new script - redeploy", BAD),
     ("rotation_too_big", "Can't turn the gripper that far", WARN),
     ("turn_", "Can't turn the gripper there - move the tool", WARN),                 # before "unreachable": turn_unreachable_turned
     ("no grasp point", "No grasp point - turn the tool across the jaw line", WARN),

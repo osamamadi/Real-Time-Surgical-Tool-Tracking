@@ -170,6 +170,20 @@ class Flow(Base):
     def rotate_on(self, **kw):
         with open(os.path.join(self.tmp, "orientation.json"), "w") as f:
             json.dump(dict({"rotate": True}, **kw), f)
+        with open(os.path.join(self.tmp, "grasp.json"), "w") as f:          # the fingers have been checked: they close along y here
+            json.dump({"jaw_axis": "y", "jaw_axis_verified": True}, f)
+
+    def test_without_a_verified_jaw_axis_nothing_turns(self):
+        for doc in (None, {"jaw_axis": "y"}, {"jaw_axis": "y", "jaw_axis_verified": False}):
+            with open(os.path.join(self.tmp, "orientation.json"), "w") as f:
+                json.dump({"rotate": True}, f)
+            if doc is not None:
+                with open(os.path.join(self.tmp, "grasp.json"), "w") as f:
+                    json.dump(doc, f)
+            p = self.plan_for(60.0)
+            self.assertEqual((p["rot_deg"], p["orient"]["applied"], p["draw"]["turn"]), (0, False, "jaw axis not verified"), doc)
+            self.assertNotRegex(p["command"], r"#5#-?\d+#$")
+            self.assertTrue(any("jaw axis is not verified" in w for w in p["warnings"]), p["warnings"])
 
     def plan_for(self, deg, **kw):
         self.tools = [det(tool_mask(self.CENTRE, deg, **kw), "tweezers")]

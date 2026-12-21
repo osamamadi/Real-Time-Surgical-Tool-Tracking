@@ -26,6 +26,13 @@ class URScriptCheck(unittest.TestCase):
         self.assertTrue(check_text("x", "movej2(q)\n"))                           # unknown function
         self.assertEqual(check_text("x", 'say("ERR HOVER no_fresh_look (run LOCATE first)")\n'), [])
 
+    def test_a_call_with_the_wrong_number_of_arguments_is_found(self):
+        """A textually clean merge can still call a function with its old signature (find_above gained two arguments)."""
+        text = "def f(a, b, c):\n  return 1\nend\nthread t():\n  sync()\nend\ndef g():\n  x = f(1, p[1, 2, 3, 4, 5, 6], f(2, 3, 4))\n  y = f(1, 2)\n  h = run t()\nend\n"
+        probs = check_text("x", text)
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn("f() called with 2 argument(s), it takes 3", probs[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,8 @@ import math
 
 import numpy as np
 
-DEFAULTS = {"jaw_axis": "y", "min_width_mm": 3.0, "max_width_mm": 70.0, "opening_mm": 85.0}
+# jaw_axis_verified: true only after a person has checked on the real fingers that they close along jaw_axis. The gripper never turns without it.
+DEFAULTS = {"jaw_axis": "y", "jaw_axis_verified": False, "min_width_mm": 3.0, "max_width_mm": 70.0, "opening_mm": 85.0}
 ALONG_WARN_DEG = 30.0            # a tool whose long axis is within this of the jaw line lies ALONG the jaws: warn
 ELONGATED = 2.0                  # length / width below this: no meaningful long axis (a round box)
 RUN_GAP_PX = 2.0                 # a gap larger than this along the jaw line ends the tool's width there
@@ -37,6 +38,8 @@ def settings(path):
     bad = []
     for k, v in (doc if isinstance(doc, dict) else {}).items():
         if k == "jaw_axis" and v in ("x", "y"):
+            out[k] = v
+        elif k == "jaw_axis_verified" and isinstance(v, bool):
             out[k] = v
         elif k in ("min_width_mm", "max_width_mm", "opening_mm") and isinstance(v, (int, float)) and 0 < v <= 200:
             out[k] = float(v)

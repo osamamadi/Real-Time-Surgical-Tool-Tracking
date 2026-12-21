@@ -30,7 +30,7 @@ MIN_PIXELS = 150            # a mask smaller than this has no trustworthy axis
 MIN_LENGTH_MM = 25.0        # ... and neither has a tool shorter than this
 MIN_ELONGATION = G.ELONGATED     # length / width below this: no long axis
 MIN_TURN_DEG = 5.0          # a tool already this close to across the REF jaws is not worth a turn (the pads are 22 mm wide); the TCP risk grows with the turn
-EDGE_PX = 1                 # a mask touching the picture's border is cut off: its axis is not the tool's
+EDGE_PX = 2                 # a mask within this of the picture's border is cut off: its axis is not the tool's
 H_ABOVE_MM = (100.0, 90.0, 80.0)   # the robot goes above the spot at +100 mm, else lower (never below +80), same list as the script
 LIFT_MM = 50.0
 STEP_MAX_RAD = 0.6          # joints may change this much between two samples; more = the arm changed its configuration

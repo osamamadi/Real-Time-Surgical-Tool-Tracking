@@ -21,7 +21,7 @@ OURS = {"say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at
         "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
         "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread",
         "force_thread", "gripper_run", "gripper_holding", "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above",
-        "rep_tail", "descend", "pick_run", "do_pick", "do_place_at", "home_error", "joints_text"}
+        "rep_tail", "descend", "pick_run", "do_pick", "do_place_at", "turn_count", "add_turns", "home_error", "joints_text"}
 KNOWN = BUILTINS | OURS                                 # (kept: older callers import it)
 THREAD_CALL = re.compile(r"\b(start_thread|kill_thread|join_thread)\b")
 
@@ -49,9 +49,41 @@ def defined_names(text):
     return defs, thr
 
 
-def check_text(name, text, defined=None, threads=None):
-    """`defined` / `threads`: names defined in the OTHER files of the same program (deploy.py passes them), added to this text's own."""
+def defined_args(text):
+    """{name: number of parameters} of the functions and threads defined in this text."""
+    out = {}
+    for raw in text.splitlines():
+        m = re.match(r"\s*(?:def|thread)\s+([A-Za-z_]\w*)\s*\((.*)\)\s*:\s*$", strip_comment(raw))
+        if m:
+            out[m.group(1)] = len([a for a in m.group(2).split(",") if a.strip()])
+    return out
+
+
+def call_counts(code, name):
+    """The number of arguments of every call `name(...)` on a line (brackets and nested calls counted properly)."""
+    out = []
+    for m in re.finditer(r"(?<![\w.])%s\(" % re.escape(name), code):
+        depth, commas, i, seen = 1, 0, m.end(), False
+        while i < len(code) and depth:
+            ch = code[i]
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+            elif ch == "," and depth == 1:
+                commas += 1
+            elif not ch.isspace():
+                seen = True
+            i += 1
+        out.append(commas + 1 if seen else 0)
+    return out
+
+
+def check_text(name, text, defined=None, threads=None, nargs=None):
+    """`defined` / `threads` / `nargs`: names (and parameter counts) defined in the OTHER files of the same program (deploy.py passes
+    them), added to this text's own."""
     own, own_threads = defined_names(text)
+    nargs = dict(nargs or {}, **defined_args(text))
     defined = set(defined or ()) | own
     threads = set(threads or ()) | own_threads
     problems, stack = [], []          # stack of (keyword, indent, line number)
@@ -85,6 +117,10 @@ def check_text(name, text, defined=None, threads=None):
         code = re.sub(r'"[^"]*"', '""', line)          # text inside quotes is not code
         if line.lstrip().startswith(("def ", "thread ")):
             continue
+        for fn, want in nargs.items():                  # a merge can be textually clean and still call a function with the old arguments
+            for got in call_counts(code, fn):
+                if got != want:
+                    problems.append("%s:%d: %s() called with %d argument(s), it takes %d" % (name, n, fn, got, want))
         for fn in re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", code):
             if fn in KEYWORDS or fn in BUILTINS or fn in OURS or fn in defined:
                 continue
@@ -107,14 +143,15 @@ def check_files(paths):
     for p in paths:
         with open(p, "r", encoding="utf-8") as f:
             texts.append((p.replace("\\", "/").split("/")[-1], f.read()))
-    defs, thr = set(), set()
+    defs, thr, nargs = set(), set(), {}
     for _n, text in texts:
+        nargs.update(defined_args(text))
         d, th = defined_names(text)
         defs |= d
         thr |= th
     out = []
     for n, text in texts:
-        out += check_text(n, text, defs, thr)
+        out += check_text(n, text, defs, thr, nargs)
     return out
 
 

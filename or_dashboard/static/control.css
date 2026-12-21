@@ -81,6 +81,9 @@ body { overflow: auto; }
 #over .turnlab { fill: #fff; font: 800 15px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 3px; }
 #over .target { fill: none; stroke: #ff5b3b; stroke-width: 2; vector-effect: non-scaling-stroke; }
 #over .badge { fill: rgba(0, 0, 0, .7); stroke: #ffb020; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#over .destmark { fill: none; stroke: #35e0ff; stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+#over .destpath { stroke: #35e0ff; stroke-width: 1; stroke-dasharray: 3 5; opacity: .8; vector-effect: non-scaling-stroke; }
+#over .destaxis { stroke: #35e0ff; stroke-width: 4; stroke-linecap: round; opacity: .9; vector-effect: non-scaling-stroke; }
 #over .count { fill: #fff; font: 800 22px system-ui, sans-serif; text-anchor: middle; }
 
 /* ---- the count: the main thing ---- */

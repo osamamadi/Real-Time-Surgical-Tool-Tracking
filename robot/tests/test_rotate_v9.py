@@ -196,6 +196,49 @@ class Turning(unittest.TestCase):
         self.assertEqual(r.says()[-1], "ERR MOVEABOVE orientation_not_ref")
 
 
+class FinalAngle(unittest.TestCase):
+    """PLACEAT#x#y#a#: put down with the turn asked for (the object's final angle), not the one it was picked with."""
+
+    def test_the_put_down_turn_can_differ_from_the_pick_turn_in_both_directions(self):
+        for pick, final in ((60, -30), (-60, 90), (0, 45), (90, 0)):
+            r = flat(pick_rig("PICK#-300#100#10#%d#" % pick, "HOME", "PLACEAT#-250#150#%d#" % final, edit=ON))
+            r.run()
+            says = r.says()[-1]
+            self.assertTrue(says.startswith("OK PLACEAT"), (pick, final, r.says()))
+            i = max(i for i, m in enumerate(r.moves) if m[0] == "movej")                 # only the put-down, after HOME
+            legs = [m for m in r.moves[i:] if m[0] == "movel"]
+            down = min(legs, key=lambda m: m[2][2])[2]
+            self.assertEqual([round(v, 6) for v in down[:3]], [-0.25, 0.15, round(Z_GRASP, 6)], (pick, final))
+            self.assertTrue(same_rotation(down[3:], final), (pick, final))
+            self.assertTrue(same_rotation(legs[-1][2][3:], 0), "and back to REF")
+
+    def test_a_different_angle_needs_rotate_ok_and_stays_within_270(self):
+        r = pick_rig("PICK#-300#100#10#", "PLACEAT#-250#150#45#")                       # shipped script: ROTATE_OK False
+        r.run()
+        self.assertEqual(r.says()[1], "ERR PLACEAT rotation_disabled (ROTATE_OK is False in setup.script) held=1")
+        r = pick_rig("PICK#-300#100#10#", "PLACEAT#-250#150#0#")                        # the angle it was picked with: no rotation needed
+        r.run()
+        self.assertTrue(r.says()[1].startswith("OK PLACEAT"), r.says())
+        r = flat(pick_rig("PICK#-300#100#10#", "PLACEAT#-250#150#181#", edit=ON))
+        r.run()
+        self.assertTrue(r.says()[1].startswith("OK PLACEAT"), r.says())                # up to 270: the long way round
+        r = flat(pick_rig("PICK#-300#100#10#", "PLACEAT#-250#150#271#", edit=ON))
+        r.run()
+        self.assertEqual(r.says()[1], "ERR PLACEAT rotation_too_big (at most 270 deg) held=1")
+
+    def test_the_long_way_round_is_made_in_legs_of_at_most_90_deg(self):
+        r = flat(pick_rig("PICK#-300#100#10#", "HOME", "PLACEAT#-250#150#268#", edit=ON))
+        r.run()
+        self.assertTrue(r.says()[-1].startswith("OK PLACEAT"), r.says())
+        i = max(i for i, m in enumerate(r.moves) if m[0] == "movej")
+        turns = turn_legs(r.moves[i:])
+        there = turns[:3]                                                              # 268 in 3 legs ...
+        for leg, want in zip(there, (268.0 / 3, 2 * 268.0 / 3, 268.0)):
+            self.assertTrue(same_rotation(leg[2][3:], want), (want, leg))
+        for leg, want in zip(turns[3:], (2 * 268.0 / 3, 268.0 / 3, 0.0)):                 # ... and back the same way
+            self.assertTrue(same_rotation(leg[2][3:], want), (want, leg))
+
+
 class TcpError(unittest.TestCase):
     """TCP_ERR_X / _Y = (real jaw centre) - (TCP point) in the REF orientation (tablet test). Not measured = 0 = no compensation."""
 

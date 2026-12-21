@@ -35,6 +35,13 @@ import math
 import numpy as np
 
 HANDLES = ("scissors_small", "scissors_large")
+# length of each tool as this pipeline measures it on the saved capture-view pictures (median of clean detections; NOT measured with a ruler)
+CLASS_LENGTH_MM = {"scissors_small": 129.0, "scissors_large": 164.0}
+LENGTH_TOL = 0.15                # a detection more than 15 % off is cut off, hidden or merged with a neighbour
+AXIS_AGREE_DEG = 5.0             # the long axis from the table projection (given) and from the picture must agree this well
+ONE_RING_QUALITY = 0.6           # only one finger ring seen: the ring end is less certain
+PLATEAU = 0.03                   # quality this close to the best counts as equal: then the point nearest the pivot wins (stable between views)
+NEIGHBOUR_MM = 2.0               # room kept to other tools
 
 # ---- the gripper (ASSUMED 2F-85 catalogue values; see above)
 PAD_WIDTH_MM = 22.0
@@ -63,9 +70,10 @@ def handles(class_name):
     return class_name in HANDLES
 
 
-def obstacles_for(det, dets, grow_px=3):
-    """Mask of every OTHER detection (the pads may not touch it), grown a little; a detection that covers the same tool under another class
-    name (overlap > 50 % of the smaller mask) is not an obstacle. None if there is none."""
+def obstacles_for(det, dets, ppm=None, grow_mm=NEIGHBOUR_MM):
+    """Mask of every OTHER detection (the pads may not touch it), grown by grow_mm (ppm = pixels per mm; None: 3 px); a detection that
+    covers the same tool under another class name (overlap > 50 % of the smaller mask) is not an obstacle. None if there is none."""
+    grow_px = 3 if ppm is None else max(1, int(round(grow_mm * ppm)))
     own = det.mask
     out = None
     for o in dets:
@@ -133,7 +141,7 @@ def find_holes(mask, image_bgr, ppm, obstacles=None):
 
 
 # ------------------------------------------------------------------------------------------------ the tool's own frame
-def _frame(mask, holes, ppm):
+def _frame(mask, holes, ppm, axis_px=None):
     """Long axis a (unit, from the ring end towards the blade tip), its normal b, the centre c and the lengths in mm.
     -> dict, or {"error": text}."""
     ys, xs = np.nonzero(mask)
@@ -146,6 +154,13 @@ def _frame(mask, holes, ppm):
     elong = math.sqrt(max(ev[1], 1e-9) / max(ev[0], 1e-9))
     if elong < 1.6:
         return {"error": "no long axis (elongation %.1f)" % elong}
+    if axis_px is not None:                       # ONE long axis for the grasp point and the orientation (projected from the table)
+        g = np.array([float(axis_px[0]), float(axis_px[1])])
+        g /= max(float(np.hypot(*g)), 1e-9)
+        off = math.degrees(math.acos(min(1.0, abs(float(g @ a)))))
+        if off > AXIS_AGREE_DEG:
+            return {"error": "the long axis is ambiguous (two measurements differ by %.0f deg)" % off}
+        a = g if float(g @ a) >= 0 else -g
     s = (pts - c) @ a
     how = "width"
     rings = [h for h in (holes or []) if h["kind"] == "ring"]
@@ -285,7 +300,7 @@ def largest_blob(mask):
     return lbl == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
 
 
-def _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out):
+def _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out, axis_px=None):
     """Everything select() and check_point() share: holes, the tool's frame, pivot, closing direction, solid material.
     -> context dict, or None with out["reject"] set."""
     dbg = out["debug"]
@@ -298,11 +313,18 @@ def _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out):
     if holes is None:
         out["reject"] = "no colour picture (or no table around the tool) to find the ring holes: a ring tool is not grasped blind"
         return None
-    fr = _frame(mask, holes, ppm)
+    fr = _frame(mask, holes, ppm, axis_px)
     if "error" in fr:
         out["reject"] = fr["error"]
         return None
     a, b, c, s0, L = fr["a"], fr["b"], fr["c"], fr["s0"], fr["L_mm"]
+    if not 1 <= fr["rings"] <= 2:
+        out["reject"] = "ring end not reliable: %d finger-ring holes seen (2 expected)" % fr["rings"]
+        return None
+    want = CLASS_LENGTH_MM.get(class_name)
+    if want and abs(L - want) > LENGTH_TOL * want:
+        out["reject"] = "the %s measures %.0f mm instead of about %.0f: cut off, hidden or merged with another tool" % (class_name, L, want)
+        return None
     tip, ring = c + a * (s0 + L * ppm), c + a * s0
     piv_mm, piv_how = _pivot(fr, holes, ppm)
     pivot = c + a * (s0 + piv_mm * ppm)
@@ -326,7 +348,7 @@ def _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out):
         return None
     sp = np.stack([xs, ys], axis=1).astype(float)
     hy, hx = np.nonzero(hole_any)
-    return {"d": d, "e": e, "a": a, "b": b, "c": c, "s0": s0, "L": L, "piv_mm": piv_mm, "ppm": ppm, "holes": holes, "hole_any": hole_any,
+    return {"rings": fr["rings"], "d": d, "e": e, "a": a, "b": b, "c": c, "s0": s0, "L": L, "piv_mm": piv_mm, "ppm": ppm, "holes": holes, "hole_any": hole_any,
             "solid": solid, "block": None if obstacles is None else (obstacles & ~mask),
             "hp": np.stack([hx, hy], axis=1).astype(float), "s_all": ((sp - c) @ a - s0) / ppm, "t_all": (sp - c) @ b,
             "room_px": usable_mm() / 2.0 * ppm + 8 * ppm, "pad_px": PAD_WIDTH_MM * ppm}
@@ -341,20 +363,21 @@ def _pads(Pc, d, e, ppm, qp, qm):
     return [_r1(cp), _r1(cm)], [[_r1(v) for v in b] for b in boxes]
 
 
-def select(class_name, mask, image_bgr, closing_px, ppm, obstacles=None, old_point=None):
+def select(class_name, mask, image_bgr, closing_px, ppm, obstacles=None, old_point=None, axis_px=None):
     """The grasp point of a ring tool.
 
     mask      bool H x W, the detection's (filled) mask          image_bgr  the colour picture (finds the holes); None -> weaker rule
     closing_px (du, dv) unit vector in the picture: the direction the fingers move along (None: perpendicular to the long axis)
     ppm       pixels per mm at the tool                           obstacles  bool H x W, the OTHER tools' masks (the pads may not touch them)
     old_point (u, v) of the point grasp.grasp_point chose (only carried through for the overlay)
+    axis_px   (du, dv) the tool's long axis as measured on the table (grasp_orientation): used instead of the picture's own, which must agree
 
     -> dict: ok, u, v, quality (0..1), reject ("" if ok), width_mm (between the pads), plus the overlay's data under "debug"."""
     out = {"ok": False, "class": class_name, "u": None, "v": None, "quality": 0.0, "reject": "", "width_mm": None,
            "assumed": {"pad_width_mm": PAD_WIDTH_MM, "opening_mm": OPENING_MM, "open_clear_mm": OPEN_CLEAR_MM,
                        "source": "Robotiq 2F-85 catalogue values, NOT measured on this robot"}}
     out["debug"] = dbg = {"old": None if old_point is None else _r1(old_point)}
-    ctx = _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out)
+    ctx = _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out, axis_px)
     if ctx is None:
         return out
     d, e, a, b, c, s0, L, piv_mm = ctx["d"], ctx["e"], ctx["a"], ctx["b"], ctx["c"], ctx["s0"], ctx["L"], ctx["piv_mm"]
@@ -390,11 +413,13 @@ def select(class_name, mask, image_bgr, closing_px, ppm, obstacles=None, old_poi
         out["reject"] = ("no safe grasp on the %s: all %d positions along it fail - %s. %s" % (
             class_name, dbg["candidates_tried"], top or "nothing to try", _words(fails)))
         return out
-    best = max(cands, key=lambda k: k["q"])
+    top = max(k["q"] for k in cands)
+    best = min((k for k in cands if k["q"] >= top - PLATEAU), key=lambda k: (abs(k["sc"] - piv_mm), -k["q"]))
     Pc, r = best["Pc"], best["r"]
     ppm = ctx["ppm"]
     u0 = int(np.argmin(np.abs(r["us"])))
-    out.update(ok=True, u=float(Pc[0]), v=float(Pc[1]), quality=round(float(best["q"]), 3), width_mm=round(r["h_mm"], 1),
+    quality = float(best["q"]) * (ONE_RING_QUALITY if ctx["rings"] < 2 else 1.0)
+    out.update(ok=True, u=float(Pc[0]), v=float(Pc[1]), quality=round(quality, 3), width_mm=round(r["h_mm"], 1),
                along_mm=round(best["sc"], 1), pivot_offset_mm=round(best["sc"] - piv_mm, 1), spread_mm=round(r["spread_mm"], 2),
                solid=round(r["solid_mean"], 3), hole_clear_mm=round(best["hole_clear"], 1), com_offset_mm=round(best["sc"] - com_mm, 1))
     contacts, pads = _pads(Pc, d, e, ppm, float(r["q_plus"][u0]) - r["q_mid"], float(r["q_minus"][u0]) - r["q_mid"])

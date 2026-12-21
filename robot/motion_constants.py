@@ -68,19 +68,20 @@ def constants(doc, margin_mm=MARGIN_MM, capture=None):
             "capture_q_rad": [round(v, 8) for v in q], "tcp_off_m": [round(v / 1000.0, 5) for v in tcp], "saved": doc.get("saved")}
 
 
-def tcp_error_m(path=SETUP):
-    """(TCP_ERR_X, TCP_ERR_Y) of the robot script, in metres: (real jaw centre) - (TCP point) in the REF orientation. 0 = not measured.
-    ONE source: the robot uses it for turned picks / put-downs, the PC for pictures taken with a turned wrist. Missing file or line = 0."""
-    out = []
+def script_value(name, default, path=SETUP):
+    """The number a `global NAME = ...` line of the robot script sets (the PC reads limits there so the two can never disagree)."""
     try:
         with open(path, "r", encoding="utf-8") as f:
-            text = f.read()
+            m = re.search(r"^global %s\s*=\s*(-?\d+(?:\.\d+)?(?:[eE]-?\d+)?)" % name, f.read(), re.M)
     except OSError:
-        return (0.0, 0.0)
-    for name in ("TCP_ERR_X", "TCP_ERR_Y"):
-        m = re.search(r"^global %s\s*=\s*(-?\d+(?:\.\d+)?(?:[eE]-?\d+)?)" % name, text, re.M)
-        out.append(float(m.group(1)) if m else 0.0)
-    return tuple(out)
+        m = None
+    return float(m.group(1)) if m else default
+
+
+def tcp_error_m(path=SETUP):
+    """(TCP_ERR_X, TCP_ERR_Y) of the robot script, in metres: (real jaw centre) - (TCP point) in the REF orientation. 0 = not measured.
+    ONE source: the robot uses it for turned picks / put-downs, the PC for pictures taken with a turned wrist."""
+    return script_value("TCP_ERR_X", 0.0, path), script_value("TCP_ERR_Y", 0.0, path)
 
 
 def block(c):
