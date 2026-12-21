@@ -6,7 +6,7 @@ counts only if the arm stood still while it was taken (camera/still_gate.py).
 
 What a click means:
     on a detected tool                 -> PICK#x#y#dz#     not while holding: "hand is full"
-        grasp point                    grasp.py
+        grasp point                    ring tools (scissors_small / _large): grasp_point.py; every other class: grasp.py
         gripper turn                   grasp_orientation.py from the tool's axis in the BASE frame; sent as PICK#x#y#dz#a# only when
                                        data/calib/orientation.json says {"rotate": true} (the robot also needs ROTATE_OK = True)
     on an empty spot while holding     -> PLACEAT#x#y#     (put it down there, turned the way it was picked)
@@ -41,6 +41,7 @@ import re
 from . import calib as C
 from . import grasp as G
 from . import grasp_orientation as O
+from . import grasp_point as GP
 from . import plain as P
 from . import reach as R
 from . import viewpose as V
@@ -472,7 +473,8 @@ class ArmMove:
         if kind == "pick":
             dz = self._dz(dz_mm)
             name = det.class_name
-            shape = det.mask
+            ring_tool = GP.handles(name)
+            shape = GP.largest_blob(det.mask) if ring_tool else det.mask          # a ring tool's mask may carry bits of a neighbour
             ax = O.tool_axis(shape, T, intr, lim["table_z_mm"])                    # the tool's long axis in the BASE frame, from THIS view
             turned_jaw = O.target_jaw(lim["ref_rotvec"], cfg["jaw_axis"], ax) if ocfg["rotate"] else None     # None: the fixed REF jaw line
             ys, xs = det.mask.nonzero()
@@ -480,11 +482,19 @@ class ArmMove:
             jpx, ppm = G.jaw_in_picture(cu, cv, T, intr, lim["table_z_mm"], jaw if turned_jaw is None else turned_jaw)
             g = G.grasp_point(det.mask, jpx, ppm, cfg["min_width_mm"], cfg["max_width_mm"])
             extra.update({"class": name, "score": round(float(det.score), 2), "dz_mm": dz})
+            if ring_tool:                                        # class-specific point, judged across the jaw line that WILL be used
+                ring = GP.select(name, det.mask, getattr(f, "color", None), jpx, ppm, GP.obstacles_for(det, dets),
+                                 None if g is None else (g["u"], g["v"]))
+                extra.update(grasp_rule="grasp_point.select", grasp_quality=ring["quality"], grasp_debug=ring["debug"])
+                g = {"u": ring["u"], "v": ring["v"], "width_mm": ring["width_mm"]} if ring["ok"] else None
             if g is None:
                 u, v = cu, cv
-                sentence = "No grasp point - turn the tool across the jaw line"
-                refused = ("no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line"
-                           % (name, cfg["min_width_mm"], cfg["max_width_mm"]))
+                if ring is not None:
+                    refused, sentence = ring["reject"], P.ring_refused(name, ring["reject"])
+                else:
+                    sentence = "No grasp point - turn the tool across the jaw line"
+                    refused = ("no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line"
+                               % (name, cfg["min_width_mm"], cfg["max_width_mm"]))
             else:
                 u, v = g["u"], g["v"]
                 extra["width_mm"] = round(g["width_mm"], 1)
