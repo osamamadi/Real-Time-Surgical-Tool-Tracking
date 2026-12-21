@@ -21,6 +21,7 @@ PAGES = {"/": "control.html", "/index.html": "control.html", "/collect": "collec
 FILES = {"live.css": "text/css", "monitor.css": "text/css",      # live.css + monitor.css: /collect's look
          "control.js": "application/javascript", "control.css": "text/css",
          "collect.js": "application/javascript", "collect.css": "text/css",
+         "overlap.js": "application/javascript", "overlap.css": "text/css",      # /collect "Overlap" mode
          "usb.js": "application/javascript", "usb.css": "text/css",
          "calib.js": "application/javascript", "calib.css": "text/css"}
 MAX_BODY = 64 * 1024
@@ -74,6 +75,12 @@ def make_handler(engine):
                 else:
                     jpeg = usb.depth_jpeg(_int(q.get("lo")) or 300, _int(q.get("hi")) or 700)
                 return self._send(200, jpeg, "image/jpeg") if jpeg else self._send(404, "no picture yet", "text/plain")
+            ov = getattr(engine, "overlap", None)
+            if path == "/api/overlap/state" and ov is not None:
+                return self._json(ov.snapshot())
+            if path == "/overlap/last.jpg" and ov is not None:
+                jpeg = ov.last_jpeg()
+                return self._send(200, jpeg, "image/jpeg") if jpeg else self._send(404, "no shot yet", "text/plain")
             col = getattr(engine, "collector", None)
             if path == "/collect" and col is None:
                 return self._send(404, "Collect data is not available in this mode", "text/plain")
@@ -104,6 +111,13 @@ def make_handler(engine):
                 return self._json({"ok": False, "error": "bad request"}, 400)
             if not isinstance(body, dict):
                 body = {}
+            ov = getattr(engine, "overlap", None)
+            if path.startswith("/api/overlap/") and ov is not None:
+                f = {"capture": ov.capture, "next": ov.next_scene, "skip": ov.skip, "export": ov.export}.get(path[len("/api/overlap/"):])
+                if f is None:
+                    return self._send(404, "not found", "text/plain")
+                ok, err = f()
+                return self._json({"ok": ok, "error": "" if ok else err, "message": err if ok else ""})
             col = getattr(engine, "collector", None)
             if path.startswith("/api/collect/") and col is not None:
                 acts = {"start": col.start, "stop": col.stop, "ready": col.ready, "skip": col.skip, "pause": col.pause,

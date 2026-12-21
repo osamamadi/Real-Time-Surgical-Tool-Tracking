@@ -210,6 +210,15 @@ def build(argv=None):
         app.collector = UsbCollector(cam, log, monitor=app.busy, root=usb_root,
                                      profiles_path=os.path.join(os.path.dirname(usb_root), "tool_profiles_usb.json"))
         app.usb = UsbLive(cam, crop=lambda: app.collector.rect)
+        # /collect "Overlap" mode: pictures only at the capture pose (the same pose gate as /calib); the arm never moves
+        from .collect.overlap import OverlapCollector, Unavailable
+        if calib_gate is not None:
+            app.overlap = OverlapCollector(calib_gate, lambda: app.detector, paths.COLLECT_OVERLAP,
+                                           other_active=lambda: app.collector.active, log=say)
+        else:
+            app.overlap = Unavailable("Overlap mode needs the robot position and a saved capture pose: it takes pictures only at the "
+                                      "capture pose (start without --no-robot / --no-pose-gate; "
+                                      "python -m or_dashboard.tools.capture_pose save)")
 
     from robot.ports import PortBusy, busy_message, is_busy_error
     try:

@@ -444,6 +444,7 @@
   $("camImg").addEventListener("error", function () { this.hidden = true; });
   document.addEventListener("keydown", function (e) {
     if (e.code !== "Space" || editing || e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") return;
+    if ($("app").dataset.mode === "overlap") return;           // Overlap mode has its own keys (overlap.js)
     e.preventDefault();
     if (S && S.state === "ready" && !sending) post("/api/collect/ready");
   });

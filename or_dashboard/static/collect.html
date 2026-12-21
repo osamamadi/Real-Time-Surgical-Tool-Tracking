@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/live.css">
 <link rel="stylesheet" href="/static/monitor.css">
 <link rel="stylesheet" href="/static/collect.css">
+<link rel="stylesheet" href="/static/overlap.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -29,6 +30,11 @@
     <div class="empty" id="empty"><svg aria-hidden="true"><use href="#i-camera"/></svg>No picture yet<small>Press Start</small></div>
     <!-- last saved scenes -->
     <ol class="strip" id="strip" aria-label="Last saved scenes"></ol>
+    <!-- Overlap mode: the live picture + a thumbnail of the last shot -->
+    <div class="ov-cam" id="ovCam" hidden>
+      <img class="ov-live" id="ovLive" alt="Live camera">
+      <figure class="ov-last" id="ovLastBox" hidden><img id="ovLast" alt="The last shot"><figcaption>Last shot</figcaption></figure>
+    </div>
   </section>
 
   <section class="side">
@@ -36,6 +42,29 @@
       <span class="ctot" id="ctot">Scene 0 · 0 pictures</span>
       <a class="clink" href="/">Main screen</a>
     </div>
+    <div class="modes" role="group" aria-label="Collection mode">
+      <button class="cbtn" id="modeStd" type="button" aria-pressed="true">Standard</button>
+      <button class="cbtn" id="modeOv" type="button" aria-pressed="false">Overlap</button>
+    </div>
+    <!-- Overlap mode: tools stacked / crossing / inside each other; the arm does not move -->
+    <section class="ov" id="ov" hidden aria-label="Overlap collection">
+      <p class="ov-off" id="ovOff" hidden></p>
+      <p class="ov-pose" id="ovPose" data-ok="0">Checking the arm ...</p>
+      <div class="ov-card" id="ovCard" aria-live="polite">
+        <span class="card-k" id="ovCardK">Scene</span>
+        <ul class="ov-tools" id="ovTools"></ul>
+      </div>
+      <button class="ready" id="ovCapture" type="button">Capture <small>Space</small></button>
+      <div class="cbtns">
+        <button class="cbtn" id="ovNext" type="button">Next scene <small>N</small></button>
+        <button class="cbtn" id="ovSkip" type="button">Skip / new card <small>S</small></button>
+      </div>
+      <p class="ov-count" id="ovCount"></p>
+      <p class="ov-pairs" id="ovPairs"></p>
+      <p class="ov-cls" id="ovCls"></p>
+      <button class="cbtn" id="ovExport" type="button">Export for labelling</button>
+      <p class="notice" id="ovNotice" role="alert"></p>
+    </section>
     <p class="est" id="est"></p>
     <!-- USB camera: the tray area is drawn once on the live picture -->
     <section class="cropbox" id="cropBox" hidden>
@@ -116,5 +145,6 @@
   </section>
 </div>
 <script src="/static/collect.js"></script>
+<script src="/static/overlap.js"></script>
 </body>
 </html>
