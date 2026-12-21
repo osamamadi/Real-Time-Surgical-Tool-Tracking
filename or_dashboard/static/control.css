@@ -134,6 +134,11 @@ body { overflow: auto; }
 .arm-hint { color: var(--orange); font-weight: 800; } .arm-hint:empty { display: none; }
 #over .jawline { stroke: #35e0ff; stroke-width: 3; vector-effect: non-scaling-stroke; fill: none; }
 #over .jawline.warn { stroke: #ffb020; }
+#over .orient-axis { stroke: #ffd400; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; fill: none; }
+#over .orient-close { stroke: #ff5cf0; stroke-width: 3; opacity: .6; vector-effect: non-scaling-stroke; fill: none; }
+#over .orient-close.on { opacity: 1; }
+#over .orient-finger { fill: rgba(255, 92, 240, .2); stroke: #ff5cf0; stroke-width: 2; opacity: .7; vector-effect: non-scaling-stroke; }
+#over .orient-finger.on { fill: rgba(255, 92, 240, .45); opacity: 1; }
 .arm-row { display: flex; gap: 8px; margin: 6px 0; }
 .arm button { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--blue, #4f9dff); color: #06121a; cursor: pointer; }
 .arm button:disabled { opacity: .4; cursor: not-allowed; }

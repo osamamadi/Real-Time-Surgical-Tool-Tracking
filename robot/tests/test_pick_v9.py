@@ -270,9 +270,13 @@ class Speeds(unittest.TestCase):
         for cmd in ("PICK#-300#100#10#", "PICK#-300#100#3#", "PLACE"):
             self.assertTrue(is_allowed(cmd, allow_motion=True), cmd)
             self.assertFalse(is_allowed(cmd), cmd)
-        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#", "PICK", "PLACE#1#", "PLACE ", "pick#1#2#3#",
+        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#5#", "PICK#1#2#3#1000#", "PICK#1#2#3#--4#", "PICK#1#2#3#4", "PICK", "PLACE#1#", "PLACE ", "pick#1#2#3#",
                     "PICK#-300#100#10#REF", "PICK#-300#100#1000#"):
             self.assertFalse(is_allowed(cmd, allow_motion=True), cmd)
+        for cmd in ("PICK#-300#100#10#90#", "PICK#-300#100#10#-45#", "PICK#-300#100#10#0#"):          # the optional turn: whole degrees, 3 digits at most
+            self.assertTrue(is_allowed(cmd, allow_motion=True), cmd)
+            self.assertFalse(is_allowed(cmd), cmd)
+            self.assertFalse(is_allowed(cmd, allow_arm=True), cmd)
 
 
 if __name__ == "__main__":

@@ -619,7 +619,8 @@ class NotUrscript(unittest.TestCase):
                 "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test", "gripper_do", "rq_read",
                 "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
                 "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread", "force_thread", "gripper_run", "gripper_holding",
-                "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above", "rep_tail", "descend", "pick_run", "do_pick", "do_place", "home_error", "joints_text"}
+                "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above", "rep_tail", "descend", "pick_run", "do_pick", "do_place", "home_error", "joints_text",
+                "orient_dev", "at_turn", "mv_follow", "follow_pick"}
         kw = {"if", "elif", "while", "p", "and", "or", "not"}
         self.assertEqual(sorted(used - BUILTINS - ours - kw), [])
         for real in ("stopl", "get_tcp_offset", "get_inverse_kin", "get_forward_kin", "get_inverse_kin_has_solution", "textmsg", "sync", "socket_read_string"):

@@ -170,6 +170,7 @@
       j.setAttribute("class", "jawline" + (p.warnings && p.warnings.some(function (w) { return w.indexOf("ALONG") >= 0; }) ? " warn" : "")); svg.appendChild(j);
     }
     if (p.grasp_debug) armGraspDebug(svg, p.grasp_debug, p);
+    if (p.orient) orientLayer(svg, p.orient, u, v);
   }
   function armGraspDebug(svg, g, p) {                        // ring tools: why this point - old point, pivot, ends, axis, closing line, fingertips, contacts
     function el(tag, attrs, cls) {
@@ -188,6 +189,26 @@
       dot(g.old, 9, "gd-old");
       var t = el("text", { x: g.old[0] + 11, y: g.old[1] - 8 }, "gd-oldlab"); t.textContent = "old";
     }
+  }
+  function orientLayer(svg, o, u, v) {                       // grasp_orientation.py: the tool's long axis, the closing direction, both fingers at the target orientation
+    var on = o.applied ? " on" : "";
+    [[o.axis_px, "orient-axis"], [o.close_px, "orient-close" + on]].forEach(function (s) {
+      if (!s[0]) return;
+      var l = document.createElementNS(NS, "line");
+      l.setAttribute("x1", s[0][0][0]); l.setAttribute("y1", s[0][0][1]); l.setAttribute("x2", s[0][1][0]); l.setAttribute("y2", s[0][1][1]);
+      l.setAttribute("class", s[1]); svg.appendChild(l);
+    });
+    (o.fingers_px || []).forEach(function (f) {
+      var g = document.createElementNS(NS, "polygon");
+      g.setAttribute("points", f.map(function (q) { return q[0] + "," + q[1]; }).join(" ")); g.setAttribute("class", "orient-finger" + on); svg.appendChild(g);
+    });
+    var t = document.createElementNS(NS, "text"); t.setAttribute("x", u + 14); t.setAttribute("y", v + 26); t.setAttribute("class", "armlab");
+    t.textContent = orientText(o); svg.appendChild(t);
+  }
+  function orientText(o) {                                   // tool angle (long axis, base frame) and the gripper's turn from REF, in degrees
+    if (o.tool_deg === null || o.tool_deg === undefined || !o.reliable) return "tool angle: unreliable - jaws stay at REF";
+    var turn = o.refused ? "turn: NOT POSSIBLE here" : "turn " + (o.rot_deg > 0 ? "+" : "") + o.rot_deg + " deg";
+    return "tool " + o.tool_deg.toFixed(0) + " deg  " + turn + (o.applied ? "" : "  (preview: rotation off)");
   }
   function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
     var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;
@@ -223,7 +244,7 @@
     });
   });
   function describe(p) {                                     // what the click means, in words
-    if (p.kind === "pick") return "PICK " + p["class"] + " at x " + p.x_mm + ", y " + p.y_mm + " mm, grasp height " + p.dz_mm + " mm" + (p.width_mm ? " (" + p.width_mm + " mm wide across the jaws)" : "");
+    if (p.kind === "pick") return "PICK " + p["class"] + " at x " + p.x_mm + ", y " + p.y_mm + " mm, grasp height " + p.dz_mm + " mm" + (p.width_mm ? " (" + p.width_mm + " mm wide across the jaws)" : "") + (p.orient && p.orient.applied ? ", gripper turned " + p.orient.rot_deg + " deg" : "");
     return "Go above x " + p.x_mm + ", y " + p.y_mm + " mm";
   }
   function armTick() {

@@ -153,8 +153,18 @@ def pose_inv(a):
     return P([-x for x in _apply(_matrix(back), a[:3])] + back)
 
 
+def _mul(x, y):
+    return [[sum(x[i][k] * y[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
 def interpolate_pose(a, b, k):
-    return P([a[i] + (b[i] - a[i]) * k for i in range(6)])
+    """Position linear; orientation along the SHORTEST ROTATION a -> b (not component-wise on the rotation vectors: near 180 deg that is nonsense)."""
+    pos = [a[i] + (b[i] - a[i]) * k for i in range(3)]
+    if list(a[3:]) == list(b[3:]):
+        return P(pos + list(a[3:]))
+    ra, rb = _matrix(a[3:]), _matrix(b[3:])
+    rel = _rotvec(_mul([list(c) for c in zip(*ra)], rb))
+    return P(pos + _rotvec(_mul(ra, _matrix([x * k for x in rel]))))
 
 
 def joints_of(tcp):
@@ -257,6 +267,7 @@ class ScriptRobot:
         self.camera, self.items = P(camera or CAMERA), [P(i) for i in items]
         self.tcp = P([0.05, -0.28, 0.35] + DOWN)
         self.sent, self.moves, self.log, self.gripper, self.ik_ok = [], [], [], FakeGripper(), True
+        self.ik_fn = None                                     # None: the fake's 1:1 joints; else fn(pose, qnear) -> joints for get_inverse_kin
         self.offset, self.joint_bias, self.on_move = list(ACTIVE_TCP), [0.0] * 6, None
         # v9: the stop channel (a queue the test fills), threads, and a movel that takes step_s * 10 seconds and can be stopped
         self.step_s, self.stop_in, self.stop_out, self.stop_channel = step_s, queue.Queue(), [], True
@@ -283,6 +294,8 @@ class ScriptRobot:
         return self._shift([q[0] / 3, q[1] / 3, q[2] / 3] + list(q[3:]), self.offset if tcp is None else tcp, 1)
 
     def get_inverse_kin(self, pose, qnear=None):
+        if self.ik_fn:                                          # a test may give the arm real kinematics (see test_rotate_v9)
+            return list(self.ik_fn(pose, qnear))
         return [v + b for v, b in zip(joints_of(self._shift(pose, self.offset, -1)), self.joint_bias)]
 
     def joints(self):
@@ -439,7 +452,7 @@ class ScriptRobot:
     def run(self):
         self._main = threading.current_thread()
         g = {
-            "P": P, "Halt": Halt, "sqrt": math.sqrt, "norm": abs, "sync": lambda: self._pause(), "sleep": self._pause,
+            "P": P, "Halt": Halt, "sqrt": math.sqrt, "norm": abs, "sync": lambda: self._pause(), "sleep": self._pause, "d2r": math.radians, "cos": math.cos, "sin": math.sin,
             "get_tcp_force": self.get_tcp_force, "zero_ftsensor": self.zero_ftsensor, "is_steady": lambda: True, "r2d": math.degrees,
             "textmsg": lambda *a: None, "socket_open": self.socket_open, "socket_send_line": self.socket_send_line,
             "socket_read_string": self.socket_read_string, "socket_close": lambda name: None,
