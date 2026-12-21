@@ -1,6 +1,11 @@
 # Click-to-move (robot script v9) - review note and deploy checklist
 
-**Status: written and tested on fakes. NOT deployed. The robot still runs v7. Nothing was sent to the robot.**
+**Status: v9 is DEPLOYED on the robot (2026-12-21 14:46, upload verified by checksum). It has NEVER been played: nothing has moved, the dashboard was not
+started, the lab test (checklist below) is still to do. The v7 scripts that were on the robot are saved in `robot/backups/20261221-144609/` (identical to `robot/versions/v7`).
+Branch `v9-click-to-move`, not merged until the lab test passes.**
+
+**Rollback to v7 = ONE command** (program stopped on the tablet first), from the `robot` folder: `..\.venv\Scripts\python deploy.py --from versions/v7`.
+Deploy v9 again: `..\.venv\Scripts\python deploy.py --from versions/v9`. (`robot/*.script` in this folder are still v7; `--from` reads a version folder directly.)
 The tablet's **e-stop is the real safety stop.** The software STOP is a second layer: it depends on this PC, the cable and the dashboard.
 
 ## What it does
@@ -60,9 +65,11 @@ Every command is logged on the robot (`textmsg "cmd: ..."`, shows in the tablet 
 ## Deploy checklist (nothing below has been done)
 0. You at the tablet, **hand on the e-stop**, speed slider low (10-25 %), table and camera mount clear, gripper activated on the tablet.
 1. `python -m robot.motion_constants --check` says OK (the numbers in the script match hand_eye.json). `python robot/urscript_check.py robot/versions/v9/*.script` says OK.
-2. Windows Firewall: allow inbound TCP **50008** (like 50007).
-3. Program STOPPED on the tablet. Copy the four files of `robot/versions/v9/` up into `robot/`, `python robot/deploy.py --check`, then `python robot/deploy.py`
-   (it backs up the robot's files to `robot/backups/<time>/` first). Rollback = copy `versions/v7` up again and deploy.
+2. Windows Firewall, inbound TCP **50008**: **checked 2026-12-21**: an enabled inbound Allow rule for `...\Python312\python.exe` (TCP, any port, Public profile = the
+   profile of the robot's Ethernet adapter) already exists, and that is the program that listens, so no port rule is needed. A port rule could not be added from the
+   tool shell (not elevated). Optional, from an ADMIN PowerShell: `New-NetFirewallRule -DisplayName "Surgical stop channel 50008" -Direction Inbound -Protocol TCP -LocalPort 50008 -Action Allow -Profile Any`.
+   The real proof is the dashboard line `stop channel: the robot connected` (step 4).
+3. **DONE 2026-12-21:** `deploy.py --from versions/v9 --check` (all OK), then `deploy.py --from versions/v9` (backup, upload, 4 checksums verified, program points at robot storage).
 4. Start the dashboard **first**, without `--no-robot`: `.venv\Scripts\python -m or_dashboard`. Then press Play. Expect on the PC: `robot connected ... script v4-monitor-robotiq-move`
    and `stop channel: the robot connected`; on the tablet log: `setup: stop channel open`. A syntax error at Play = stop here, roll back, send me the message.
 5. Tablet: active TCP is `grip_cam_pen` (25/0/200). Arm at the capture pose (pose chip green).

@@ -5,6 +5,8 @@ deploy.py - put the current .script files on the robot so the next Play uses the
     python deploy.py --check    only run the checks, change nothing on the robot
     python deploy.py --reload   also reload test.urp through the dashboard (needs Remote Control mode;
                                 only useful to refresh what the tablet shows)
+    python deploy.py --from versions/v9     take the four scripts from that folder instead of this one (a version
+                                folder deploys and rolls back in ONE command: --from versions/v7)
 
 It never starts the program: you press Play on the tablet yourself.
 Uses only the Python standard library plus the ssh.exe that ships with Windows.
@@ -117,9 +119,9 @@ def q(path):
 
 
 # ---------------------------------------------------------------- steps
-def check_pc_ip(env):
+def check_pc_ip(env, src=None):
     """setup.script, .env and this PC's real address must all agree, or the robot cannot call back."""
-    with open(os.path.join(config.HERE, "setup.script"), encoding="utf-8") as f:
+    with open(os.path.join(src or config.HERE, "setup.script"), encoding="utf-8") as f:
         m = PC_IP_RE.search(f.read())
     if not m:
         raise Stop('setup.script has no line like: global PC_IP = "x.x.x.x"')
@@ -139,13 +141,14 @@ def check_pc_ip(env):
     return real_ip
 
 
-def read_local_scripts():
+def read_local_scripts(src=None):
     files = {}
     notes = []
+    src = src or config.HERE
     for name in config.SCRIPTS:
-        path = os.path.join(config.HERE, name)
+        path = os.path.join(src, name)
         if not os.path.exists(path):
-            raise Stop(f"{name} is missing from {config.HERE}")
+            raise Stop(f"{name} is missing from {src}")
         with open(path, "rb") as f:
             data = f.read()
         if b"\r" in data:                      # the robot is Linux; send Unix line endings
@@ -249,9 +252,20 @@ ONE_TIME_HELP = f"""
 def main():
     ap = argparse.ArgumentParser(description="Upload the .script files to the robot.")
     ap.add_argument("--check", action="store_true", help="run the checks only; change nothing on the robot")
+    ap.add_argument("--from", dest="src", default=None, metavar="FOLDER",
+                    help="folder with the four .script files (default: this folder), e.g. versions/v9 or versions/v7")
     ap.add_argument("--reload", action="store_true",
                     help="also reload test.urp through the dashboard (robot must be in Remote Control mode)")
     args = ap.parse_args()
+    src = None
+    if args.src:
+        src = args.src if os.path.isabs(args.src) else (os.path.join(os.getcwd(), args.src) if os.path.isdir(os.path.join(os.getcwd(), args.src))
+                                                         else os.path.join(config.HERE, args.src))
+        src = os.path.abspath(src)
+        if not os.path.isdir(src):
+            print(f"--from: no such folder: {args.src}")
+            return 1
+        print(f"scripts taken from {src}")
 
     ssh = None
     n = 0
@@ -265,10 +279,10 @@ def main():
         step(n, label, "OK", f"robot {env['ROBOT_IP']}")
 
         n, label = 2, "PC address matches setup.script"
-        step(n, label, "OK", check_pc_ip(env))
+        step(n, label, "OK", check_pc_ip(env, src))
 
         n, label = 3, "Read local scripts"
-        files, notes = read_local_scripts()
+        files, notes = read_local_scripts(src)
         step(n, label, "OK", "; ".join(notes) or f"{len(files)} files")
 
         n, label = 4, "Robot program is stopped"

@@ -3,6 +3,8 @@
 Everything that connects this PC to the UR3e. The four `.script` files here are the **deployed** version (v7 = v4 +
 GRIP / RELEASE (Robotiq) / NUDGE, deployed 14 Dec 2026, first run pending; try it with `python gripper_test.py`) and the
 single source of truth; the copies on the robot are overwritten from here by `deploy.py`.
+**Since 21 Dec 2026 the robot holds v9** (`versions/v9`, deployed with `python deploy.py --from versions/v9`, lab test pending); the four files in THIS
+folder are still v7. Roll back with `python deploy.py --from versions/v7`.
 
 | File | Runs on | What it is |
 |---|---|---|
