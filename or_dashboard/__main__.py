@@ -14,6 +14,7 @@ import sys
 
 from . import DATA, REPO, paths                  # noqa: F401
 from .calib import HAND_EYE_FILE
+from .arm_move import STOP_PORT as STOP_PORT_FOR_BANNER
 from .server import serve
 from .looklog import LookLog
 from .thresholds import MODEL_CONF, Thresholds
@@ -205,6 +206,25 @@ def build(argv=None):
     return a, app, httpd, cam, log
 
 
+def banner(a, app):
+    """The start-up lines about what this run can do to the arm (tested)."""
+    dev = "  [dev: replay]" if a.camera == "replay" else ""
+    arm = getattr(app, "arm_move", None)
+    out = []
+    if arm is not None:
+        live = app.robot is not None
+        out.append("Dashboard running - the main page CAN MOVE THE ARM (click-to-move, robot script v9). DRY-RUN IS ON at start: nothing is sent until you turn it off on the page%s%s"
+                   % ("" if live else " (this run has no robot link: --no-robot, so it can only compute and show)", dev))
+        out.append("  control page:  http://localhost:%d/   (click a spot -> 3 s countdown -> the arm goes ABOVE it; red STOP / Space; the tablet e-stop is the real stop)" % a.port)
+    else:
+        out.append("Dashboard running (looks only: click-to-move needs the pose gate, so nothing on this run can move the arm)%s" % dev)
+        out.append("  control page:  http://localhost:%d/" % a.port)
+    out.append("  collect data:  http://localhost:%d/collect" % a.port)
+    if app.calib is not None:
+        out.append("  calibration:   http://localhost:%d/calib   (camera -> robot: YOU move the arm by hand in freedrive; this page does not move it)" % a.port)
+    return out
+
+
 def main(argv=None):
     try:
         sys.stdout.reconfigure(line_buffering=True)
@@ -225,11 +245,8 @@ def main(argv=None):
         app.gripper.start()
     if app.collector is not None:
         app.collector.run_forever()
-    print("Dashboard running (stage 1: looks only, nothing can move the arm)%s" % ("  [dev: replay]" if a.camera == "replay" else ""))
-    print("  control page:  http://localhost:%d/" % a.port)
-    print("  collect data:  http://localhost:%d/collect" % a.port)
-    if app.calib is not None:
-        print("  calibration:   http://localhost:%d/calib   (camera -> robot, by hand in freedrive; the software moves nothing)" % a.port)
+    for line in banner(a, app):
+        print(line)
     if a.host == "0.0.0.0":
         for ip in lan_addresses():
             print("  from another screen: http://%s:%d" % (ip, a.port))
@@ -244,6 +261,9 @@ def main(argv=None):
             print("  robot link:    " + app.robot.port_error)
         else:
             print("  robot link:    listening on port %d - press Play on test.urp" % a.robot_port)
+            if getattr(app, "arm_move", None) is not None and app.arm_move.stop_ch is not None:
+                err = app.arm_move.stop_ch.error
+                print("  stop channel:  " + (err if err else "listening on port %d (the robot script v9 connects to it at Play; without it no move is accepted)" % STOP_PORT_FOR_BANNER))
     print("Press Ctrl+C to stop.")
     try:
         httpd.serve_forever(poll_interval=0.5)

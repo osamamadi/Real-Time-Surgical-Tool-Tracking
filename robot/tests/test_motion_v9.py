@@ -4,6 +4,7 @@ are an assumption that the deploy checklist tests at low speed."""
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -55,7 +56,8 @@ class Rig(ScriptRobot):
         return super().run()
 
     def says(self):
-        return [s for s in self.sent if s.startswith(("OK", "ERR"))]
+        """the robot's OK / ERR lines, without the ` hb_max=N` diagnostics tail (tested on its own)"""
+        return [re.sub(r" hb_max=\d+", "", s) for s in self.sent if s.startswith(("OK", "ERR"))]
 
     def targets(self):
         return [m[2] for m in self.moves if m[0] == "movel"]
@@ -146,17 +148,18 @@ class Limits(unittest.TestCase):
 
 
 class MoveAbove(unittest.TestCase):
-    def test_from_the_capture_pose_across_at_the_current_height_then_down_with_the_reference_orientation(self):
+    def test_from_the_capture_pose_first_straight_down_then_across_with_the_reference_orientation(self):
         r = run("MOVEABOVE#-300#100#")
-        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100"])
+        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100 z=85.86"])
         t = r.targets()
         self.assertEqual(len(t), 2)
-        self.assertEqual([round(v, 5) for v in t[0][:3]], [-0.3, 0.1, CAPTURE_TCP[2]])      # across first, at the height it has
-        self.assertEqual([round(v, 5) for v in t[1][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])   # then straight down to TABLE_Z + 100 mm
+        self.assertEqual([round(v, 5) for v in t[0][:3]], [CAPTURE_TCP[0], CAPTURE_TCP[1], round(Z_ABOVE, 5)])   # straight down where it stands ...
+        self.assertEqual([round(v, 5) for v in t[1][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])                       # ... then across at TABLE_Z + 100 mm
         for m in r.moves:
             self.assertEqual(list(m[2][3:]), REF)                                          # always the reference orientation
             self.assertEqual((m[3], m[4]), (0.2, 0.05))                                    # a = 0.2, v = 0.05
         self.assertIn("cmd: MOVEABOVE#-300#100#", r.texts)
+        self.assertTrue(all(m[2][2] >= Z_ABOVE - 1e-9 for m in r.moves))                   # never lower than the above height
 
     def test_nothing_outside_the_box_is_ever_commanded(self):
         for x, y in ((-523, 100), (-173, 100), (-300, -82), (-300, 271), (0, 0), (-9999, 9999), (-100, 100)):
@@ -165,7 +168,7 @@ class MoveAbove(unittest.TestCase):
             self.assertEqual(r.moves, [], (x, y))
         for x, y in ((-522, -81), (-174, 270), (-522, 270), (-174, -81)):                  # the corners (inclusive) are fine
             r = run("MOVEABOVE#%d#%d#" % (x, y))
-            self.assertEqual(r.says(), ["OK MOVEABOVE x=%d y=%d" % (x, y)], (x, y))
+            self.assertEqual(r.says(), ["OK MOVEABOVE x=%d y=%d z=85.86" % (x, y)], (x, y))
 
     def test_bad_arguments_and_unknown_shapes_do_not_move(self):
         for c in ("MOVEABOVE#1.5#2#", "MOVEABOVE##5#", "MOVEABOVE#5#", "MOVEABOVE#5#6#7#", "MOVEABOVE#1#2#x", "MOVEABOVE#12345#1#",
@@ -209,19 +212,20 @@ class MoveAbove(unittest.TestCase):
         r = Rig(["MOVEABOVE#-300#100#"])
         r.offset = [0.0254, 0.0, 0.2004]                                                   # within 0.5 mm: fine
         r.run()
-        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100"])
+        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100 z=85.86"])
 
     def test_unreachable_targets_and_a_turned_tool_do_not_move(self):
         r = Rig(["MOVEABOVE#-300#100#"])
         r.ik_ok = False
         r.run()
-        self.assertEqual((r.says(), r.moves), (["ERR MOVEABOVE unreachable"], []))
+        self.assertEqual(r.moves, [])
+        self.assertTrue(r.says()[0].startswith("ERR MOVEABOVE unreachable (tried z=65.86 ... 85.86 mm) leg=1 sample=0"), r.says())
         r = run("MOVEABOVE#-300#100#", start_tcp=CAPTURE_TCP[:3] + [CAPTURE_TCP[3] * 1.0, CAPTURE_TCP[4] * 1.0, CAPTURE_TCP[5] + 0.2])
         self.assertEqual((r.says(), r.moves), (["ERR MOVEABOVE orientation_not_ref"], []))     # it never turns the tool by itself
 
     def test_a_low_arm_rises_first_and_never_sweeps_across_below_the_above_height(self):
         r = run("MOVEABOVE#-300#100#", start_tcp=[-0.25, 0.05, Z_LOW, *REF])
-        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100"])
+        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100 z=85.86"])
         t = r.targets()
         self.assertEqual([round(v, 5) for v in t[0][:3]], [-0.25, 0.05, round(Z_ABOVE, 5)])   # straight up, same x y
         self.assertEqual([round(v, 5) for v in t[1][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])
@@ -229,15 +233,101 @@ class MoveAbove(unittest.TestCase):
 
     def test_the_speed_is_capped_at_0_1_whatever_the_constant_says(self):
         r = run("MOVEABOVE#-300#100#", edit=set_const("V_MOVE", "global V_MOVE    = 0.05", "global V_MOVE    = 0.5"))
-        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100"])
+        self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100 z=85.86"])
         self.assertEqual({m[4] for m in r.moves}, {0.1})
+
+
+class Reach(unittest.TestCase):
+    """21 Dec 2026, lab: MOVEABOVE#-345#245# answered "ERR MOVEABOVE unreachable". Offline UR3e kinematics: the above-point is reachable (36 solutions) but
+    a sideways move at the capture height (z 266 mm) is not (no solution from about halfway), so the arm now goes straight down first and across at the
+    above height; if even that is out of reach it tries 5 mm lower, down to TABLE_Z + 80 mm and never lower, and says which height it used."""
+
+    FAR = (-0.345, 0.245)
+
+    @staticmethod
+    def high_is_far(q, tol=None):                       # a stand-in for the real limit: far away AND high = out of reach
+        return not (q[2] > 0.15 and math.hypot(q[0], q[1]) > 0.40)
+
+    def test_the_reply_names_the_height_and_the_robots_view_of_the_stop_channel(self):
+        r = Rig(["MOVEABOVE#-300#100#"])
+        r.run()
+        self.assertRegex(r.sent[-1], r"^OK MOVEABOVE x=-300 y=100 z=85\.86 hb_max=\d+$")
+        step = [s for s in r.sent if s.startswith("STEP Arm -> above target")][0]
+        self.assertRegex(step, r"z=85\.86 ch=1 hb_age=\d+$")
+
+    def test_a_target_that_is_only_reachable_when_going_down_first_is_reached(self):
+        r = Rig(["MOVEABOVE#-345#245#"])
+        r.ik_ok = self.high_is_far
+        r.run()
+        self.assertEqual(r.says(), ["OK MOVEABOVE x=-345 y=245 z=85.86"])
+        t = r.targets()
+        self.assertEqual([round(v, 5) for v in t[0][:3]], [CAPTURE_TCP[0], CAPTURE_TCP[1], round(Z_ABOVE, 5)])
+        self.assertEqual([round(v, 5) for v in t[1][:3]], [-0.345, 0.245, round(Z_ABOVE, 5)])
+        r = Rig(["MOVEABOVE#-345#245#"])                                           # and the OLD order (across at capture height) would not have worked
+        r.ik_ok = self.high_is_far
+        self.assertFalse(self.high_is_far([-0.345, 0.245, CAPTURE_TCP[2]]))
+
+    def test_unreachable_at_100_mm_steps_down_5_mm_at_a_time_and_uses_the_highest_height_that_works(self):
+        asked = []
+
+        def ok(q, tol=None):
+            asked.append(q[2])
+            return not (q[2] > TABLE_Z + 0.0905 and math.hypot(q[0], q[1]) > 0.30 and q[2] < 0.2)     # far target: only up to +90 mm
+        mark = []
+        r = Rig(["MOVEABOVE#-345#245#", lambda robot: mark.append(len(asked)), "LOWER"])
+        r.ik_ok = ok
+        r.run()
+        self.assertEqual(r.says()[0], "OK MOVEABOVE x=-345 y=245 z=75.86")                  # TABLE_Z + 90 mm
+        self.assertEqual([round(v, 5) for v in r.targets()[1][:3]], [-0.345, 0.245, round(TABLE_Z + 0.090, 5)])
+        self.assertTrue(r.says()[1].startswith("OK LOWER"), r.says())                      # LOWER starts from the height that was used
+        self.assertTrue(all(z >= TABLE_Z + 0.080 - 1e-9 for z in asked[:mark[0]]))         # MOVEABOVE never even asks about a height below +80 mm
+
+    def test_out_of_reach_at_every_height_says_where_and_nothing_moves(self):
+        def ok(q, tol=None):
+            return math.hypot(q[0], q[1]) < 0.30 or q[2] > 0.2
+        r = Rig(["MOVEABOVE#-345#245#"])
+        r.ik_ok = ok
+        r.run()
+        self.assertEqual(r.moves, [])
+        msg = r.says()[0]
+        self.assertRegex(msg, r"^ERR MOVEABOVE unreachable \(tried z=65\.86 \.\.\. 85\.86 mm\) leg=2 sample=\d+ x=-?[\d.]+ y=[\d.]+ z=[\d.]+ loose_ik=0$")
+        r = Rig(["MOVEABOVE#-345#245#"])                                                    # a loose tolerance would have found a solution
+        r.ik_ok = lambda q, tol=None: tol is not None
+        r.run()
+        self.assertTrue(r.says()[0].endswith("loose_ik=1"), r.says())
+        self.assertEqual(r.moves, [])
+
+    def test_home_rises_as_high_as_it_can_when_100_mm_is_out_of_reach_and_never_traps_the_arm(self):
+        class FlatRig(Rig):                              # joints = 3 * x y z + the capture wrist: a simple, consistent fake arm for this one test
+            q = None
+
+            def get_forward_kin(self, q, tcp=None):
+                return P([q[0] / 3, q[1] / 3, q[2] / 3, *REF])
+
+            def get_inverse_kin(self, pose, qnear=None):
+                return [pose[0] * 3, pose[1] * 3, pose[2] * 3, *CAP_Q[3:]]
+
+            def movej(self, q, a, v):
+                self.q = list(q)
+                super().movej(q, a, v)
+
+            def joints(self):
+                if self.q is not None and all(abs(a - b) < 1e-9 for a, b in zip(self.tcp[:3], self.get_forward_kin(self.q)[:3])):
+                    return list(self.q)
+                return [self.tcp[0] * 3, self.tcp[1] * 3, self.tcp[2] * 3, *CAP_Q[3:]]
+        r = FlatRig(["HOME"], start_tcp=[-0.345, 0.245, Z_LOW, *REF])
+        r.ik_ok = lambda q, tol=None: q[2] <= TABLE_Z + 0.0705 or math.hypot(q[0], q[1]) < 0.3
+        r.run()
+        self.assertEqual(r.says(), ["OK HOME"])
+        self.assertEqual([round(v, 5) for v in r.targets()[0][:3]], [-0.345, 0.245, round(TABLE_Z + 0.070, 5)])
+        self.assertTrue(any("rise_to_z=55.86" in s for s in r.sent), r.sent)
 
 
 class Lower(unittest.TestCase):
     def test_lower_only_from_the_above_point_straight_down_to_table_plus_20_mm_at_1_cm_per_second(self):
         r = run("LOWER", "MOVEABOVE#-300#100#", "LOWER", "LOWER")
         self.assertEqual(r.says()[0], "ERR LOWER not_at_an_above_point (MOVEABOVE first)")
-        self.assertEqual(r.says()[1], "OK MOVEABOVE x=-300 y=100")
+        self.assertEqual(r.says()[1], "OK MOVEABOVE x=-300 y=100 z=85.86")
         self.assertTrue(r.says()[2].startswith("OK LOWER z=0.00586"), r.says())
         self.assertEqual(r.says()[3], "ERR LOWER not_at_an_above_point (MOVEABOVE first)")       # never lower in this version
         last = r.targets()[-1]
@@ -259,7 +349,7 @@ class Lower(unittest.TestCase):
 
     def test_a_new_moveabove_after_lower_rises_first(self):
         r = run("MOVEABOVE#-300#100#", "LOWER", "MOVEABOVE#-250#150#")
-        self.assertEqual(r.says()[2], "OK MOVEABOVE x=-250 y=150")
+        self.assertEqual(r.says()[2], "OK MOVEABOVE x=-250 y=150 z=85.86")
         after = r.targets()[3:]
         self.assertEqual([round(v, 5) for v in after[0][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])   # straight up first
         self.assertEqual([round(v, 5) for v in after[1][:3]], [-0.25, 0.15, round(Z_ABOVE, 5)])
@@ -306,7 +396,7 @@ class Home(unittest.TestCase):
         for field, value in (("act", 0), ("sta", 1), ("flt", 5), ("driver", False)):
             r = Rig(["MOVEABOVE#-300#100#", "HOME"])
             r.run()
-            self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100", "OK HOME"])
+            self.assertEqual(r.says(), ["OK MOVEABOVE x=-300 y=100 z=85.86", "OK HOME"])
             r = Rig(["HOME"], start_tcp=[-0.25, 0.05, Z_ABOVE, *REF])
             setattr(r.gripper, field, value)
             r.run()
@@ -388,7 +478,7 @@ class Stop(unittest.TestCase):
     def test_other_commands_during_a_move_are_answered_busy_and_ping_still_works(self):
         r = Rig(["MOVEABOVE#-300#100#", "GRIP", "PING", "HOME"], step_s=0.02)
         r.run()
-        self.assertEqual(r.says(), ["ERR GRIP busy", "OK PING " + OK_VERSION, "ERR HOME busy", "OK MOVEABOVE x=-300 y=100"])
+        self.assertEqual(r.says(), ["ERR GRIP busy", "OK PING " + OK_VERSION, "ERR HOME busy", "OK MOVEABOVE x=-300 y=100 z=85.86"])
         self.assertEqual(r.gripper.sets, [])                                                # a busy GRIP never reached the fingers
         self.assertEqual(len(r.moves), 2)
 
@@ -447,7 +537,7 @@ class NotUrscript(unittest.TestCase):
                         used |= set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", code))
         ours = {"say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose", "near_camera", "gripper_move",
                 "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test", "gripper_do", "rq_read",
-                "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
+                "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
                 "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread"}
         kw = {"if", "elif", "while", "p", "and", "or", "not"}
         self.assertEqual(sorted(used - BUILTINS - ours - kw), [])

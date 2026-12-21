@@ -436,6 +436,27 @@ class ControlAppTest(unittest.TestCase):
         self.assertEqual(js.count('method: "POST"'), 2)                 # the two helpers: post() and armPost()
 
 
+class BannerTest(unittest.TestCase):
+    """21 Dec 2026: the console still said "stage 1: looks only, nothing can move the arm" while the page could move it."""
+
+    def test_the_banner_says_the_page_can_move_the_arm_and_that_dry_run_is_on(self):
+        import types
+        from or_dashboard import __main__ as M
+        a = types.SimpleNamespace(camera="usb", port=8080)
+        app = types.SimpleNamespace(arm_move=object(), robot=object(), calib=object())
+        text = "\n".join(M.banner(a, app))
+        self.assertIn("CAN MOVE THE ARM", text)
+        self.assertIn("DRY-RUN IS ON at start", text)
+        self.assertIn("tablet e-stop is the real stop", text)
+        self.assertNotIn("looks only", text)
+        self.assertNotIn("moves nothing", text)
+        self.assertIn("YOU move the arm by hand", text)                                # /calib: true, and said correctly
+        text = "\n".join(M.banner(a, types.SimpleNamespace(arm_move=object(), robot=None, calib=None)))
+        self.assertIn("--no-robot", text)
+        text = "\n".join(M.banner(a, types.SimpleNamespace(arm_move=None, robot=None, calib=None)))
+        self.assertIn("nothing on this run can move the arm", text)
+
+
 class StartsTest(unittest.TestCase):
     def test_main_starts_with_a_replay_camera_and_prints_the_banner(self):
         import io
@@ -458,7 +479,9 @@ class StartsTest(unittest.TestCase):
             shutil.rmtree(folder, ignore_errors=True)
             shutil.rmtree(tmp, ignore_errors=True)
         text = out.getvalue()
-        self.assertIn("Dashboard running (stage 1", text)
+        self.assertIn("Dashboard running (looks only", text)                         # the replay camera has no pose gate: nothing can move the arm
+        self.assertIn("nothing on this run can move the arm", text)
+        self.assertNotIn("stage 1", text)
         self.assertIn("NOT LOADED - started with --no-model", text)
         self.assertIn("/collect", text)
 

@@ -32,7 +32,7 @@ def hand_eye_doc(capture=CAPTURE_FULL):
                ((110, 90), (540, 100), (110, 400), (530, 410), (320, 240), (210, 160), (430, 330), (320, 120))]
     T = np.eye(4)
     T[:3, :3], T[:3, 3] = TRUE_R, TRUE_T
-    return {"saved": "2026-12-21T14:09:13", "T_base_cam": T.tolist(), "n_points": len(cam_pts), "max_mm": 2.5, "table_z_mm": -14.14, "tcp_offset_mm": [25.0, 0.0, 200.0],
+    return {"saved": "2026-12-21T14:09:13", "T_base_cam": T.tolist(), "n_points": len(cam_pts), "max_mm": 2.5, "table_z_mm": -14.14, "tcp_offset_mm": [25.0, 0.0, 200.0], "intrinsics": INTR,
             "reference_orientation": {"point": 1, "rotvec": [2.1774, 2.2573, -0.0857]}, "capture_pose": capture,
             "points": [{"id": i, "robot_mm": [round(float(x), 2) for x in truth_robot(p)]} for i, p in enumerate(cam_pts, 1)]}
 
@@ -41,6 +41,10 @@ class AgedCam(FakeGateCam):
     def __init__(self):
         super().__init__()
         self.age = 0.0
+        self.streaming = True
+
+    def alive(self):
+        return self.streaming
 
     def newest(self):
         f = super().newest()
@@ -59,13 +63,17 @@ class FakeLink:
 
     def __init__(self, script=GOOD_SCRIPT, linked=True, playing=True):
         self.script, self.linked, self.playing = script, linked, playing
-        self.sent, self.hold, self.release, self.reply = [], False, threading.Event(), None
+        self.sent, self.hold, self.release, self.reply, self.silent = [], False, threading.Event(), None, False
 
     def state(self):
         return {"linked": self.linked, "playing": self.playing, "script": self.script}
 
-    def motion(self, cmd, timeout=90.0):
+    step_line = "STEP Arm -> test ch=1 hb_age=0"
+
+    def motion(self, cmd, timeout=90.0, on_line=None, first_reply_timeout=None):
         self.sent.append(cmd)
+        if on_line is not None and self.step_line and not self.silent:
+            on_line(self.step_line)
         if self.hold:
             self.release.wait(10)
         if self.reply is not None:
@@ -77,6 +85,12 @@ class FakeLink:
 class FakeStop:
     def __init__(self, connected=True):
         self.ok, self.sent, self.error = connected, [], ""
+
+    def mark(self):
+        return {"hb_sent": 0, "time": time.time()}
+
+    def since(self, mark):
+        return {"connected": self.ok, "hb_sent": 7, "seconds": 1.0, "longest_gap_s": 0.26, "last_hb_age_s": 0.1}
 
     def connected(self):
         return self.ok
@@ -186,10 +200,16 @@ class Plan(Base):
         with self.assertRaisesRegex(AM.ArmError, "not at the capture pose"):
             self.arm.plan(320, 240)
         self.cam.open = True
-        self.cam.age = 0.8
-        with self.assertRaisesRegex(AM.ArmError, "old"):
+        self.cam.age = 0.8                                                          # 21 Dec lab: "picture is 0.7 s old" refused clicks. The table is static: fine now
+        self.assertTrue(self.arm.plan(320, 240)["allowed"])
+        self.cam.age = 2.6
+        with self.assertRaisesRegex(AM.ArmError, "no picture for"):
             self.arm.plan(320, 240)
         self.cam.age = 0.2
+        self.cam.streaming = False
+        with self.assertRaisesRegex(AM.ArmError, "not streaming"):
+            self.arm.plan(320, 240)
+        self.cam.streaming = True
         self.assertTrue(self.arm.plan(320, 240)["allowed"])
 
     def test_a_target_outside_the_box_is_shown_but_refused_and_cannot_be_sent(self):
@@ -251,8 +271,11 @@ class Go(Base):
         self.assertIsNone(self.arm.state()["plan"])
         self.cam.open = True
         p = self.plan_and_wait()
-        self.cam.age = 0.9
-        with self.assertRaisesRegex(AM.ArmError, "old"):
+        self.cam.age = 0.9                                                          # a slow model is no reason to refuse: only the pose and a living camera count
+        self.assertTrue(self.arm.go(p["token"])["dry_run"])
+        p = self.plan_and_wait()
+        self.cam.age = 3.0
+        with self.assertRaisesRegex(AM.ArmError, "no picture for"):
             self.arm.go(p["token"])
         self.assertEqual(self.link.sent, [])
 
@@ -342,6 +365,111 @@ class Go(Base):
             events = [json.loads(line) for line in fh]
         self.assertEqual([e["event"] for e in events if e["event"] in ("plan", "send", "reply", "dry_run_off")], ["dry_run_off", "plan", "send", "reply"])
         self.assertTrue(all("time" in e for e in events))
+
+
+class Display(Base):
+    """21 Dec lab: the page kept saying "The arm is moving: STOP ..." after the robot had answered ERR."""
+
+    def test_moving_is_shown_only_after_the_robot_says_it_started(self):
+        self.arm.set_dry_run(False)
+        self.link.hold, self.link.silent = True, True                                # sent, but the robot has not said a word yet
+        p = self.plan_and_wait()
+        self.arm.go(p["token"])
+        self.assertTrue(wait_until(lambda: self.arm.moving is not None))
+        self.assertFalse(self.arm.state()["moving"]["started"])
+        self.arm._on_line("STEP Arm -> above target z=85.86 ch=1 hb_age=0")        # now the robot says STEP
+        self.assertTrue(self.arm.state()["moving"]["started"])
+        self.link.release.set()
+        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+
+    def test_an_err_ends_the_move_and_stays_visible_with_the_robots_text(self):
+        self.arm.set_dry_run(False)
+        self.link.step_line = ""
+        self.link.reply = (False, "ERR MOVEABOVE unreachable (tried z=65.86 ... 85.86 mm) leg=2 sample=4 x=-345 y=245 z=85.86 loose_ik=0")
+        p = self.plan_and_wait()
+        self.arm.go(p["token"])
+        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        st = self.arm.state()
+        self.assertIsNone(st["moving"])
+        self.assertFalse(st["last"]["ok"])
+        self.assertIn("unreachable", st["last"]["reply"])
+        self.assertFalse(st["can_lower"])
+        self.assertEqual(self.stop.sent, [])                                         # a refusal is not an emergency: no STOP
+
+    def test_no_reply_at_all_goes_back_to_idle_and_stops_the_arm(self):
+        self.arm.set_dry_run(False)
+        self.link.reply = (False, "no reply from the robot within 5 s")
+        p = self.plan_and_wait()
+        self.arm.go(p["token"])
+        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        self.assertTrue(self.arm.state()["last"]["no_reply"])
+        self.assertEqual(self.stop.sent, ["STOP"])
+
+    def test_the_log_has_what_the_robot_and_the_pc_saw_for_one_moveabove(self):
+        self.arm.set_dry_run(False)
+        self.link.step_line = "STEP Arm -> above target z=85.86 ch=1 hb_age=0"
+        self.link.reply = (True, "OK MOVEABOVE x=-300 y=100 z=85.86 hb_max=2")
+        lines = []
+        self.arm.log = lines.append
+        p = self.plan_and_wait()
+        self.arm.go(p["token"])
+        self.assertTrue(wait_until(lambda: self.arm.moving is None))
+        with open(os.path.join(self.tmp, "arm.jsonl"), encoding="utf-8") as fh:
+            ev = [json.loads(line) for line in fh if '"reply"' in line][-1]
+        self.assertEqual((ev["robot_side"]["ch"], ev["robot_side"]["hb_age_at_start"], ev["robot_side"]["hb_max"]), ("1", "0", "2"))
+        self.assertEqual((ev["pc_side"]["hb_sent"], ev["pc_side"]["longest_gap_s"], ev["pc_side"]["connected"]), (7, 0.26, True))
+        self.assertTrue(any("robot saw: stop channel open=1, heartbeat silence at start=0, worst during the move=2" in ln and "PC sent 7 heartbeats" in ln for ln in lines), lines)
+        self.assertEqual(self.arm.state()["last"]["z_mm"], 85.86)
+
+
+class ReachMap(Base):
+    def make_map(self, code, whole_box=True):
+        lim = AM.load_limits(self.path, CAPTURE_FULL)
+        b = lim["box_mm"]
+        nx, ny = (int((b["x_hi"] - b["x_lo"]) // 10) + 1, int((b["y_hi"] - b["y_lo"]) // 10) + 1) if whole_box else (5, 4)
+        m = {"saved": "t", "step_mm": 10.0, "x0_mm": round(b["x_lo"], 1), "y0_mm": round(b["y_lo"], 1), "nx": nx, "ny": ny,
+             "code": [[code(i, j) for j in range(ny)] for i in range(nx)]}
+        with open(os.path.join(self.tmp, "reach_map.json"), "w", encoding="utf-8") as f:
+            json.dump(m, f)
+        return m, lim
+
+    def test_lookup_and_the_picture_shapes_follow_the_calibration(self):
+        from or_dashboard import reach as R
+        m, lim = self.make_map(lambda i, j: 0 if i == 0 else (1 if i == 1 else 2), whole_box=False)
+        rm = R.load_map(os.path.join(self.tmp, "reach_map.json"))
+        self.assertEqual(R.lookup(rm, lim["box_mm"]["x_lo"], lim["box_mm"]["y_lo"]), 0)
+        self.assertEqual(R.lookup(rm, lim["box_mm"]["x_lo"] + 10, lim["box_mm"]["y_lo"]), 1)
+        self.assertEqual(R.lookup(rm, lim["box_mm"]["x_lo"] + 40, lim["box_mm"]["y_lo"] + 30), 2)
+        self.assertIsNone(R.lookup(rm, lim["box_mm"]["x_lo"] - 100, 0))
+        self.assertIsNone(R.lookup(None, 0, 0))
+        shapes = R.picture_shapes(rm, lim, INTR)
+        self.assertEqual((len(shapes["red"]), len(shapes["orange"])), (4, 4))        # column 0 and column 1 of 4 rows
+        # the pixel of a base point at table height must be the camera model's pixel for it
+        x, y = lim["box_mm"]["x_lo"], lim["box_mm"]["y_lo"]
+        cam = lim["T"][:3, :3].T @ (np.array([x, y, lim["table_z_mm"]]) - lim["T"][:3, 3])
+        want = [round(float(cam[0] / cam[2] * INTR["fx"] + INTR["ppx"]), 1), round(float(cam[1] / cam[2] * INTR["fy"] + INTR["ppy"]), 1)]
+        self.assertEqual(shapes["box"][0], want)
+
+    def test_a_click_in_a_shaded_cell_is_warned_about_and_the_endpoint_serves_the_shapes(self):
+        lim = AM.load_limits(self.path, CAPTURE_FULL)
+        p0 = self.arm.plan(320, 240)
+        self.assertIsNone(p0["reach"])                                               # no map: nothing to say, nothing blocked
+        i = int(round((p0["x_mm"] - lim["box_mm"]["x_lo"]) / 10.0))
+        j = int(round((p0["y_mm"] - lim["box_mm"]["y_lo"]) / 10.0))
+        self.make_map(lambda a, b: 0 if (a, b) == (i, j) else 2)
+        p = self.arm.plan(320, 240)
+        self.assertEqual(p["reach"], "no")
+        self.assertIn("OUT OF REACH", p["reach_warning"])
+        self.assertTrue(p["allowed"])                                                # only a warning: the robot decides
+        self.make_map(lambda a, b: 1 if (a, b) == (i, j) else 2)
+        self.assertIn("BELOW +100", self.arm.plan(320, 240)["reach_warning"])
+        sh = self.arm.reach_data()[1]
+        self.assertEqual(len(sh["orange"]), 1)
+
+    def test_the_reach_map_is_read_when_it_changes(self):
+        self.assertFalse(self.arm.state()["reach_available"])
+        self.make_map(lambda i, j: 2)
+        self.assertTrue(self.arm.state()["reach_available"])
 
 
 class Http(Base):

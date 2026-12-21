@@ -373,7 +373,7 @@ class ScriptRobot:
             "get_actual_tcp_pose": lambda: P(self.tcp), "get_actual_joint_positions": self.joints,
             "set_tcp": self.set_tcp, "get_tcp_offset": lambda: P(self.offset + [0.0, 0.0, 0.0]),
             "get_forward_kin": self.get_forward_kin,
-            "get_inverse_kin_has_solution": lambda q, near: self.ik_ok(q) if callable(self.ik_ok) else self.ik_ok,
+            "get_inverse_kin_has_solution": lambda q, near=None, pe=None, oe=None: self.ik_ok(q, pe) if callable(self.ik_ok) else self.ik_ok,
             "movel": self.movel, "movej": self.movej, "_run": self.start_thread, "_kill": self.kill_thread, "_join": lambda h: None,
             "stopl": self.stopl, "get_inverse_kin": self.get_inverse_kin,
         }

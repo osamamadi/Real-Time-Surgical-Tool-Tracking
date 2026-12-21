@@ -120,6 +120,13 @@ body { overflow: auto; }
 .arm-mode { font-weight: 800; } .arm-mode.live { color: var(--red); } .arm-mode.dry { color: var(--green); }
 .arm-how, .arm-last { color: var(--muted); font-size: 14px; }
 .arm-target { font-weight: 700; font-size: 17px; min-height: 1.3em; } .arm-target.bad { color: var(--red); } .arm-target.count { color: var(--orange); }
+.arm-live { font-weight: 800; color: var(--orange); min-height: 1.2em; margin: 4px 0; }
+.arm-result { font-weight: 800; margin: 4px 0; } .arm-result.bad { color: var(--red); } .arm-result.good { color: var(--green); } .arm-result:empty { display: none; }
+.arm-legend { font-size: 13px; color: var(--muted); } .arm-legend[hidden] { display: none; }
+.arm-legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: -1px; }
+.arm-legend .sw.red { background: rgba(255, 60, 60, .55); } .arm-legend .sw.orange { background: rgba(255, 170, 0, .55); } .arm-legend .sw.grey { background: rgba(120, 120, 120, .55); }
+#over .reach-red { fill: rgba(255, 60, 60, .30); stroke: none; } #over .reach-orange { fill: rgba(255, 170, 0, .28); stroke: none; }
+#over .reach-out { fill: rgba(0, 0, 0, .50); fill-rule: evenodd; stroke: none; }
 .arm-row { display: flex; gap: 8px; margin: 6px 0; }
 .arm button { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--blue, #4f9dff); color: #06121a; cursor: pointer; }
 .arm button:disabled { opacity: .4; cursor: not-allowed; }

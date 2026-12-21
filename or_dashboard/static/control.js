@@ -96,6 +96,7 @@
     var w = det.width || frame.width || 640, h = det.height || frame.height || 480;
     svg.setAttribute("viewBox", "0 0 " + w + " " + h);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    armReach(svg);
     armMarker(svg);
     if (det.crop && det.crop.length === 4) {
       var r = document.createElementNS(NS, "rect");
@@ -131,6 +132,27 @@
       .catch(function (e) { return { ok: false, error: "no answer from the dashboard (" + e.message + ")" }; });
   }
   function armSay(text, cls) { var t = $("arm-target"); t.textContent = text || ""; t.className = "arm-target" + (cls ? " " + cls : ""); }
+  var reach = { key: "", shapes: null, loading: false, paths: null };
+  function loadReach(key) {                                  // the unreachable part of the picture (reach_map.json), fetched once per map / calibration
+    if (reach.loading) return;
+    reach.loading = true;
+    fetch("/api/arm/reach", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (r) {
+      reach.key = key; reach.shapes = r.available ? r.shapes : null; reach.paths = null;
+      if (reach.shapes) {
+        var q = function (list) { return list.map(function (c) { return "M" + c[0] + " " + c[1] + "L" + c[2] + " " + c[3] + "L" + c[4] + " " + c[5] + "L" + c[6] + " " + c[7] + "Z"; }).join(""); };
+        var bx = reach.shapes.box;
+        reach.paths = { red: q(reach.shapes.red), orange: q(reach.shapes.orange),
+                        out: "M0 0H640V480H0Z M" + bx.map(function (p) { return p[0] + " " + p[1]; }).join("L") + "Z" };
+      }
+    }).catch(function () { reach.key = key; reach.shapes = null; }).then(function () { reach.loading = false; });
+  }
+  function armReach(svg) {
+    if (!A || !A.enabled || !reach.paths) return;
+    [["out", "reach-out"], ["orange", "reach-orange"], ["red", "reach-red"]].forEach(function (k) {
+      if (!reach.paths[k[0]]) return;
+      var p = document.createElementNS(NS, "path"); p.setAttribute("d", reach.paths[k[0]]); p.setAttribute("class", k[1]); svg.appendChild(p);
+    });
+  }
   function armMarker(svg) {
     var p = planInfo && planInfo.plan;
     if (!p) return;
@@ -212,14 +234,14 @@
     if (!planInfo) { stopCount(); return; }
     var p = planInfo.plan, left = p.countdown_s - (performance.now() - planInfo.t0) / 1000;
     var what = (A && A.dry_run) ? "DRY-RUN: nothing will be sent. " : "The arm will MOVE. ";
-    if (left > 0) { armSay("Target x " + p.x_mm + ", y " + p.y_mm + " mm (" + (p.source === "click" ? "clicked spot" : p.source.replace("_", " ")) + "). " + what + "Sending in " + left.toFixed(1) + " s ...", "count"); drawArm(A); return; }
+    if (left > 0) { armSay("Target x " + p.x_mm + ", y " + p.y_mm + " mm (" + (p.source === "click" ? "clicked spot" : p.source.replace("_", " ")) + "). " + what + "Sending in " + left.toFixed(1) + " s ..." + (p.reach_warning ? "  WARNING: " + p.reach_warning + "." : ""), "count"); drawArm(A); return; }
     stopCount();
     var plan = planInfo; armBusy = true;
     armPost("/api/arm/go", { token: p.token }).then(function (r) {
       armBusy = false;
       if (planInfo === plan) planInfo = null;
       if (!r.ok) armSay("NOT sent: " + (r.error || "refused"), "bad");
-      else armSay(r.dry_run ? "DRY-RUN: would have sent " + r.command + ". Nothing was sent." : "Sent " + r.command + ". The arm is moving ...", r.dry_run ? "" : "count");
+      else armSay(r.dry_run ? "DRY-RUN: would have sent " + r.command + ". Nothing was sent." : "Sent " + r.command + ".", "");     // "moving" appears below ONLY when the robot says it started
     });
   }
   function armStop() {
@@ -235,11 +257,11 @@
   });
   document.addEventListener("keyup", function (e) { if (e.code === "Space" && A && A.enabled) e.preventDefault(); });
   $("arm-lower").addEventListener("click", function () {
-    armPost("/api/arm/lower", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent LOWER." : "Sent LOWER. The arm is moving down slowly ...") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
+    armPost("/api/arm/lower", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent LOWER." : "Sent LOWER.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
   });
   $("arm-home").addEventListener("click", function () {
     planInfo = null;
-    armPost("/api/arm/home", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent HOME." : "Sent HOME. The arm is moving ...") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
+    armPost("/api/arm/home", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent HOME." : "Sent HOME.") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
   });
   $("arm-dry").addEventListener("change", function () {
     var box = $("arm-dry"), want = box.checked;
@@ -266,9 +288,18 @@
     $("arm-cancel").hidden = !countingDown();
     $("arm-lower").disabled = !A.can_lower || mv || down || (!A.dry_run && !A.ready);
     $("arm-home").disabled = mv || down || (!A.dry_run && !A.ready);
-    var last = A.last;
-    $("arm-last").textContent = mv ? "Moving: " + A.moving.cmd + " (" + A.moving.seconds + " s)" : (last ? "Last: " + last.reply : "");
-    if (mv && !countingDown()) armSay("The arm is moving: STOP is the red button (or Space).", "count");
+    if (A.reach_available && String(A.reach_key) !== reach.key) loadReach(String(A.reach_key));
+    $("arm-legend").hidden = !reach.paths;
+    // what the robot is doing, from the STATE (never from what we sent): "moving" only after the robot says STEP; every refusal stays in red
+    var live = $("arm-live");
+    if (mv) live.textContent = A.moving.started ? "The arm is moving: " + A.moving.cmd + " (" + A.moving.seconds + " s). STOP is the red button (or Space)." : "Sent " + A.moving.cmd + " - waiting for the robot's answer ...";
+    else live.textContent = "";
+    var last = A.last, res = $("arm-result");
+    if (!mv && last) {
+      res.textContent = last.dry_run ? last.reply : (last.ok ? "Robot: " + last.reply : (last.no_reply ? "NO REPLY from the robot (" + last.reply + "). STOP was sent to be safe. " : "ROBOT REFUSED / FAILED: ") + (last.no_reply ? "" : last.reply));
+      res.className = "arm-result" + (last.dry_run ? "" : (last.ok ? " good" : " bad"));
+    } else { res.textContent = ""; res.className = "arm-result"; }
+    $("arm-last").textContent = last ? "Last: " + last.time + (last.z_mm != null ? "  (above-height used: z " + last.z_mm + " mm)" : "") : "";
   }
 
   /* ---------- the count ---------- */

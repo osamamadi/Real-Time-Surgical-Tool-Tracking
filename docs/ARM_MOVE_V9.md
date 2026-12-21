@@ -42,6 +42,22 @@ running in the motion thread, and that `kill` of a thread another thread started
 Before-Start script. C. `socket_read_string` on a socket the PC closed (returns "" at once or after the timeout; both are handled). D. `get_inverse_kin_has_solution` is existence, not "near the current joints".
 E. a protective stop or exception inside a thread stops the whole program (safe, but the arm stops).
 
+## 21 Dec 2026 lab test: "ERR MOVEABOVE unreachable" at pixel (485, 224) -> MOVEABOVE#-345#245#, and the fixes
+**Why it was unreachable** (offline UR3e kinematics, TCP 25/0/200, REF orientation, `robot/tools/ur3e_ik.py`; no robot involved): the target (-345, 245) at TABLE_Z + 100 mm HAS 36 inverse-kinematics
+solutions, and the straight move from the capture position down to +100 mm and across to it has a continuous solution everywhere. What had NO solution was the order my script used:
+sideways at the capture height (z 266 mm) - from about halfway along it (samples 5-10 of 10) - and the first part of the descent over the target (samples 0-3). With the arm raised the wrist cannot
+stretch that far. So the IK check was **not too strict** (the default 1e-10 tolerances, the qnear and the joint limits are not the cause); the leg order was wrong.
+Fixed: first straight up/down at the current x y, then across at the above height. The nearest-to-capture solution at the target is about J = (-54, -69, 69, -89, -87, 304) deg (inside every joint limit).
+**If a spot is still out of reach at +100 mm** the robot retries 5 mm lower down to +80 mm (never lower) and reports the height. If nothing works the refusal now says where:
+`ERR MOVEABOVE unreachable (tried z=65.86 ... 85.86 mm) leg=2 sample=4 x=.. y=.. z=.. loose_ik=0` (leg 1 = the vertical leg, 2 = the leg across; `loose_ik=1` would mean a 1 mm / 0.01 rad tolerance finds a solution).
+**The picture is shaded** (`python -m robot.tools.reach_map` builds `data/calib/reach_map.json` from hand_eye.json; re-run it after every new calibration): red = out of reach, orange = only at a lower height,
+dark = outside the allowed area. A click in a shaded cell is only WARNED about (nominal kinematics are 1-2 mm off at the edges; the robot decides). The strip at the far left of the allowed box and its top-left corner are out of reach at +80/+100 mm, although
+the fingertip was there by hand at table height (the arm is much more stretched higher up).
+**Also changed after that test:** the page shows "moving" only after the robot says `STEP`, shows every `ERR` in red with the robot's text, goes back to idle after an ERR, and after 5 s without any reply (then it also sends STOP);
+a click no longer needs a picture younger than 0.5 s (camera alive = newest picture younger than 2 s, and the arm STILL at the capture pose when sending); the console banner says the page can move the arm and that dry-run is on;
+the log of every move shows what the robot side saw (stop channel open, heartbeat silence at start `hb_age`, worst silence during the move `hb_max`) and what the PC sent (heartbeats, longest gap) in `data/app/arm_commands.jsonl` and on the console.
+HOME's rise to +100 mm now also steps down if +100 is out of reach, never below where the arm already is.
+
 ## What it does
 Click on the main page's picture (or on a detected tool: its grasp point if the detection has one, else its mask centroid) ->
 pixel -> camera XYZ (the /calib depth rule: 5x5 median over 10 fresh pictures, no left 95 px, >= 80 % valid) -> base X, Y with
@@ -51,8 +67,8 @@ everything is computed and shown, nothing is sent.
 
 | Command (framed `<...>`) | Robot does |
 |---|---|
-| `MOVEABOVE#x#y#` | to x, y at z = TABLE_Z + 100 mm, orientation REF. From the capture pose: across at the height it has, then straight down. From lower than the above height: straight up first. `movel` a 0.2, v 0.05 |
-| `LOWER` | only from the above-point reached by MOVEABOVE: straight down to TABLE_Z + 20 mm, a 0.05, v 0.01. Nothing in the program can command a lower z. |
+| `MOVEABOVE#x#y#` | to x, y at z = TABLE_Z + 100 mm, orientation REF. **First straight up or down at the arm's current x y to that height, then across at that height** (from the capture pose: down first). If a leg is out of reach it tries 5 mm lower, down to TABLE_Z + 80 mm and never lower, and answers `OK MOVEABOVE x= y= z=<height used, mm> hb_max=N`. `movel` a 0.2, v 0.05 |
+| `LOWER` | only from the above-point reached by MOVEABOVE (whatever height it used): straight down to TABLE_Z + 20 mm, a 0.05, v 0.01. Nothing in the program can command a lower z. |
 | `HOME` | straight up to TABLE_Z + 100 mm if lower, then `movej` to the capture joints (each joint the turn nearest to where it is) |
 | `STOP` | **own socket (PC port 50008) and own thread**: `stopl`, kill the motion thread, `stopl`, reply `STOPPED` |
 

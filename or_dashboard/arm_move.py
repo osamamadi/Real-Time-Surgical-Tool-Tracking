@@ -25,12 +25,17 @@ from robot.motion_constants import ConstantsError, constants
 from robot.ports import PortBusy, listen
 from robot.robot_guard import SafetyViolation, guarded_stop_send
 
+import re
+
 from . import calib as C
+from . import reach as R
 
 STOP_PORT = 50008
 COUNTDOWN_S = 3.0                # the target is shown this long, with Cancel, before anything is sent
 PLAN_TTL_S = 30.0                # a plan nobody confirmed is forgotten after this
-FRESH_S = 0.5                    # the picture a click is based on must be newer than this (and the arm at the capture pose)
+FRESH_S = 2.0                    # camera alive = the newest picture is younger than this. (The table is static and the target is computed at click time:
+                                 # what matters at send time is that the arm STILL stands at the capture pose, not that the picture is a few 100 ms old.)
+NO_REPLY_S = 5.0                 # the robot says nothing at all after a command (not even STEP): the page goes back to idle and STOP is sent
 MOVE_TIMEOUT_S = 90.0
 HB_EVERY_S = 0.25                # heartbeat on the stop channel: the robot stops a move when it goes silent
 NEEDS_SCRIPT = "-move"           # the robot's PING answer must carry this (script v9): older scripts cannot do any of this
@@ -103,6 +108,7 @@ class StopChannel:
         self.io = threading.Lock()
         self.stop_evt = threading.Event()
         self.last_stopped = 0.0
+        self.hb_sent, self.hb_last, self.hb_max_gap = 0, 0.0, 0.0       # heartbeats actually sent, when the last one left, longest gap since mark()
         self.srv = None
         try:
             self.srv = listen(port, bind)
@@ -172,7 +178,22 @@ class StopChannel:
 
     def _beat(self):
         while not self.stop_evt.wait(self.hb_every):
-            self.send("HB", quiet=True)
+            if self.send("HB", quiet=True):
+                now = time.time()
+                if self.hb_last:
+                    self.hb_max_gap = max(self.hb_max_gap, now - self.hb_last)
+                self.hb_last = now
+                self.hb_sent += 1
+
+    def mark(self):
+        """A snapshot to diff against later (heartbeats sent so far); resets the longest-gap figure."""
+        self.hb_max_gap = 0.0
+        return {"hb_sent": self.hb_sent, "time": time.time()}
+
+    def since(self, mark):
+        """What the PC side did since mark(): heartbeats sent, the longest gap between two, whether the channel is still up."""
+        return {"connected": self.connected(), "hb_sent": self.hb_sent - mark["hb_sent"], "seconds": round(time.time() - mark["time"], 1),
+                "longest_gap_s": round(self.hb_max_gap, 2), "last_hb_age_s": round(time.time() - self.hb_last, 2) if self.hb_last else None}
 
     def send(self, word, quiet=False):
         """-> True if the word left this PC."""
@@ -208,7 +229,7 @@ class StopChannel:
 # ------------------------------------------------------------------------------------------------------------------ the app
 class ArmMove:
     def __init__(self, cam, capture, hand_eye_path, robot=None, stop_channel=None, log=print, log_path=None, clock=time.time,
-                 countdown_s=COUNTDOWN_S):
+                 countdown_s=COUNTDOWN_S, reach_path=None):
         """cam: the pose-gated camera. robot: RobotLink or None (None = dry-run only). stop_channel: StopChannel or None."""
         self.cam, self.capture, self.path = cam, capture, hand_eye_path
         self.robot, self.stop_ch = robot, stop_channel
@@ -220,6 +241,8 @@ class ArmMove:
         self.can_lower = False
         self.last = None
         self._lim = (None, None, None)            # (mtime key, limits, error)
+        self.reach_path = reach_path or os.path.join(os.path.dirname(hand_eye_path), "reach_map.json")
+        self._reach = (None, None, None)          # (key, map, shapes in picture pixels)
 
     # -- helpers
     def _event(self, event, **kw):
@@ -269,15 +292,19 @@ class ArmMove:
         return why
 
     def _gate_and_picture(self):
+        """At the capture pose NOW, and the camera is alive (its newest picture younger than FRESH_S). The target is computed from a table that does not move."""
         st = self.cam.pose_status()
         if not st.get("at_pose"):
             raise ArmError("the arm is not at the capture pose (%s): click-to-move only works from there" % (st.get("reason") or "unknown"))
         f = self.cam.newest()
         if f is None:
             raise ArmError("no picture yet")
+        alive = getattr(self.cam, "alive", None)
+        if alive is not None and not alive():
+            raise ArmError("the camera is not streaming")
         age = self.clock() - f.t
         if age > FRESH_S:
-            raise ArmError("the picture is %.1f s old (limit %.1f s): wait for a fresh one" % (age, FRESH_S))
+            raise ArmError("the camera has delivered no picture for %.1f s (limit %.0f s)" % (age, FRESH_S))
         return f
 
     # -- 1. plan: show the target, send nothing
@@ -303,14 +330,19 @@ class ArmMove:
         x_mm, y_mm = int(round(base[0])), int(round(base[1]))
         bad = check_xy(x_mm, y_mm, lim)
         now = self.clock()
+        rm, _shapes = self.reach_data()
+        code = R.lookup(rm, x_mm, y_mm)
+        reach = {2: "ok", 1: "lower", 0: "no"}.get(code)
+        warn = {"lower": "this spot is only reachable BELOW +100 mm: the robot will use the highest height that works (never below +80 mm)",
+                "no": "this spot is probably OUT OF REACH (reach map): the robot will most likely answer ERR unreachable"}.get(reach, "")
         with self.lock:
             plan = {"token": secrets.token_hex(8), "pixel": [round(float(u), 1), round(float(v), 1)], "source": source,
                     "x_mm": x_mm, "y_mm": y_mm, "cam_mm": [round(c, 1) for c in cam_xyz], "depth": facts,
                     "command": command_xy(x_mm, y_mm), "above_z_mm": round(lim["table_z_mm"] + 100.0, 1), "created": now,
                     "not_before": now + self.countdown_s, "expires": now + PLAN_TTL_S, "countdown_s": self.countdown_s,
-                    "allowed": not bad, "refused": bad, "dry_run": self.dry_run}
+                    "allowed": not bad, "refused": bad, "dry_run": self.dry_run, "reach": reach, "reach_warning": warn}
             self.plan_ = plan if not bad else None
-            self._event("plan", pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm, command=plan["command"], allowed=not bad, refused=bad)
+            self._event("plan", pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm, command=plan["command"], allowed=not bad, refused=bad, reach=reach)
             return self._public(plan)           # a refused target is still SHOWN (x, y, marker) - but it has no countdown and cannot be sent
 
     def _gate_and_picture_gate(self):
@@ -384,25 +416,45 @@ class ArmMove:
         if why:
             self._event("refused", command=cmd, why=why)
             raise ArmError("cannot send: " + "; ".join(why))
-        self.moving = {"cmd": word, "command": cmd, "since": self.clock()}
+        self.moving = {"cmd": word, "command": cmd, "since": self.clock(), "started": False}      # "started" only when the robot says STEP
         self.can_lower = False
-        self._event("send", command=cmd)
-        threading.Thread(target=self._work, args=(word, cmd, info), daemon=True, name="arm-move").start()
+        mark = self.stop_ch.mark() if self.stop_ch is not None else None
+        self._event("send", command=cmd, stop_channel=None if self.stop_ch is None else self.stop_ch.connected())
+        threading.Thread(target=self._work, args=(word, cmd, info, mark), daemon=True, name="arm-move").start()
         return {"sent": True, "dry_run": False, "command": cmd}
 
-    def _work(self, word, cmd, info):
+    def _on_line(self, line):
+        """Every line the robot sends while a move runs: the first STEP means it STARTED."""
+        with self.lock:
+            if self.moving is not None:
+                self.moving.setdefault("lines", []).append(line)
+                if line.startswith("STEP"):
+                    self.moving["started"] = True
+
+    def _work(self, word, cmd, info, mark):
         try:
-            ok, reply = self.robot.motion(cmd, MOVE_TIMEOUT_S)
+            ok, reply = self.robot.motion(cmd, MOVE_TIMEOUT_S, on_line=self._on_line, first_reply_timeout=NO_REPLY_S)
         except Exception as e:                           # noqa: BLE001
             ok, reply = False, "error: %s" % e
-        timed_out = (not ok) and reply.startswith("no answer")
-        if timed_out:
+        no_reply = (not ok) and (reply.startswith("no reply") or reply.startswith("no answer"))
+        if no_reply:
             self.stop(why="no answer to %s" % cmd)       # unknown state: stop the arm
+        with self.lock:
+            lines = list((self.moving or {}).get("lines", []))
+        step = next((ln for ln in lines if ln.startswith("STEP")), "")
+        m = lambda pat, text: (re.search(pat, text).group(1) if re.search(pat, text) else None)           # noqa: E731
+        robot_side = {"step": step, "ch": m(r"\bch=(\d+)", step), "hb_age_at_start": m(r"\bhb_age=(\d+)", step), "hb_max": m(r"\bhb_max=(\d+)", reply)}
+        pc_side = self.stop_ch.since(mark) if (self.stop_ch is not None and mark is not None) else None
+        z = m(r"\bz=(-?[\d.]+)", reply)
         with self.lock:
             self.moving = None
             self.can_lower = bool(ok and word == "MOVEABOVE")
-            self.last = {"cmd": word, "command": cmd, "ok": bool(ok), "dry_run": False, "reply": reply, "time": C.now_iso(), **info}
-            self._event("reply", command=cmd, ok=bool(ok), reply=reply)
+            self.last = {"cmd": word, "command": cmd, "ok": bool(ok), "dry_run": False, "reply": reply, "time": C.now_iso(), "z_mm": float(z) if z else None,
+                         "no_reply": no_reply, **info}
+            self._event("reply", command=cmd, ok=bool(ok), reply=reply, robot_side=robot_side, pc_side=pc_side)
+            if pc_side is not None:
+                self.log("arm: %s -> %s | robot saw: stop channel open=%s, heartbeat silence at start=%s, worst during the move=%s | PC sent %d heartbeats in %.1f s, longest gap %.2f s"
+                         % (cmd, reply, robot_side["ch"], robot_side["hb_age_at_start"], robot_side["hb_max"], pc_side["hb_sent"], pc_side["seconds"], pc_side["longest_gap_s"]))
 
     # -- STOP: its own channel, never blocked by anything
     def stop(self, why="button"):
@@ -425,6 +477,25 @@ class ArmMove:
             self._event("dry_run_on" if flag else "dry_run_off")
             return self.dry_run
 
+    def reach_data(self):
+        """(reach map or None, its shapes in picture pixels or None). Recomputed when the map or hand_eye.json changes."""
+        try:
+            key = (os.stat(self.reach_path).st_mtime_ns, os.stat(self.path).st_mtime_ns)
+        except OSError:
+            return None, None
+        if self._reach[0] != key:
+            m, shapes = R.load_map(self.reach_path), None
+            lim, _err = self.limits()
+            if m is not None and lim is not None:
+                try:
+                    with open(self.path, "r", encoding="utf-8") as f:
+                        intr = json.load(f)["intrinsics"]
+                    shapes = R.picture_shapes(m, lim, intr)
+                except (OSError, ValueError, KeyError, TypeError):
+                    shapes = None
+            self._reach = (key, m, shapes)
+        return self._reach[1], self._reach[2]
+
     # -- what the page shows
     def state(self):
         with self.lock:
@@ -443,12 +514,16 @@ class ArmMove:
                                                         "table_z_mm": round(lim["table_z_mm"], 2), "above_z_mm": round(lim["table_z_mm"] + 100.0, 1),
                                                         "lowest_z_mm": round(lim["table_z_mm"] + 20.0, 1), "saved": lim["saved"],
                                                         "max_mm": lim["max_mm"], "n_points": lim["n_points"]},
-                    "no_depth_left_px": C.NO_DEPTH_LEFT_PX, "server_time": now}
+                    "no_depth_left_px": C.NO_DEPTH_LEFT_PX, "server_time": now, "reach_available": self.reach_data()[1] is not None,
+                    "reach_key": list(self._reach[0]) if self._reach[0] else None}
 
     # -- HTTP (called by ControlApp for /api/arm/*; local requests only for POST)
     def http_get(self, h, path):
         if path == "/api/arm/state":
             return h._json(self.state())
+        if path == "/api/arm/reach":
+            _m, shapes = self.reach_data()
+            return h._json({"available": shapes is not None, "shapes": shapes, "key": list(self._reach[0]) if self._reach[0] else None})
         return h._send(404, "not found", "text/plain")
 
     def http_post(self, h, path, body):

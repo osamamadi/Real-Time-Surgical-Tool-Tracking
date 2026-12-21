@@ -18,7 +18,7 @@ except ImportError:                                     # pragma: no cover
 # ELSE that is called must be a real URScript builtin (robot/urscript_builtins.py = the 5.22 manual) or defined in the text itself.
 OURS = {"say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose", "near_camera", "gripper_move",
         "gripper_do", "rq_read", "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test",
-        "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
+        "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
         "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread"}
 KNOWN = BUILTINS | OURS                                 # (kept: older callers import it)
 THREAD_CALL = re.compile(r"\b(start_thread|kill_thread|join_thread)\b")
