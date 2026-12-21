@@ -1,5 +1,5 @@
 diff --git v7/setup.script v9/setup.script
-index 6fd09fe..199b8a6 100644
+index 6fd09fe..e40b74a 100644
 --- v7/setup.script
 +++ v9/setup.script
 @@ -7,8 +7,11 @@
@@ -15,7 +15,7 @@ index 6fd09fe..199b8a6 100644
  global PC_IP   = "192.168.1.142"
  global PC_PORT = 50007
  
-@@ -284,8 +287,470 @@ def clean(s):
+@@ -284,8 +287,479 @@ def clean(s):
    return s
  end
  
@@ -73,17 +73,24 @@ index 6fd09fe..199b8a6 100644
 +global mv_pts  = [p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0], p[0, 0, 0, 0, 0, 0]]
 +global mv_cfg  = [0.0, 0.0, 0, 0]                    # v, a, number of straight moves, 1 = a joint move to mv_q follows
 +global mv_q    = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-+global mv_h    = [0, 0]                              # thread handles: motion thread, stop thread
++global mv_hd   = 0                                   # handle of the motion thread (mv_hd = run motion_thread(); kill mv_hd)
++global sp_hd   = 0                                   # handle of the stop thread
 +global arg     = [0, 0, 0]                           # parsed MOVEABOVE x, y (mm) and 1 = parsed ok
 +
 +def arm_halt(why):
 +  st[S_STOP] = 1                                     # first the flag: the motion thread issues no further movel
 +  stopl(A_STOP)                                      # then the arm decelerates at once
++  ah_killed = False
++  enter_critical                                     # check + kill in one piece: the motion thread cannot end in between
 +  if st[S_RUN] == 1:
-+    kill_thread(mv_h[0])                             # the motion thread can never send another movel
++    kill mv_hd                                       # the motion thread can never send another movel
++    st[S_RUN] = 0
++    ah_killed = True
++  end
++  exit_critical
++  if ah_killed:
 +    stopl(A_STOP)                                    # ... and anything it started in between is stopped too
 +  end
-+  st[S_RUN] = 0
 +  st[S_DONE] = 1
 +  st[S_ABOVE] = 0
 +  textmsg("STOP: ", why)
@@ -109,6 +116,7 @@ index 6fd09fe..199b8a6 100644
 +    if st[S_AGE] > HB_MAX and st[S_RUN] == 1:
 +      arm_halt("stop channel lost")                  # nobody can press STOP any more: do not keep moving
 +    end
++    sync()                                           # a thread must give its time slice back (manual, Thread scheduling)
 +  end
 +end
 +
@@ -140,7 +148,7 @@ index 6fd09fe..199b8a6 100644
 +  st[S_STOP] = 0
 +  st[S_DONE] = 0
 +  st[S_RUN] = 1
-+  mv_h[0] = start_thread(motion_thread)
++  mv_hd = run motion_thread()
 +  while st[S_DONE] == 0:
 +    bc = clean(socket_read_string("pc", prefix="<", suffix=">", timeout=0.1))
 +    if bc == "PING":
@@ -149,6 +157,7 @@ index 6fd09fe..199b8a6 100644
 +      textmsg("cmd (busy): ", bc)
 +      say(str_cat(str_cat("ERR ", bc), " busy"))
 +    end
++    sync()
 +  end
 +  return st[S_STOP]
 +end
@@ -355,7 +364,7 @@ index 6fd09fe..199b8a6 100644
 +      say(str_cat("ERR MOVEABOVE ", ma_r))
 +    else:
 +      st[S_ABOVE] = 0
-+      textmsg("MOVEABOVE x y (mm): ", arg)
++      textmsg(str_cat("MOVEABOVE x y (mm): ", arg))
 +      say("STEP Arm -> above target")
 +      if arm_run(ma_n, V_MOVE, A_MOVE, 0) == 1:
 +        say("ERR MOVEABOVE stopped")
@@ -481,7 +490,7 @@ index 6fd09fe..199b8a6 100644
 +if socket_open(PC_IP, STOP_PORT, "stop"):
 +  st[S_CH] = 1
 +  st[S_AGE] = 0
-+  mv_h[1] = start_thread(stop_thread)
++  sp_hd = run stop_thread()
 +  textmsg("setup: stop channel open")
 +else:
 +  textmsg("setup: NO stop channel (PC port 50008 is not listening): MOVEABOVE, LOWER and HOME are refused")

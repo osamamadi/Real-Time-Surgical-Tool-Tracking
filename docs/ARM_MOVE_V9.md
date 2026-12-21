@@ -1,12 +1,46 @@
 # Click-to-move (robot script v9) - review note and deploy checklist
 
-**Status: v9 is DEPLOYED on the robot (2026-12-21 14:46, upload verified by checksum). It has NEVER been played: nothing has moved, the dashboard was not
-started, the lab test (checklist below) is still to do. The v7 scripts that were on the robot are saved in `robot/backups/20261221-144609/` (identical to `robot/versions/v7`).
+**Status: v9 was deployed 2026-12-21 14:46; its first Play failed at compile time (`kill_thread`, see the audit below), nothing moved. The corrected v9 was redeployed
+(see the git log for the time). The lab test (checklist below) is still to do. The v7 scripts that were on the robot are saved in `robot/backups/20261221-144609/` (identical to `robot/versions/v7`).
 Branch `v9-click-to-move`, not merged until the lab test passes.**
 
 **Rollback to v7 = ONE command** (program stopped on the tablet first), from the `robot` folder: `..\.venv\Scripts\python deploy.py --from versions/v7`.
 Deploy v9 again: `..\.venv\Scripts\python deploy.py --from versions/v9`. (`robot/*.script` in this folder are still v7; `--from` reads a version folder directly.)
 The tablet's **e-stop is the real safety stop.** The software STOP is a second layer: it depends on this PC, the cable and the dashboard.
+
+## 21 Dec 2026: first Play failed - "Compile error: name 'kill_thread' is not defined" - and the audit that followed
+**Cause:** I used `start_thread()` / `kill_thread()`. They do not exist in URScript (threads are `thrd = run myThread()`, `kill thrd`, `join thrd`), and my fake robot
+handed the script those two names, so the tests passed. Nothing moved. **Fixed:** `mv_hd = run motion_thread()`, `sp_hd = run stop_thread()`, `kill mv_hd`; thread handles are
+plain globals; the check + kill in `arm_halt` sit in `enter_critical ... exit_critical`; both threads end each loop turn with `sync()` (the manual's thread-scheduling rule).
+**So it cannot happen again:** `robot/urscript_builtins.py` = all 261 functions of the PolyScope 5.22 manual (extracted from the PDF). `urscript_check.py` (also run by deploy.py) now
+rejects any called name that is not in that list or defined by our scripts, and checks the `run` / `kill` / `join` syntax. The fake robot refuses to start a script that reads such a name,
+hands the script no function outside the list, and gives it no Python builtins (`abs`, `min`, `print` ... fail like they would on the robot). Tests prove each of these.
+
+**Audit of everything v9 uses, against the 5.22 Script Directory** (<https://www.universal-robots.com/manuals/EN/PDF/SW5_22/scriptmanualG5/script_directory_Poly5.pdf>)
+
+| Used | In the manual | Signature as used | Sure? |
+|---|---|---|---|
+| `thread f():` ... `end`, `h = run f()`, `kill h`, `enter_critical` / `exit_critical` | chapter 10 Threads | exact syntax | name + syntax yes; `run` inside a function and from the Before-Start script: the manual only shows program level (see B below) |
+| `stopl(a, aRot='a')` | 15.47 | `stopl(5.0)` | yes |
+| `movel(pose, a, v, t, r)`, `movej(q, a, v, t, r)` | motion chapter | `movel(p, a=, v=)`, `movej(q, a=, v=)` | yes |
+| `get_inverse_kin(x, qnear, maxPositionError, maxOrientationError, tcp)` | 16.13 | `(pose, qnear)`; "solution closest to qnear" | yes (raises if no solution: guarded by the next one) |
+| `get_inverse_kin_has_solution(pose, qnear, ...)` | 16.14 | `(pose, qnear)` | yes (existence only, see D) |
+| `get_forward_kin(q, tcp)` | 16.11 | `(q)` (tcp defaults to the active one) | yes |
+| `get_tcp_offset()` | 16.27 | returns the offset pose (m, rad) | yes |
+| `get_actual_tcp_pose()`, `get_actual_joint_positions()`, `interpolate_pose(a, b, alpha)`, `pose_trans`, `pose_inv`, `norm`, `sqrt` | yes | as used | yes (`norm` takes int, float, list, pose) |
+| `socket_open(addr, port, name)`, `socket_close`, `socket_send_line(str, name)`, `socket_get_var(name, socket)`, `socket_read_byte_list` | yes | as used (`socket_get_var` returns 0 on timeout) | yes (these also ran at Play in v7) |
+| `socket_read_string(socket_name, prefix, suffix, interpret_escape, timeout)` | 18.61 | keyword form `prefix=, suffix=, timeout=` | yes ("" on timeout or invalid reply) |
+| `str_cat`, `str_at`, `str_len`, `str_sub`, `str_find(src, target, start_from=0)` | 16.50-16.55 | as used | yes (`str_at` raises on a bad index: the parser stays inside the string; `str_cat` takes numbers and lists, max 1023 chars) |
+| `textmsg(s1, s2='')` | 16.57 | I now always pass ONE `str_cat(...)` or two strings | yes |
+| `sleep(t)`, `sync()` | yes | as used | yes |
+| `halt`, `global`, `local`, `def`, `return`, `if/elif/else/while`, `and/or/not`, `True/False`, `p[...]` | language chapters | as used | yes (the old v7 used all of them) |
+| **NOT URScript** | - | `start_thread`, `kill_thread`, `join_thread` | removed |
+
+Names the manual proves exist were also proven by v7's Play for everything v9 shares with v7. The Play error is a compile-time name check of the WHOLE script, so a clean Play start
+now means every name resolves. **Still not 100 % sure** (cannot be settled from the manual - the lab test covers them): A. that `stopl()` from the stop thread interrupts a `movel`
+running in the motion thread, and that `kill` of a thread another thread started also ends its motion (hence stopl -> kill -> stopl). B. `run` inside a function and from the
+Before-Start script. C. `socket_read_string` on a socket the PC closed (returns "" at once or after the timeout; both are handled). D. `get_inverse_kin_has_solution` is existence, not "near the current joints".
+E. a protective stop or exception inside a thread stops the whole program (safe, but the arm stops).
 
 ## What it does
 Click on the main page's picture (or on a detected tool: its grasp point if the detection has one, else its mask centroid) ->

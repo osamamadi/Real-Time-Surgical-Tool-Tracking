@@ -13,6 +13,8 @@ import time
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "robot"))
 from urscript_check import strip_comment                      # noqa: E402
+from urscript_builtins import BUILTINS                         # noqa: E402  (the 5.22 manual's function list)
+import dis                                                     # noqa: E402
 
 DOWN = [0.0, 3.14159, 0.0]                  # tool pointing down
 CAMERA = [0.0, -0.30, 0.30] + DOWN
@@ -43,8 +45,16 @@ def to_python(text):
         pad = line[:len(line) - len(line.lstrip(" "))]
         if body == "halt":
             body = "raise Halt()"
-        if body.startswith("thread "):                          # v9: a thread is a function that start_thread() runs
+        if body.startswith("thread "):                          # v9: a thread is a function that `run` starts
             body = "def " + body[len("thread "):]
+        m = re.match(r"^(\w+)\s*=\s*run\s+(\w+)\(\)$", body)             # URScript: thrd = run myThread()   /   kill thrd   /   join thrd
+        if m:
+            body = "%s = _run(%s)" % m.groups()
+        m = re.match(r"^(kill|join)\s+(\w+)$", body)
+        if m:
+            body = "_%s(%s)" % m.groups()
+        if body in ("enter_critical", "exit_critical"):
+            body = "pass"
         body = re.sub(r"^global\s+", "", body)
         while True:                                            # p[...] -> P([...])
             m = re.search(r"\bp\[", body)
@@ -148,6 +158,29 @@ class FakeGripper:
             self.pos, self.obj = max(3, min(228, v["POS"])), 3
 
 
+# Names the fake gives to the script besides the URScript builtins: our own helpers and Python glue. Everything else a script
+# CALLS or READS must be a real URScript builtin (BUILTINS = the PolyScope 5.22 manual) or be defined by the scripts themselves.
+GLUE = {"P", "Halt", "_run", "_kill", "_join",
+        "EyesWorkpCount", "EyesWorkpPose", "EyesWorkpiece"}      # variables the OnRobot Eyes URCap's node puts in scope (collect.script), not builtins
+
+
+def free_names(code):
+    """Names a compiled script reads (LOAD_NAME / LOAD_GLOBAL), recursively, and the names it assigns / defines."""
+    loads, stores = set(), set()
+    for ins in dis.get_instructions(code):
+        if ins.opname in ("LOAD_NAME", "LOAD_GLOBAL"):
+            loads.add(ins.argval)
+        elif ins.opname in ("STORE_NAME", "STORE_GLOBAL"):
+            stores.add(ins.argval)
+    for const in code.co_consts:
+        if hasattr(const, "co_code"):
+            l2, s2 = free_names(const)
+            loads |= l2
+            stores |= s2
+            stores.add(const.co_name)
+    return loads, stores
+
+
 # ------------------------------------------------------------------ the robot
 class ScriptRobot:
     """Runs setup.script, then wait_cmd.script for ever, like test.urp. Commands come from a list (an item may
@@ -162,6 +195,16 @@ class ScriptRobot:
             if edit:                                          # e.g. a taught pose, or "the TCP is measured"
                 text = edit(name, text)
             self.code[name] = compile(to_python(text), name + ".script", "exec")
+        # a name the script reads must be a URScript builtin, glue, or something the scripts define: otherwise it is NOT URScript
+        # (the robot says "Compile error: name 'kill_thread' is not defined" at Play, and so does this fake now, at construction)
+        reads, writes = set(), set()
+        for code in self.code.values():
+            r, w = free_names(code)
+            reads |= r
+            writes |= w
+        unknown = sorted(n for n in reads - writes - BUILTINS - GLUE - {"True", "False"} if not n.startswith("__"))
+        if unknown:
+            raise AssertionError("not URScript (not a builtin of the PolyScope 5.22 manual, not defined by the scripts): " + ", ".join(unknown))
         self.commands, self.port, self.sock, self.buf = list(commands), port, None, b""
         self.camera, self.items = P(camera or CAMERA), [P(i) for i in items]
         self.tcp = P([0.05, -0.28, 0.35] + DOWN)
@@ -331,9 +374,13 @@ class ScriptRobot:
             "set_tcp": self.set_tcp, "get_tcp_offset": lambda: P(self.offset + [0.0, 0.0, 0.0]),
             "get_forward_kin": self.get_forward_kin,
             "get_inverse_kin_has_solution": lambda q, near: self.ik_ok(q) if callable(self.ik_ok) else self.ik_ok,
-            "movel": self.movel, "movej": self.movej, "start_thread": self.start_thread, "kill_thread": self.kill_thread,
+            "movel": self.movel, "movej": self.movej, "_run": self.start_thread, "_kill": self.kill_thread, "_join": lambda h: None,
             "stopl": self.stopl, "get_inverse_kin": self.get_inverse_kin,
         }
+        extra = sorted(k for k, v in g.items() if callable(v) and k not in BUILTINS and k not in GLUE)
+        if extra:                                   # the FAKE itself must not hand out functions that do not exist on the robot
+            raise AssertionError("the fake offers names that are not URScript builtins: " + ", ".join(extra))
+        g["__builtins__"] = {}                      # no Python builtins (abs, min, round, print ...) inside a script
         g["textmsg"] = lambda *a: self.texts.append("".join(fmt(x) for x in a))      # URScript joins textmsg's arguments
         self.g = g
         try:

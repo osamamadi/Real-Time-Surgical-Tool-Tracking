@@ -13,7 +13,7 @@ from .urscript_fake import REPO, P, ScriptRobot, joints_of
 
 sys.path.insert(0, os.path.join(REPO, "robot"))
 sys.path.insert(0, REPO)
-from urscript_check import check_files                          # noqa: E402
+from urscript_check import check_files, check_text              # noqa: E402
 from robot import motion_constants as MC                        # noqa: E402
 from robot.robot_guard import SafetyViolation, guarded_send, guarded_stop_send, is_allowed    # noqa: E402
 
@@ -391,6 +391,70 @@ class Stop(unittest.TestCase):
         self.assertEqual(r.says(), ["ERR GRIP busy", "OK PING " + OK_VERSION, "ERR HOME busy", "OK MOVEABOVE x=-300 y=100"])
         self.assertEqual(r.gripper.sets, [])                                                # a busy GRIP never reached the fingers
         self.assertEqual(len(r.moves), 2)
+
+
+class NotUrscript(unittest.TestCase):
+    """21 Dec 2026: Play failed with "Compile error: name 'kill_thread' is not defined" because the fake robot handed the script a
+    kill_thread() that does not exist in URScript (threads are `thrd = run f()`, `kill thrd`). The checker and the fake now refuse such names."""
+
+    def setup_edit(self, old, new):
+        def edit(file, text):
+            if file == "setup":
+                assert old in text, old
+                text = text.replace(old, new)
+            return text
+        return edit
+
+    def test_the_fake_refuses_a_name_that_is_not_a_urscript_builtin(self):
+        for old, new, name in (("sp_hd = run stop_thread()", "sp_hd = start_thread(stop_thread)", "start_thread"),
+                               ("    kill mv_hd", "    kill_thread(mv_hd)", "kill_thread"),
+                               ("stopl(A_STOP)                                      # then", "abs(A_STOP)                                      # then", "abs")):
+            with self.assertRaises(AssertionError) as cm:
+                Rig(["PING"], edit=self.setup_edit(old, new))
+            self.assertIn(name, str(cm.exception))
+            self.assertIn("not URScript", str(cm.exception))
+
+    def test_the_static_check_flags_them_with_what_to_write_instead(self):
+        text = "def f():\n  h = start_thread(g)\n  kill_thread(h)\n  join_thread(h)\nend\n"
+        probs = check_text("x.script", text)
+        self.assertEqual(len([p for p in probs if "unknown function" in p]), 3, probs)
+        self.assertTrue(any("kill thrd" in p for p in probs), probs)
+        self.assertTrue(any("run myThread()" in p for p in probs), probs)
+        good = "thread t():\n  sync()\nend\n\ndef f():\n  h = run t()\n  kill h\n  join h\nend\n"
+        self.assertEqual(check_text("x.script", good), [])
+        self.assertTrue(check_text("x.script", "def f():\n  h = run nothing()\nend\n"))          # run needs a thread defined in the program
+        self.assertTrue(check_text("x.script", "def f():\n  kill 5\nend\n"))
+        self.assertTrue(check_text("x.script", "def f():\n  x = min(1, 2)\nend\n"))              # Python's min() is not URScript
+
+    def test_v9_starts_and_stops_threads_the_urscript_way(self):
+        with open(os.path.join(V9, "setup.script"), encoding="utf-8") as fh:
+            text = fh.read()
+        for word in ("start_thread", "kill_thread", "join_thread"):
+            self.assertNotIn(word, text)
+        self.assertIn("sp_hd = run stop_thread()", text)
+        self.assertIn("mv_hd = run motion_thread()", text)
+        self.assertIn("kill mv_hd", text)
+
+    def test_every_builtin_the_scripts_call_is_in_the_5_22_manual_list(self):
+        from urscript_builtins import BUILTINS
+        import re
+        used = set()
+        for version in ("v3", "v4", "v7", "v8", "v9"):
+            for name in ("setup", "wait_cmd", "collect", "report"):
+                with open(os.path.join(REPO, "robot", "versions", version, name + ".script"), encoding="utf-8") as fh:
+                    for line in fh:
+                        code = re.sub(r'"[^"]*"', '""', line.split("#")[0] if line.lstrip().startswith("#") else re.sub(r"#.*$", "", re.sub(r'"[^"]*"', '""', line)))
+                        used |= set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", code))
+        ours = {"say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose", "near_camera", "gripper_move",
+                "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test", "gripper_do", "rq_read",
+                "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
+                "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread"}
+        kw = {"if", "elif", "while", "p", "and", "or", "not"}
+        self.assertEqual(sorted(used - BUILTINS - ours - kw), [])
+        for real in ("stopl", "get_tcp_offset", "get_inverse_kin", "get_forward_kin", "get_inverse_kin_has_solution", "textmsg", "sync", "socket_read_string"):
+            self.assertIn(real, BUILTINS)
+        for fake in ("kill_thread", "start_thread", "join_thread"):
+            self.assertNotIn(fake, BUILTINS)
 
 
 class StillWorks(unittest.TestCase):
