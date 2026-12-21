@@ -175,6 +175,12 @@ def build(argv=None):
     if capture is not None and page_cam is not cam:     # the pose gate is on: the /calib page (camera -> robot calibration)
         from .calib import CalibApp
         app.calib = CalibApp(page_cam, page_cam.arm, capture, a.calib_dir or paths.CALIB_DIR, robot=robot, log=say)
+        # click-to-move on the main page (robot script v9). DRY-RUN is on at every start. The STOP channel (port 50008) only exists with
+        # the robot link; without it (--no-robot) the page can still compute and show everything.
+        from .arm_move import ArmMove, StopChannel
+        stop_ch = StopChannel(ip, log=say).start() if robot is not None else None
+        app.arm_move = ArmMove(page_cam, capture, os.path.join(a.calib_dir or paths.CALIB_DIR, HAND_EYE_FILE), robot=robot, stop_channel=stop_ch,
+                               log=say, log_path=os.path.join(a.data, "arm_commands.jsonl"))
 
     if cam.alive():                                    # /collect and /usb need a real stream
         from .collect.usb import UsbCollector

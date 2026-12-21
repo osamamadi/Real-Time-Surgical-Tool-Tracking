@@ -110,6 +110,13 @@ within 0.1 deg of it and has been for 0.3 s; otherwise the last good picture sta
 nothing new reaches 3D or robot code. If the joints cannot be read the gate stays closed. `--no-pose-gate` (developer) turns it off;
 `/collect` always uses the raw camera. `data/` is git-ignored: back the file up by hand.
 
+### Click-to-move on the main page (robot script v9, NOT deployed yet)
+
+Needs the pose gate, `data/calib/hand_eye.json` and the arm at the capture pose. **Dry-run is ON at every start** (nothing is sent). Live moves
+also need script v9 on the robot, the dashboard started WITHOUT `--no-robot` (it listens on 50007 and 50008) and the program Played afterwards.
+Click -> target x, y + marker -> 3 s countdown with Cancel -> `MOVEABOVE`; then Lower / Home; big red STOP (Space). Review note and deploy
+checklist: `docs/ARM_MOVE_V9.md`. The tablet e-stop is the real safety stop.
+
 ### The /calib page
 
 Needs the pose gate (a saved capture pose) and the arm at that pose for the camera clicks. Start the app as usual and open

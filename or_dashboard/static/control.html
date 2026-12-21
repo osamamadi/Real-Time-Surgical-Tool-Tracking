@@ -48,6 +48,17 @@
         <p class="total"><span id="total">0</span><span class="unit" id="total-unit">tools</span></p>
         <ul class="rows" id="rows" aria-live="polite"></ul>
       </section>
+      <section class="arm" id="arm" hidden aria-labelledby="arm-h">
+        <h2 id="arm-h">Move the arm</h2>
+        <p class="arm-warn" id="arm-warn">This page can MOVE THE ARM. Keep the tablet e-stop in reach: it is the real safety stop.</p>
+        <label class="arm-dry"><input type="checkbox" id="arm-dry" checked> Dry-run (compute and show, send nothing)</label>
+        <p class="arm-mode" id="arm-mode"></p>
+        <p class="arm-how" id="arm-how">Click a spot (or a detected tool) on the picture. The arm must stand at the capture pose.</p>
+        <p class="arm-target" id="arm-target"></p>
+        <div class="arm-row"><button type="button" id="arm-cancel" hidden>Cancel</button></div>
+        <div class="arm-row"><button type="button" id="arm-lower" disabled>Lower</button><button type="button" id="arm-home" disabled>Home</button></div>
+        <p class="arm-last" id="arm-last"></p>
+      </section>
       <section class="thr">
         <button type="button" class="thr-btn" id="thr-btn" aria-expanded="false" aria-controls="thr-panel">Thresholds</button>
         <div class="thr-panel" id="thr-panel" hidden>
@@ -59,6 +70,7 @@
     </aside>
   </main>
 </div>
+<button type="button" class="stopbtn" id="arm-stop" hidden aria-label="STOP the arm (Space)">STOP<small>Space</small></button>
 <script src="/static/control.js"></script>
 </body>
 </html>

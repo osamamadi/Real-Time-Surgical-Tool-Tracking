@@ -110,4 +110,26 @@ body { overflow: auto; }
 .thr-msg { color: var(--muted); font-size: 13px; }
 .thr-foot button { padding: 6px 12px; border: 0; border-radius: 9px; background: var(--line); color: var(--ink); font: inherit; font-size: 14px;
   font-weight: 700; cursor: pointer; }
+/* ---- click-to-move ---- */
+.arm { background: var(--surface); border-radius: 14px; padding: 10px 14px 12px; box-shadow: inset 0 0 0 2px var(--orange); }
+.arm[hidden] { display: none; }
+.arm h2 { margin: 0 0 4px; font-size: 18px; }
+.arm p { margin: 4px 0; }
+.arm-warn { color: var(--orange); font-weight: 700; }
+.arm-dry { display: block; font-weight: 700; margin: 6px 0; }
+.arm-mode { font-weight: 800; } .arm-mode.live { color: var(--red); } .arm-mode.dry { color: var(--green); }
+.arm-how, .arm-last { color: var(--muted); font-size: 14px; }
+.arm-target { font-weight: 700; font-size: 17px; min-height: 1.3em; } .arm-target.bad { color: var(--red); } .arm-target.count { color: var(--orange); }
+.arm-row { display: flex; gap: 8px; margin: 6px 0; }
+.arm button { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--blue, #4f9dff); color: #06121a; cursor: pointer; }
+.arm button:disabled { opacity: .4; cursor: not-allowed; }
+.arm button[hidden] { display: none; }
+.stopbtn { position: fixed; right: 18px; bottom: 18px; z-index: 50; width: 150px; height: 150px; border-radius: 50%; border: 6px solid #fff; background: #d10000;
+           color: #fff; font: 900 34px/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 6px 24px rgba(0, 0, 0, .6); }
+.stopbtn small { display: block; font-size: 13px; font-weight: 600; opacity: .85; margin-top: 4px; }
+.stopbtn[hidden] { display: none; }
+.stopbtn:active { background: #ff2a2a; }
+#over .armmark { fill: none; stroke: #ff3b3b; stroke-width: 3; vector-effect: non-scaling-stroke; }
+#over .armmark.ok { stroke: #ffb020; }
+#over .armlab { fill: #fff; font-size: 14px; font-weight: 800; paint-order: stroke; stroke: #000; stroke-width: 3px; }
 @media (max-width: 1000px) { .stage { grid-template-columns: 1fr; } }

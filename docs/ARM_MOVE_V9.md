@@ -1,0 +1,75 @@
+# Click-to-move (robot script v9) - review note and deploy checklist
+
+**Status: written and tested on fakes. NOT deployed. The robot still runs v7. Nothing was sent to the robot.**
+The tablet's **e-stop is the real safety stop.** The software STOP is a second layer: it depends on this PC, the cable and the dashboard.
+
+## What it does
+Click on the main page's picture (or on a detected tool: its grasp point if the detection has one, else its mask centroid) ->
+pixel -> camera XYZ (the /calib depth rule: 5x5 median over 10 fresh pictures, no left 95 px, >= 80 % valid) -> base X, Y with
+`data/calib/hand_eye.json` -> target shown + marker -> 3 s countdown with Cancel -> `MOVEABOVE#x#y#` (whole mm, XY only).
+Then **Lower** (only after `OK MOVEABOVE`), **Home**, and a big red **STOP** (also the Space key). **Dry-run is ON at every start**:
+everything is computed and shown, nothing is sent.
+
+| Command (framed `<...>`) | Robot does |
+|---|---|
+| `MOVEABOVE#x#y#` | to x, y at z = TABLE_Z + 100 mm, orientation REF. From the capture pose: across at the height it has, then straight down. From lower than the above height: straight up first. `movel` a 0.2, v 0.05 |
+| `LOWER` | only from the above-point reached by MOVEABOVE: straight down to TABLE_Z + 20 mm, a 0.05, v 0.01. Nothing in the program can command a lower z. |
+| `HOME` | straight up to TABLE_Z + 100 mm if lower, then `movej` to the capture joints (each joint the turn nearest to where it is) |
+| `STOP` | **own socket (PC port 50008) and own thread**: `stopl`, kill the motion thread, `stopl`, reply `STOPPED` |
+
+Limits on the ROBOT (`setup.script`, block `HAND_EYE CONSTANTS`, made from hand_eye.json by `python -m robot.motion_constants --write`):
+TABLE_Z -0.01414 m, REF 2.1774 2.2573 -0.0857, XY box x -0.5221 ... -0.1739, y -0.0811 ... 0.2706 (bbox of the 9 points + 30 mm),
+capture joints, TCP offset 25/0/200 mm. Hard speed cap 0.1 m/s inside the motion thread. The PC checks the same box first.
+Refusals: `ERR <cmd> outside_box | below_z_limit | above_z_limit | unreachable | orientation_not_ref | busy | gripper_not_activated | gripper_fault |
+no_gripper_driver (not for HOME) | no_stop_channel | stop_channel_silent | active_tcp_is_not_the_calibrated_one | bad_arguments | not_at_an_above_point`.
+Every command is logged on the robot (`textmsg "cmd: ..."`, shows in the tablet log) and on the PC (`data/app/arm_commands.jsonl`).
+
+## Review note (what I would look at first)
+**Things I added that you did not ask for - say if you want any removed**
+1. **Heartbeat dead-man.** The PC sends `<HB>` on the stop channel every 0.25 s. If it goes silent, no move starts, and a move in progress is
+   stopped (after about 1-5 s). Reason: if the stop channel is dead, STOP cannot work, so the arm must not keep moving.
+2. **Active-TCP check.** TABLE_Z is the height of THIS fingertip. With the 174 mm TCP the real tip would be 26 mm lower than the limits think
+   (about 6 mm into the table at LOWER). The robot refuses unless `get_tcp_offset()` equals 25/0/200 mm within 0.5 mm.
+3. **Orientation check before MOVEABOVE/LOWER:** the tool must already be within 0.05 rad (about 3 deg) of REF. The script never turns the tool by itself.
+   Checked offline for the capture pose: the robot's own stored TCP pose there is **0.0005 deg** from REF (REF is point 1, taken at that pose's orientation);
+   nominal UR3e forward kinematics of the capture joints with TCP 25/0/200 gives 0.37 deg (model error, not real). So every MOVEABOVE from the capture
+   pose passes and no reorientation leg is needed. The 9 calibration points are 0 ... 1.18 deg from REF.
+4. **HOME's joint path is sampled** (forward kinematics, 10 points): refused if it dips within 50 mm of the table. HOME's `movej` runs at 0.15 rad/s,
+   a 0.3 (v7's HOME used 0.25). Joint-space paths are not straight lines, hence the check.
+5. **While a move runs** the robot answers PING and says `ERR <cmd> busy` to everything else (robot-side "busy").
+
+**Where I read your spec literally - check these**
+- **HOME does not need the gripper** (your decision after the review): it is exempt from `gripper_ready` only. It still needs the stop channel, a live
+  heartbeat, the calibrated TCP and the joint-path check. MOVEABOVE and LOWER still refuse a gripper that is not activated or has a fault.
+- **HOME replaces v7's HOME** (back to the Eyes camera pose; it could only answer `no_camera_pose` because Eyes is not connected).
+- **Wire format is `MOVEABOVE#x#y#`**, not `MOVEABOVE x y`: same style as HOVER/NUDGE, exact-match, whole millimetres (1 mm is far below the 2.5 mm calibration error).
+- `table_z_mm` = mean Z of ALL 9 robot points (they are all flat, -12.9 ... -15.35 mm, so no raised-block bias in this calibration).
+- Live detections have **no grasp point** today (only the offline pose study computes one), so a click on a tool always uses the mask centroid.
+- The main page never had the "Nothing on this page moves the arm" text (it is only on /calib, where it stays true). The main page now says it can move the arm.
+
+**Assumptions I could not test (fake robot only) - the checklist tests each at low speed**
+- A. `stopl()` called from the stop thread interrupts a `movel` running in another thread, and `kill_thread()` then ends that thread. (Standard pattern; the order is
+  flag -> stopl -> kill -> stopl so a movel started in between is stopped too.)
+- B. `thread` definitions and `start_thread` work from the Before-Start script, and two threads can use two named sockets.
+- C. `get_tcp_offset()`, `get_inverse_kin()`, `get_forward_kin(q)` return what the manual says on PolyScope 5.22.
+- D. `get_inverse_kin_has_solution` says "some solution exists", not "the one near the current joints": a very long `movel` could still fault on the robot.
+- E. Reach: the calibration touched points up to 546 mm from the base axis (x -492, y 236). Whether the first MOVEABOVE legs are reachable is decided by the IK check;
+  an unreachable target answers `ERR MOVEABOVE unreachable` and nothing moves.
+- F. The PC process is a single point of failure for the software STOP. A frozen browser tab does not matter (STOP is a server call), a dead dashboard does (the robot then stops the move by itself after the heartbeat gap).
+
+## Deploy checklist (nothing below has been done)
+0. You at the tablet, **hand on the e-stop**, speed slider low (10-25 %), table and camera mount clear, gripper activated on the tablet.
+1. `python -m robot.motion_constants --check` says OK (the numbers in the script match hand_eye.json). `python robot/urscript_check.py robot/versions/v9/*.script` says OK.
+2. Windows Firewall: allow inbound TCP **50008** (like 50007).
+3. Program STOPPED on the tablet. Copy the four files of `robot/versions/v9/` up into `robot/`, `python robot/deploy.py --check`, then `python robot/deploy.py`
+   (it backs up the robot's files to `robot/backups/<time>/` first). Rollback = copy `versions/v7` up again and deploy.
+4. Start the dashboard **first**, without `--no-robot`: `.venv\Scripts\python -m or_dashboard`. Then press Play. Expect on the PC: `robot connected ... script v4-monitor-robotiq-move`
+   and `stop channel: the robot connected`; on the tablet log: `setup: stop channel open`. A syntax error at Play = stop here, roll back, send me the message.
+5. Tablet: active TCP is `grip_cam_pen` (25/0/200). Arm at the capture pose (pose chip green).
+6. **Dry-run tests first** (default): click several spots; check the shown x, y against a ruler on the table; click in the left strip and outside the area (refused); Cancel works;
+   nothing is sent (`data/app/arm_commands.jsonl` shows `dry_run`, no `send`).
+7. Live, in this order, each with your go: (a) leave dry-run (confirm dialog); (b) a target close to the capture pose; during the descent press **STOP** -> the arm must stop within a
+   few cm, reply `STOPPED`, the page shows it; repeat with **Space**; (c) a normal MOVEABOVE to the end -> `OK MOVEABOVE`; (d) stop the dashboard process during a move (low speed) -> the arm must
+   stop by itself within about 5 s (assumption A/F); restart the dashboard + Stop/Play the program; (e) LOWER over a **foam/paper spacer**: the fingertip must stop 20 mm above the table
+   (measure it) before you trust TABLE_Z; (f) HOME from the above-point and from lowered; (g) the gripper not activated -> MOVEABOVE and LOWER refused, HOME still works.
+8. Any surprise: tablet e-stop first, then tell me. Do not continue past a step that did not behave exactly as written.

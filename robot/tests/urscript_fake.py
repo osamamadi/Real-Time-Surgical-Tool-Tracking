@@ -3,9 +3,12 @@ gripper. It tests the logic of the real script text; it is not a URScript compil
 """
 import math
 import os
+import queue
 import re
 import socket
 import sys
+import threading
+import time
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "robot"))
@@ -18,6 +21,10 @@ ACTIVE_TCP = [0.025, 0.0, 0.2]              # the installation's active TCP (gri
 
 class Halt(Exception):
     pass
+
+
+class ThreadKilled(BaseException):
+    """kill_thread() reached a fake URScript thread (BaseException: the script text can never catch it)."""
 
 
 class P(list):
@@ -36,6 +43,8 @@ def to_python(text):
         pad = line[:len(line) - len(line.lstrip(" "))]
         if body == "halt":
             body = "raise Halt()"
+        if body.startswith("thread "):                          # v9: a thread is a function that start_thread() runs
+            body = "def " + body[len("thread "):]
         body = re.sub(r"^global\s+", "", body)
         while True:                                            # p[...] -> P([...])
             m = re.search(r"\bp\[", body)
@@ -144,7 +153,7 @@ class ScriptRobot:
     """Runs setup.script, then wait_cmd.script for ever, like test.urp. Commands come from a list (an item may
     also be a function, run at that moment: "somebody moved the arm") or from a TCP connection to `port`."""
 
-    def __init__(self, version="v8", commands=(), port=None, camera=None, items=(), edit=None):
+    def __init__(self, version="v8", commands=(), port=None, camera=None, items=(), edit=None, step_s=0.0):
         folder = os.path.join(REPO, "robot", "versions", version)
         self.code = {}
         for name in ("setup", "wait_cmd", "collect", "report"):
@@ -158,6 +167,10 @@ class ScriptRobot:
         self.tcp = P([0.05, -0.28, 0.35] + DOWN)
         self.sent, self.moves, self.log, self.gripper, self.ik_ok = [], [], [], FakeGripper(), True
         self.offset, self.joint_bias, self.on_move = list(ACTIVE_TCP), [0.0] * 6, None
+        # v9: the stop channel (a queue the test fills), threads, and a movel that takes step_s * 10 seconds and can be stopped
+        self.step_s, self.stop_in, self.stop_out, self.stop_channel = step_s, queue.Queue(), [], True
+        self.threads, self.shutdown, self._moving, self._stop_req = [], False, False, False
+        self.stopls, self.killed_threads, self.texts = [], [], []
 
     # ---- the arm: self.tcp is the pose of the ACTIVE TCP; TCPs here only shift, they do not rotate
     def _shift(self, pose, offset, sign):
@@ -172,14 +185,19 @@ class ScriptRobot:
         self.offset = list(offset[:3])
         self.tcp = self._shift(flange, self.offset, 1)
 
-    def get_forward_kin(self, q, tcp):
-        return self._shift([q[0] / 3, q[1] / 3, q[2] / 3] + list(q[3:]), tcp, 1)
+    def get_forward_kin(self, q, tcp=None):
+        return self._shift([q[0] / 3, q[1] / 3, q[2] / 3] + list(q[3:]), self.offset if tcp is None else tcp, 1)
+
+    def get_inverse_kin(self, pose, qnear=None):
+        return [v + b for v, b in zip(joints_of(self._shift(pose, self.offset, -1)), self.joint_bias)]
 
     def joints(self):
         return [v + b for v, b in zip(joints_of(self.flange()), self.joint_bias)]
 
     # ---- what the script calls
     def socket_open(self, ip, port, name):
+        if name == "stop":
+            return self.stop_channel
         if name == "gripper":
             assert (ip, port) == ("127.0.0.1", 63352)
             return self.gripper.driver
@@ -191,11 +209,36 @@ class ScriptRobot:
         if name == "gripper":
             self.gripper.set(text)
             return
+        if name == "stop":
+            self.stop_out.append(text)
+            return
         self.sent.append(text)
         if self.sock:
             self.sock.sendall((text + "\n").encode())
 
+    def _check_killed(self):
+        if getattr(threading.current_thread(), "killed", False):
+            raise ThreadKilled()
+
     def socket_read_string(self, name, prefix, suffix, timeout):
+        if name == "stop":                                      # the stop thread's socket: whatever the test queued
+            while not self.shutdown:
+                self._check_killed()
+                try:
+                    return self.stop_in.get(timeout=0.005)
+                except queue.Empty:
+                    return ""
+            raise ThreadKilled()
+        if timeout < 1.0 and not self.sock:                     # a poll (v9 waits for a move this way): "" when nothing is there
+            time.sleep(0.002)
+            if self.commands:
+                c = self.commands.pop(0)
+                if callable(c):
+                    c(self)
+                    return ""
+                self.log.append("-> " + c)
+                return c
+            return ""
         if self.sock:
             while b">" not in self.buf:
                 chunk = self.sock.recv(1024)
@@ -221,16 +264,59 @@ class ScriptRobot:
         assert (name, number) == ("gripper", 3)
         return [3, 97, 99, 107] if self.gripper.answers else [0, -1, -1, -1]
 
+    def _travel(self, to):
+        """Go to `to` in 10 steps of step_s seconds. stopl() ends it early; kill_thread() ends the calling thread."""
+        start = P(self.tcp)
+        if self.step_s <= 0:
+            self.tcp = P(to)
+            return
+        self._moving = True
+        try:
+            for i in range(1, 11):
+                self._check_killed()
+                if self._stop_req:
+                    self._stop_req = False
+                    return
+                time.sleep(self.step_s)
+                self.tcp = P([start[k] + (to[k] - start[k]) * i / 10.0 for k in range(6)])
+        finally:
+            self._moving = False
+
     def movel(self, pose, a, v):
         if self.on_move:
             self.on_move(self, pose)
         self.moves.append(("movel", P(self.tcp), P(pose), a, v))
-        self.tcp = P(pose)
+        self._travel(pose)
 
     def movej(self, q, a, v):
         to = self.get_forward_kin(q, self.offset)
         self.moves.append(("movej", P(self.tcp), to, a, v))
-        self.tcp = to
+        self.joint_moves = getattr(self, "joint_moves", []) + [list(q)]
+        self._travel(to)
+
+    # ---- v9 threads
+    def start_thread(self, fn):
+        def body():
+            try:
+                fn()
+            except ThreadKilled:
+                pass
+            except Halt:
+                pass
+        t = threading.Thread(target=body, daemon=True)
+        t.killed = False
+        self.threads.append(t)
+        t.start()
+        return len(self.threads) - 1
+
+    def kill_thread(self, handle):
+        self.killed_threads.append(handle)
+        self.threads[handle].killed = True
+
+    def stopl(self, a):
+        self.stopls.append(a)
+        if self._moving:
+            self._stop_req = True
 
     def run(self):
         g = {
@@ -244,8 +330,11 @@ class ScriptRobot:
             "get_actual_tcp_pose": lambda: P(self.tcp), "get_actual_joint_positions": self.joints,
             "set_tcp": self.set_tcp, "get_tcp_offset": lambda: P(self.offset + [0.0, 0.0, 0.0]),
             "get_forward_kin": self.get_forward_kin,
-            "get_inverse_kin_has_solution": lambda q, near: self.ik_ok, "movel": self.movel, "movej": self.movej,
+            "get_inverse_kin_has_solution": lambda q, near: self.ik_ok(q) if callable(self.ik_ok) else self.ik_ok,
+            "movel": self.movel, "movej": self.movej, "start_thread": self.start_thread, "kill_thread": self.kill_thread,
+            "stopl": self.stopl, "get_inverse_kin": self.get_inverse_kin,
         }
+        g["textmsg"] = lambda *a: self.texts.append("".join(fmt(x) for x in a))      # URScript joins textmsg's arguments
         self.g = g
         try:
             exec(self.code["setup"], g)
@@ -260,6 +349,9 @@ class ScriptRobot:
         except Halt:
             pass
         finally:
+            self.shutdown = True
+            for t in self.threads:
+                t.join(2.0)
             if self.sock:
                 self.sock.close()
         return self

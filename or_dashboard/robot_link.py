@@ -205,6 +205,37 @@ class RobotLink:
                 self._drop()
                 return False, "link lost: %s" % e
 
+    def motion(self, cmd, timeout=90.0):
+        """MOVEABOVE#x#y# / LOWER / HOME (robot script v9; the arm MOVES). -> (ok, reply line).
+        Goes through robot_guard (allow_motion): nothing else can be sent from here. The robot answers STEP ... while it moves and
+        `OK <word>` on arrival or `ERR <word> <reason>`. STOP is NOT sent here (it has its own channel, or_dashboard/arm_move.py)."""
+        word = cmd.split("#", 1)[0]
+        if word not in ("MOVEABOVE", "LOWER", "HOME"):
+            raise ValueError("only MOVEABOVE, LOWER and HOME")
+        with self.io:
+            if self.conn is None:
+                return False, "the robot is not connected (press Play on test.urp)"
+            try:
+                guarded_send(self.conn, cmd, self.log, allow_motion=True)
+                end = time.monotonic() + timeout
+                while time.monotonic() < end:
+                    try:
+                        line = self._readline(min(1.0, max(0.1, end - time.monotonic())))
+                    except socket.timeout:
+                        self.last_ping_ok = time.time()          # nothing yet, the connection is fine: the page must not call it lost
+                        continue
+                    self.last_ping_ok = time.time()
+                    self.log("<- " + line)
+                    if line.startswith("OK " + word):
+                        return True, line
+                    if line.startswith(("ERR " + word, "ERR unknown_command")):
+                        return False, line
+                return False, "no answer within %d s" % timeout
+            except (OSError, ConnectionError) as e:
+                self.log("link lost: %s" % e)
+                self._drop()
+                return False, "link lost: %s" % e
+
     # -- what the page shows
     def state(self):
         word, detail = robot_word(self.status, self.conn is not None)

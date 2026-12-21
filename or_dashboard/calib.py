@@ -95,6 +95,30 @@ def camera_point(depth_mm, intr, u, v, patch=PATCH):
          "spread_mm": round(spread, 1), "sd_mm": round(float(np.std(per)), 2) if per else None}
 
 
+def grab_frames(cam, n=MIN_FRAMES, timeout=FRAME_TIMEOUT_S, gate=None):
+    """n different NEW pictures from the pose-gated camera, all taken while the arm stood at the capture pose (gate() is called
+    before and after and raises if it is not). -> (list of frames, intrinsics). No lock should be held: this waits ~1 s.
+    Used by /calib (camera points, test mode) and by the main page's click-to-move: ONE depth rule for both."""
+    if gate is not None:
+        gate()
+    first = cam.newest()
+    if first is None:
+        raise CalibError("no good picture yet")
+    seq = getattr(first, "seq", 0)
+    end = time.time() + timeout
+    frames = []
+    while len(frames) < n:
+        f = cam.wait_new(seq, timeout=max(0.05, end - time.time()))
+        if f is None:
+            raise CalibError("only %d of the %d pictures needed arrived at the capture pose within %.0f s (is the arm standing still there?)"
+                             % (len(frames), n, timeout))
+        seq = f.seq
+        frames.append(f)
+    if gate is not None:
+        gate()
+    return frames, dict(frames[-1].intr)
+
+
 def kabsch(P, Q):
     """Rigid transform with  Q ~ R P + t  (no scale, no mirror). P, Q: n x 3."""
     P, Q = np.asarray(P, float), np.asarray(Q, float)
@@ -243,21 +267,9 @@ class CalibApp:
         return f
 
     def _grab(self, n=MIN_FRAMES, timeout=FRAME_TIMEOUT_S):
-        """n different NEW pictures, all taken at the capture pose (the gate stays open meanwhile). -> (list of frames, intrinsics).
+        """n different NEW pictures, all taken at the capture pose (the gate stays open meanwhile). -> (frames, intrinsics).
         No lock is held while waiting: the page keeps polling."""
-        self._gate()
-        seq = getattr(self._frame(), "seq", 0)
-        end = time.time() + timeout
-        frames = []
-        while len(frames) < n:
-            f = self.cam.wait_new(seq, timeout=max(0.05, end - time.time()))
-            if f is None:
-                raise CalibError("only %d of the %d pictures needed arrived at the capture pose within %.0f s (is the arm standing still there?)"
-                                 % (len(frames), n, timeout))
-            seq = f.seq
-            frames.append(f)
-        self._gate()
-        return frames, dict(frames[-1].intr)
+        return grab_frames(self.cam, n, timeout, gate=self._gate)
 
     def _find(self, pid):
         for p in self.s["points"]:

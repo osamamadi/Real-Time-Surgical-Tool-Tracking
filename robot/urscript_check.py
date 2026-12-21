@@ -17,6 +17,8 @@ KNOWN = {"socket_open", "socket_close", "socket_send_line", "socket_read_string"
          # our own functions (setup.script)
          "say", "check_pose", "guide_check", "clean", "reachable", "line_ok", "at_camera_pose",
          "near_camera", "gripper_move",
+         "start_thread", "kill_thread", "stopl", "get_inverse_kin", "arm_halt", "arm_run", "gripper_ready", "arm_pre", "mv_limit", "mv_line",
+         "ref_dev", "tcp_ok", "dig", "parse_xy", "near_turn", "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread",
          "gripper_do", "rq_read", "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up",
          "pick_sequence", "pick_test"}
 KEYWORDS = {"if", "elif", "else", "while", "def", "thread", "end", "return", "not", "and", "or", "True", "False",
@@ -65,7 +67,7 @@ def check_text(name, text):
                     problems.append("%s:%d: 'end' not lined up with its '%s' (line %d)" % (name, n, kw, start))
         code = re.sub(r'"[^"]*"', '""', line)          # text inside quotes is not code
         for fn in re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", code):
-            if fn not in KNOWN and fn not in KEYWORDS and not line.lstrip().startswith("def "):
+            if fn not in KNOWN and fn not in KEYWORDS and not line.lstrip().startswith(("def ", "thread ")):
                 problems.append("%s:%d: unknown function '%s'" % (name, n, fn))
     for kw, ind, start in stack:
         problems.append("%s:%d: '%s' is never closed with 'end'" % (name, start, kw))

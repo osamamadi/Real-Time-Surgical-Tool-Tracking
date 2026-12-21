@@ -96,6 +96,7 @@
     var w = det.width || frame.width || 640, h = det.height || frame.height || 480;
     svg.setAttribute("viewBox", "0 0 " + w + " " + h);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    armMarker(svg);
     if (det.crop && det.crop.length === 4) {
       var r = document.createElementNS(NS, "rect");
       r.setAttribute("x", det.crop[0]); r.setAttribute("y", det.crop[1]);
@@ -117,6 +118,157 @@
       t.textContent = d["class"] + " " + d.score.toFixed(2);
       svg.appendChild(t);
     });
+  }
+
+  /* ---------- click-to-move (the arm MOVES) ----------
+     click on the picture (or on a detected tool: its grasp point, else the mask centroid) -> /api/arm/plan shows the target; then a 3 s
+     countdown with Cancel; only then /api/arm/go. The server checks everything again. Dry-run (default ON) sends nothing.
+     STOP (button, Space) goes to /api/arm/stop at once and is never disabled. */
+  var A = null, planInfo = null, countTimer = null, armBusy = false;
+  function armPost(path, body) {
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server " + r.status }; }); })
+      .catch(function (e) { return { ok: false, error: "no answer from the dashboard (" + e.message + ")" }; });
+  }
+  function armSay(text, cls) { var t = $("arm-target"); t.textContent = text || ""; t.className = "arm-target" + (cls ? " " + cls : ""); }
+  function armMarker(svg) {
+    var p = planInfo && planInfo.plan;
+    if (!p) return;
+    var u = p.pixel[0], v = p.pixel[1], cls = "armmark" + (p.allowed ? " ok" : "");
+    var c = document.createElementNS(NS, "circle"); c.setAttribute("cx", u); c.setAttribute("cy", v); c.setAttribute("r", 11); c.setAttribute("class", cls); svg.appendChild(c);
+    [[-18, 0, 18, 0], [0, -18, 0, 18]].forEach(function (d) {
+      var l = document.createElementNS(NS, "line"); l.setAttribute("x1", u + d[0]); l.setAttribute("y1", v + d[1]); l.setAttribute("x2", u + d[2]); l.setAttribute("y2", v + d[3]);
+      l.setAttribute("class", cls); svg.appendChild(l);
+    });
+    var t = document.createElementNS(NS, "text"); t.setAttribute("x", u + 14); t.setAttribute("y", v - 12); t.setAttribute("class", "armlab");
+    t.textContent = "x " + p.x_mm + "  y " + p.y_mm + " mm"; svg.appendChild(t);
+  }
+  function pointInPoly(u, v, poly) {
+    var inside = false, i, j;
+    for (i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if (((yi > v) !== (yj > v)) && (u < (xj - xi) * (v - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function centroid(poly) {                                  // area-weighted polygon centroid; the mean of the points if the area is ~0
+    var a = 0, cx = 0, cy = 0, i, j;
+    for (i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var f = poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+      a += f; cx += (poly[j][0] + poly[i][0]) * f; cy += (poly[j][1] + poly[i][1]) * f;
+    }
+    if (Math.abs(a) < 1e-6) {
+      return [poly.reduce(function (s, q) { return s + q[0]; }, 0) / poly.length, poly.reduce(function (s, q) { return s + q[1]; }, 0) / poly.length];
+    }
+    return [cx / (3 * a), cy / (3 * a)];
+  }
+  function clickTarget(u, v) {                               // -> {u, v, source}
+    var dets = (S && S.detections && S.detections.detections) || [], k;
+    for (k = 0; k < dets.length; k++) {
+      var d = dets[k];
+      if (d.polygon && d.polygon.length > 2 && pointInPoly(u, v, d.polygon)) {
+        if (d.grasp_px) return { u: d.grasp_px[0], v: d.grasp_px[1], source: "grasp" };
+        var c = centroid(d.polygon);
+        return { u: c[0], v: c[1], source: "mask_centroid" };
+      }
+    }
+    return { u: u, v: v, source: "click" };
+  }
+  function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
+    var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;
+    var sc = Math.min(r.width / w, r.height / h), cw = w * sc, ch = h * sc, ox = r.left + (r.width - cw) / 2, oy = r.top + (r.height - ch) / 2;
+    var u = (e.clientX - ox) / sc, v = (e.clientY - oy) / sc;
+    return (u < 0 || v < 0 || u >= w || v >= h) ? null : { u: u, v: v };
+  }
+  function countingDown() { return !!countTimer; }
+  function stopCount() { if (countTimer) { clearInterval(countTimer); countTimer = null; } }
+  function armCancel(silent) {
+    stopCount();
+    var had = planInfo; planInfo = null;
+    if (had && !silent) { armPost("/api/arm/cancel", {}); armSay("Cancelled. Nothing was sent.", ""); }
+    if (S) drawArm(A);
+  }
+  $("arm-cancel").addEventListener("click", function () { armCancel(false); });
+
+  document.querySelector(".live").addEventListener("click", function (e) {
+    if (!A || !A.enabled) return;
+    if (A.moving) { armSay("The arm is moving: press STOP, or wait.", "bad"); return; }
+    if (countingDown() || armBusy) { armSay("A target is waiting: Cancel it first.", "bad"); return; }
+    var xy = pictureXY(e);
+    if (!xy) return;
+    var t = clickTarget(xy.u, xy.v);
+    armBusy = true; armSay("Measuring the spot (10 pictures) ...", "count");
+    armPost("/api/arm/plan", { u: t.u, v: t.v, source: t.source }).then(function (r) {
+      armBusy = false;
+      if (!r.ok) { planInfo = null; armSay(r.error || "refused", "bad"); return; }
+      var p = r.plan;
+      planInfo = { plan: p, t0: performance.now() };
+      if (!p.allowed) { armSay("Target x " + p.x_mm + ", y " + p.y_mm + " mm: REFUSED - " + p.refused, "bad"); return; }
+      armTick();
+      countTimer = setInterval(armTick, 100);
+    });
+  });
+  function armTick() {
+    if (!planInfo) { stopCount(); return; }
+    var p = planInfo.plan, left = p.countdown_s - (performance.now() - planInfo.t0) / 1000;
+    var what = (A && A.dry_run) ? "DRY-RUN: nothing will be sent. " : "The arm will MOVE. ";
+    if (left > 0) { armSay("Target x " + p.x_mm + ", y " + p.y_mm + " mm (" + (p.source === "click" ? "clicked spot" : p.source.replace("_", " ")) + "). " + what + "Sending in " + left.toFixed(1) + " s ...", "count"); drawArm(A); return; }
+    stopCount();
+    var plan = planInfo; armBusy = true;
+    armPost("/api/arm/go", { token: p.token }).then(function (r) {
+      armBusy = false;
+      if (planInfo === plan) planInfo = null;
+      if (!r.ok) armSay("NOT sent: " + (r.error || "refused"), "bad");
+      else armSay(r.dry_run ? "DRY-RUN: would have sent " + r.command + ". Nothing was sent." : "Sent " + r.command + ". The arm is moving ...", r.dry_run ? "" : "count");
+    });
+  }
+  function armStop() {
+    armCancel(true);
+    armPost("/api/arm/stop", {}).then(function (r) {
+      if (r.ok) armSay("STOP sent.", "bad");
+      else armSay(r.error || "STOP NOT SENT: USE THE E-STOP ON THE TABLET.", "bad");
+    });
+  }
+  $("arm-stop").addEventListener("click", armStop);
+  document.addEventListener("keydown", function (e) {
+    if (e.code === "Space" && A && A.enabled) { e.preventDefault(); if (!e.repeat) armStop(); }
+  });
+  document.addEventListener("keyup", function (e) { if (e.code === "Space" && A && A.enabled) e.preventDefault(); });
+  $("arm-lower").addEventListener("click", function () {
+    armPost("/api/arm/lower", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent LOWER." : "Sent LOWER. The arm is moving down slowly ...") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
+  });
+  $("arm-home").addEventListener("click", function () {
+    planInfo = null;
+    armPost("/api/arm/home", {}).then(function (r) { armSay(r.ok ? (r.dry_run ? "DRY-RUN: would have sent HOME." : "Sent HOME. The arm is moving ...") : "NOT sent: " + r.error, r.ok ? "" : "bad"); });
+  });
+  $("arm-dry").addEventListener("change", function () {
+    var box = $("arm-dry"), want = box.checked;
+    if (want) { armPost("/api/arm/dry_run", { on: true }).then(function (r) { if (!r.ok) armSay(r.error, "bad"); }); return; }
+    if (!window.confirm("Leave dry-run? Clicks on the picture will then MOVE THE ARM (after the 3 s countdown). The tablet e-stop must be in reach.")) { box.checked = true; return; }
+    armPost("/api/arm/dry_run", { on: false, confirm: true }).then(function (r) { if (!r.ok) { box.checked = true; armSay(r.error, "bad"); } });
+  });
+  function drawArm(a) {
+    A = a && a.enabled ? a : null;
+    var on = !!A;
+    $("arm").hidden = !on; $("arm-stop").hidden = !on;
+    if (!on) return;
+    var down = countingDown() || armBusy, mv = !!A.moving;
+    var box = $("arm-dry"); if (document.activeElement !== box) box.checked = !!A.dry_run;
+    box.disabled = mv || down;
+    var mode = $("arm-mode");
+    mode.textContent = A.dry_run ? "DRY-RUN: nothing is sent" + (A.ready ? "" : " (a live move would be refused: see below)") : "LIVE: a click moves the arm";
+    mode.className = "arm-mode " + (A.dry_run ? "dry" : "live");
+    var how = [];
+    if (!A.ready) how.push("Live move not possible: " + A.not_ready.join("; "));
+    if (A.limits) how.push("Allowed area x " + A.limits.box_mm.x_lo + " ... " + A.limits.box_mm.x_hi + ", y " + A.limits.box_mm.y_lo + " ... " + A.limits.box_mm.y_hi +
+                          " mm; above-point z " + A.limits.above_z_mm + " mm, lowest z " + A.limits.lowest_z_mm + " mm. No clicks in the left " + A.no_depth_left_px + " px.");
+    $("arm-how").textContent = (S && S.arm && S.arm.enabled && !S.arm.at_pose ? "Arm not at the capture pose: clicks are refused. " : "") + how.join("  ");
+    $("arm-cancel").hidden = !countingDown();
+    $("arm-lower").disabled = !A.can_lower || mv || down || (!A.dry_run && !A.ready);
+    $("arm-home").disabled = mv || down || (!A.dry_run && !A.ready);
+    var last = A.last;
+    $("arm-last").textContent = mv ? "Moving: " + A.moving.cmd + " (" + A.moving.seconds + " s)" : (last ? "Last: " + last.reply : "");
+    if (mv && !countingDown()) armSay("The arm is moving: STOP is the red button (or Space).", "count");
   }
 
   /* ---------- the count ---------- */
@@ -204,6 +356,7 @@
     if (s.arm && s.arm.enabled && !s.arm.at_pose)
       msgs.push("Arm not at capture pose: " + (s.arm.reason || "unknown") + ". The picture and the detection are paused (last good picture shown); no 3D / robot values.");
     $("err").hidden = !msgs.length; $("err").textContent = msgs.join("  ");
+    drawArm(s.arm_move);
     drawOverlay(s.detections, s.frame, s.overlay);
     drawCounts(s.counts, s.total, s.updating);
     drawSliders(s.thresholds);

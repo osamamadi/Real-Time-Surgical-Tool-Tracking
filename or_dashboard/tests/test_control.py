@@ -424,13 +424,16 @@ class ControlAppTest(unittest.TestCase):
         m = self.app.busy
         self.assertEqual((m.phase, m.press), ("stopped", None))
 
-    def test_the_page_has_no_innerhtml_and_posts_only_model_and_thresholds(self):
+    def test_the_page_has_no_innerhtml_and_posts_only_model_thresholds_and_the_arm_calls(self):
         import re
         with open(os.path.join(or_dashboard.HERE, "static", "control.js"), encoding="utf-8") as f:
             js = f.read()
         self.assertNotIn("innerHTML", js)
-        self.assertEqual(set(re.findall(r'post\("([^"]+)"', js)), {"/api/control/model", "/api/control/thresholds"})
-        self.assertEqual(js.count('method: "POST"'), 1)                 # one helper, used only for those two
+        self.assertEqual(set(re.findall(r'\bpost\("([^"]+)"', js)), {"/api/control/model", "/api/control/thresholds"})
+        # click-to-move (arm_move.py): its own helper, only /api/arm/* (the arm MOVES: every one of them is checked again on the server)
+        self.assertEqual(set(re.findall(r'armPost\("([^"]+)"', js)),
+                         {"/api/arm/plan", "/api/arm/go", "/api/arm/cancel", "/api/arm/stop", "/api/arm/lower", "/api/arm/home", "/api/arm/dry_run"})
+        self.assertEqual(js.count('method: "POST"'), 2)                 # the two helpers: post() and armPost()
 
 
 class StartsTest(unittest.TestCase):

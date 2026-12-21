@@ -1,0 +1,34 @@
+# collect.script  -  Commands folder of Eyes Get Workpiece. Runs once per detected tool.
+# Sends every tool to the PC with "reach=ok" or the reason it can't be reached, and keeps its full pose
+# so HOVER#k# can go above tool number k of this look.
+
+items_x[n_items] = EyesWorkpPose[0]
+items_y[n_items] = EyesWorkpPose[1]
+items_z[n_items] = EyesWorkpPose[2]
+items_rx[n_items] = EyesWorkpPose[3]
+items_ry[n_items] = EyesWorkpPose[4]
+items_rz[n_items] = EyesWorkpPose[5]
+
+reach = check_pose(pose_trans(EyesWorkpPose, p[0, 0, -CLEAR, 0, 0, 0]))
+if reach == "":
+  reach = check_pose(pose_trans(EyesWorkpPose, p[0, 0, -LIFT, 0, 0, 0]))
+end
+if reach == "":
+  reach = "ok"
+end
+
+msg = str_cat("ITEM type=", EyesWorkpiece)
+msg = str_cat(msg, str_cat(" reach=", reach))
+msg = str_cat(msg, str_cat(" pose=", EyesWorkpPose))
+say(msg)
+
+if not eyes_found and reach == "ok":
+  eyes_found = True
+end
+
+n_items = n_items + 1
+
+# next tool only if the camera says more are left (max 10)
+if EyesWorkpCount > 0 and n_items < 10:
+  more = True
+end

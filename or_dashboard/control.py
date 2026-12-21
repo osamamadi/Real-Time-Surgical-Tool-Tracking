@@ -89,6 +89,7 @@ class ControlApp:
         self._cal_cache = (None, None)
         self.usb, self.collector = usb, collector
         self.calib = None                        # CalibApp (the /calib page), set by __main__ when the pose gate is on
+        self.arm_move = None                     # ArmMove (click-to-move on this page), set by __main__ when the pose gate is on
         self.replay = replay
         self.log = log
         self.busy = Busy()
@@ -259,7 +260,8 @@ class ControlApp:
                 "detections_age_s": round(now - det["t"], 2) if det["t"] else None,
                 "arm": self.cam.pose_status() if hasattr(self.cam, "pose_status") else {"enabled": False, "at_pose": True},
                 "overlay": ov, "updating": ov["stale"] or ov["cleared"],
-                "thresholds": self.thresholds.to_json(), "motion": False, "calibration": self.calibration()}
+                "thresholds": self.thresholds.to_json(), "motion": False, "calibration": self.calibration(),
+                "arm_move": self.arm_move.state() if self.arm_move is not None else {"enabled": False}}
 
     # ------------------------------------------------------------------ pictures
     def jpeg(self, quality=80):
@@ -305,6 +307,10 @@ class ControlApp:
             if self.calib is None:
                 return h._json({"enabled": False, "reason": "needs the pose gate: save a capture pose first (python -m or_dashboard.tools.capture_pose save)"})
             return self.calib.http_get(h, path)
+        if path.startswith("/api/arm/"):
+            if self.arm_move is None:
+                return h._json({"enabled": False, "reason": "click-to-move needs the pose gate (a saved capture pose)"})
+            return self.arm_move.http_get(h, path)
         if path == "/control/frame.jpg":
             jpeg = self.jpeg()
             return h._send(200, jpeg, "image/jpeg") if jpeg else h._send(503, "no picture yet", "text/plain")
@@ -316,7 +322,8 @@ class ControlApp:
         """The model menu and the thresholds (nothing here reaches the robot), and /api/calib/* (calib.py: reads the robot; only the
         confirmed GRIP / RELEASE buttons reach the gripper; the arm never moves)."""
         calib = path.startswith("/api/calib/")
-        if not calib and path not in ("/api/control/model", "/api/control/thresholds"):
+        arm = path.startswith("/api/arm/")
+        if not calib and not arm and path not in ("/api/control/model", "/api/control/thresholds"):
             return h._send(404, "not found", "text/plain")
         if h.client_address[0] not in LOCAL_ONLY:
             return h._json({"ok": False, "error": "change this on the dashboard PC"}, 403)
@@ -332,6 +339,10 @@ class ControlApp:
             return h._json({"ok": False, "error": "bad request"}, 400)
         if not isinstance(body, dict):
             return h._json({"ok": False, "error": "bad request"}, 400)
+        if arm:
+            if self.arm_move is None:
+                return h._json({"ok": False, "error": "click-to-move needs the pose gate (a saved capture pose)"})
+            return self.arm_move.http_post(h, path, body)
         if calib:
             if self.calib is None:
                 return h._json({"ok": False, "error": "the calibration needs the pose gate (no capture pose saved)"})
@@ -346,7 +357,7 @@ class ControlApp:
 
     # ------------------------------------------------------------------ lifecycle
     def shutdown(self):
-        for part in (self.loop, self.gripper, self.robot):
+        for part in (self.loop, self.gripper, self.robot, getattr(getattr(self, "arm_move", None), "stop_ch", None)):
             try:
                 if part is not None:
                     part.close()

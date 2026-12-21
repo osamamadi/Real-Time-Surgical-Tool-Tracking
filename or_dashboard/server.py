@@ -57,7 +57,8 @@ def make_handler(engine):
             if path in PAGES:
                 return self._file(PAGES[path], "text/html")
             ctl = getattr(engine, "control", None)
-            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/control/") or path.startswith("/api/calib/")):
+            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/control/") or path.startswith("/api/calib/")
+                                    or path.startswith("/api/arm/")):
                 return ctl.http_get(self, path, self.path.split("?", 1)[1] if "?" in self.path else "")
             if path.startswith("/static/") and path[8:] in FILES and os.path.exists(os.path.join(STATIC, path[8:])):
                 return self._file(path[8:], FILES[path[8:]])
@@ -89,7 +90,7 @@ def make_handler(engine):
         def do_POST(self):
             path = self.path.split("?", 1)[0]
             ctl = getattr(engine, "control", None)
-            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/api/calib/")):
+            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/api/calib/") or path.startswith("/api/arm/")):
                 return ctl.http_post(self, path)
             try:
                 n = int(self.headers.get("Content-Length") or 0)

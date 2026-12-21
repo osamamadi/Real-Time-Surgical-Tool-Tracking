@@ -18,6 +18,13 @@ with allow_watch:
     NUDGE#a#mm#               a = x, y or z (base frame), mm = -20..20 without 0
     PICKTEST#n#               pick the tool at taught spot n (1..5) and put it back
 
+Click-to-move (robot script v9, or_dashboard/arm_move.py) may also send - only with allow_motion=True, never together with any
+other allow_*:
+    MOVEABOVE#x#y#            x, y whole millimetres in the base frame (no orientation, no z: the robot decides both)
+    LOWER                     straight down from the above-point to TABLE_Z + 20 mm (the robot refuses anything lower)
+    HOME                      up to TABLE_Z + 100 mm if lower, then the capture pose
+STOP never goes through guarded_send: it has its own socket (guarded_stop_send below: only the words STOP and HB).
+
 Exact whole-string match (regular expressions anchored at both ends). MOVE, POINT, lower case, extra characters,
 anything else: refused here, before a byte leaves the PC.
 
@@ -31,6 +38,9 @@ ALLOWED_COMMANDS = frozenset({"PING", "LOCATE", "QUIT"})
 ARM_PATTERNS = (re.compile(r"\AHOME\Z"),
                 re.compile(r"\AHOVER#([1-9]|10)#L[1-9][0-9]{0,5}#\Z"),
                 re.compile(r"\APLACE#[1-8]#\Z"))
+MOTION_PATTERNS = (re.compile(r"\AMOVEABOVE#-?[0-9]{1,4}#-?[0-9]{1,4}#\Z"),
+                   re.compile(r"\A(LOWER|HOME)\Z"))
+STOP_WORDS = ("STOP", "HB")                  # HB = heartbeat of the stop channel (robot v9 stops a move when it goes silent)
 GRIPPER_PATTERNS = (re.compile(r"\A(HOME|GRIP|RELEASE)\Z"),
                     re.compile(r"\ANUDGE#[xyz]#-?([1-9]|1[0-9]|20)#\Z"),
                     re.compile(r"\APICKTEST#[1-5]#\Z"))
@@ -50,11 +60,13 @@ class SafetyViolation(Exception):
     pass
 
 
-def is_allowed(cmd, allow_arm=False, allow_watch=False, allow_gripper=False):
+def is_allowed(cmd, allow_arm=False, allow_watch=False, allow_gripper=False, allow_motion=False):
     if not isinstance(cmd, str):
         return False
     if cmd in ALLOWED_COMMANDS:
         return True
+    if allow_motion:
+        return not (allow_arm or allow_watch or allow_gripper) and any(p.match(cmd) for p in MOTION_PATTERNS)
     if allow_gripper:
         return not allow_watch and any(p.match(cmd) for p in GRIPPER_PATTERNS)
     if allow_watch and allow_arm:
@@ -64,9 +76,9 @@ def is_allowed(cmd, allow_arm=False, allow_watch=False, allow_gripper=False):
     return bool(allow_arm) and any(p.match(cmd) for p in ARM_PATTERNS)
 
 
-def guarded_send(conn, cmd, log=None, allow_arm=False, allow_watch=False, allow_gripper=False):
+def guarded_send(conn, cmd, log=None, allow_arm=False, allow_watch=False, allow_gripper=False, allow_motion=False):
     """Send one command to the robot, or refuse (print an error, raise SafetyViolation) and send nothing."""
-    if not is_allowed(cmd, allow_arm, allow_watch, allow_gripper):
+    if not is_allowed(cmd, allow_arm, allow_watch, allow_gripper, allow_motion):
         msg = "SAFETY GUARD: refused to send %r - only PING, LOCATE, QUIT%s are allowed" % (
             cmd, " and HOME / HOVER#k#L<n># / PLACE#s#" if allow_arm else "")
         print("[ERROR] " + msg)
@@ -74,6 +86,17 @@ def guarded_send(conn, cmd, log=None, allow_arm=False, allow_watch=False, allow_
             log("[ERROR] " + msg)
         raise SafetyViolation(msg)
     conn.sendall(("<%s>\n" % cmd).encode("ascii"))
+
+
+def guarded_stop_send(conn, word, log=None):
+    """The ONLY write to the stop channel (robot v9, PC port 50008): `<STOP>` or `<HB>`, nothing else."""
+    if word not in STOP_WORDS:
+        msg = "SAFETY GUARD: refused to send %r on the stop channel - only %s" % (word, " / ".join(STOP_WORDS))
+        print("[ERROR] " + msg)
+        if log is not None:
+            log("[ERROR] " + msg)
+        raise SafetyViolation(msg)
+    conn.sendall(("<%s>\n" % word).encode("ascii"))
 
 
 def guarded_gripper_get(conn, word, log=None):

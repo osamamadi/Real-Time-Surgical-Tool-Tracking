@@ -10,7 +10,7 @@ single source of truth; the copies on the robot are overwritten from here by `de
 | `deploy.py` | this PC | Puts the four scripts on the robot |
 | `config.py` | this PC | Shared settings; reads `.env` |
 | `.env` | this PC | IPs and the SSH login. **Never commit it.** |
-| `versions/v2 ... v8/` | - | Every robot script version (v2 never deployed, v3, v4, v5 = SNAP, prepared, not deployed, v6 = OnRobot gripper path, **wrong device, do not deploy**, v7 = Robotiq gripper, deployed, v8 = pick test, **not deployed yet**). To deploy one, copy its 4 files up into this folder, then run `deploy.py`. |
+| `versions/v2 ... v8/` | - | Every robot script version (v2 never deployed, v3, v4, v5 = SNAP, prepared, not deployed, v6 = OnRobot gripper path, **wrong device, do not deploy**, v7 = Robotiq gripper, deployed, v8 = pick test, **not deployed yet**, v9 = click-to-move MOVEABOVE / LOWER / HOME + STOP channel, **not deployed**: read `docs/ARM_MOVE_V9.md` first). To deploy one, copy its 4 files up into this folder, then run `deploy.py`. |
 | `gripper_test.py` | this PC | Menu for the gripper / pick test, and `teach` (needs v8 on the robot for the menu) |
 | `program_backup/test.urp` | - | The newest copy of the robot program `test.urp`, downloaded 18 Nov 2026. The program only exists on the robot, so keep this. (`deploy.py` makes a fresh `backups/` folder before each deploy; it is git-ignored.) |
 
