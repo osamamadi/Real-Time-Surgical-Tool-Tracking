@@ -50,25 +50,29 @@ the joined end; candidates between 12 % and 70 % of the length from the joined e
 grasp point moves to that spot; with rotation off it is advice only (a warning + markers: square = joined end, triangle = tips, ring = grasp). Closed tweezers or a
 too-short joined part: no advice, the usual point stays. Geometry only: real pad shape, force and tip flex are unmeasured.
 
-## Task 3 - grasp height
+## Task 3 - grasp height (updated 22 Dec: live minimum 1 mm)
 
-**What it is.** `dz` = height in whole mm of the **TCP point** above the calibrated table plane `TABLE_Z` (-14.14 mm in the base frame; the script comments
-it as "the fingertip's base Z when it touches the table") at the bottom of the guarded descent. 0 = the TCP point exactly on the plane. Where the pad's lowest
-edge is relative to the TCP, the true table flatness and the uncertainty of both are not measured; the live floor of 3 mm is the margin for that.
+**What it is.** `dz` = height in whole mm of the **TCP point** above the calibrated table plane `TABLE_Z` (-14.14 mm in the base frame; the script comments it
+as "the fingertip's base Z when it touches the table") at the bottom of the guarded descent. **Why 3 mm was the floor:** commit 1ca43c0 (one-click PICK) chose it as a
+precaution; it is not a measurement. **Now:** lab measurement 22 Dec 2026: 1, 2, 3 mm ok, **0 mm not ok** -> whole mm **1 ... 60, default 3**, in live and dry run alike.
+One Python source (`robot/motion_constants.py`: `PICK_DZ_MIN_MM/MAX/DEFAULT`); `setup.script` `DZ_PICK_MIN = 0.001` is checked against it by a test.
 
-| layer | before | now |
-|---|---|---|
-| HTML `min` | 3 | 0, set from the server (0 in dry run, 3 live) |
-| JavaScript | none (sent whatever was typed) | field limits from the server, a note "requested ... dry run only" / "below the live limit: will be refused" |
-| Python `_dz` (`arm_move.py` via `grasp_height.py`) | refused < 3 | dry run: 0 ... 60; live: 3 ... 60; below: refused **with the reason**, never changed |
-| plan returned to the page | height only | + `dz_report` (requested, executable, dry-only, text) |
-| `go()` | none | live: refuses a plan whose height is < 3 even if forged |
-| `robot_guard.py` | any 1-3 digits | live PICK only 3 ... 60 |
-| URScript | clamps to 3 ... 60 and replies `dz_clamped_from=` | unchanged (last line of defence; not reachable from the dashboard) |
+| layer | behaviour now |
+|---|---|
+| HTML | `min=1 max=60 value=3`; the limits are overwritten from the server |
+| JavaScript | same rule as the server; a bad value sends nothing and shows why |
+| `grasp_height.resolve` / `ArmMove._dz` | accepts 1 ... 60 (empty = 3); everything else is **refused with the reason**, never clamped or rounded |
+| `ArmMove.go` | refuses a plan whose height is outside 1 ... 60; below 3 mm needs a robot script whose version ends `-dz1` (older scripts clamp up to 3) |
+| `robot_guard.py` | PICK dz only `1 ... 60` |
+| URScript | `DZ_PICK_MIN = 0.001`; anything outside 1 ... 60 is **refused** (`ERR PICK dz_out_of_range`) before anything moves - the old clamp (`dz_clamped_from`) is gone; `cmd_begin(Z_PICK_MIN)` (lowest commandable z) follows the constant |
+| force guard, STOP, interlocks | untouched |
 
-Requested vs executable: a dry-run plan with 0-2 mm says "requested 0 mm: dry run only (live minimum 3 mm - not validated below that)"; live says
-"Grasp height 1 mm is below the live limit of 3 mm". Force stops, `DZ_PICK_MIN` and the table margin are untouched. **To lower the live floor** you need the
-measurements listed at the end.
+Tested values -1, 0, 1, 2, 3, 10, 60, 61 (`test_v11`, `test_pick`, `test_pick_v9`). No other 3 mm is left in the execution path (`test_no_hidden_3_mm_minimum_is_left`).
+
+**Remaining ambiguity below about 3 mm (every such plan carries this warning):** `TABLE_Z` is the *mean* base Z of the calibration points and `hand_eye.json` states that
+raised-block points are included; the calibration's z error is mean 0.86 / max 2.35 mm (rms 2.0 mm). So at 1-2 mm the TCP point may already be touching or under the surface,
+or a mm above it. Where the pad's lowest edge is relative to the TCP point ('pen' TCP, taught) is not measured. The only protection against a too-low `TABLE_Z` is the
+force guard (|Fz| > 15 N twice: stop, 20 mm up). Validate on the lab checklist (item 6) before real tools.
 
 ## Task 4 - adaptive tilt (roll / pitch / yaw): feasibility and offline prototype
 
@@ -101,6 +105,16 @@ Isolated: `tilt_planner.py`, `tilt_view.py`, `tools/tilt_study.py` (nothing in t
 - Gripper body and camera-mount dimensions and the camera's mounting angle (to replace the ASSUMED boxes).
 - Depth on shiny metal: repeat the pose study on a mirror-like tool; thickness of each tool (so `dz` can be set per tool).
 - The robot's wrist limits and cable travel under a lean; what the robot does at a lean at low speed (the script has no lean path at all today).
+
+### Why the planner always chooses vertical (investigation, 22 Dec; scoring NOT changed)
+`score = (0.6*along + 0.4*across) * (1 if the sampled check is clean else 0.35) - 0.004 * tilt_deg`, a lean must beat vertical by `LEAN_MARGIN = 0.12`.
+- `across` = 1 - |y_g . axis3|: every candidate leans about y_g (pitch) or about the tool axis (roll), so y_g stays horizontal and perpendicular to the tool: **across = 1 for all candidates** (no information).
+- `along` = |x_g . axis3| = the angle between the pad strip and the tool's 3-D axis: vertical gives cos(e) (e = elevation), a pitch lean of e gives 1. **The whole possible gain is 0.6 (1 - cos e)**:
+  e = 17 deg: 0.026, 35 deg: 0.108, 47 deg: 0.19. The cost 0.004 per degree of lean is 0.068 / 0.14 / 0.19, so the net gain is negative or zero (measured: 17 deg vertical 0.974 vs best lean 0.959; 35 deg 0.89 vs 0.905; 47 deg 0.81 vs 0.856).
+  With a 0.12 margin the lean would have to be better by more than any elevation below about 70 deg can give: **the threshold is unreachable by construction, so vertical is favoured, and the 0.004 cost is an unmeasured guess that cancels the only benefit.**
+- Candidate geometry is crude: no lift stability (a tool inclined 47 deg lifted by a vertical grip slips along its pads; not modelled), no pad shape / chamfer, no tool thickness or cross-section orientation (depth sees only the top surface), no gripper-on-tool collision (the pads are allowed to touch the grasped tool), synthetic scenes have no neighbours so collision checks never discriminate.
+- Depth: sufficient for the elevation of a matte tool (sigma 0.05 deg synthetic, 0.1-0.3 deg real flat tools, 0.8 mm plane noise), **not** for thickness, cross-section, or shiny metal (holes, readings below the table; rejected by the reliability gate).
+Conclusion: "always vertical" is a statement about the model, not evidence that tilting is useless. Before any change: measure real pad contact on a tilted tool (slip / lift test) and fit the cost from that.
 
 ## Tests
 `or_dashboard/tests/test_v11.py` (badge CSS, closing axis, gates, height layers, planner, tweezers, tilt, isolation). Regression: the full suite (see the commit message / final report).

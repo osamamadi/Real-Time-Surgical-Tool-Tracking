@@ -62,9 +62,10 @@ HB_EVERY_S = 0.25                # heartbeat on the stop channel: the robot stop
 NEEDS_SCRIPT = "-move"           # the robot's PING answer must carry this (script v9): older scripts cannot do any of this
 NEEDS_PICK = "-pick"             # ... this for PICK ...
 NEEDS_PUT = "-put"               # ... and this for PLACEAT
+NEEDS_DZ1 = "-dz1"               # ... and this for a grasp height below 3 mm: older scripts clamp it UP to 3 mm without refusing
 NEEDS_ROT = "-rot"               # ... and this for anything with a turned gripper
 from . import grasp_height as GH
-DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = GH.DEFAULT_MM, GH.LIVE_MIN_MM, GH.LIVE_MAX_MM     # LIVE grasp height above TABLE_Z (the robot clamps to the same range); a dry run may plan 0 ... 2 too
+DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = GH.DEFAULT_MM, GH.MIN_MM, GH.MAX_MM     # LIVE grasp height above TABLE_Z (the robot clamps to the same range); a dry run may plan 0 ... 2 too
 TOOL_TOP_MM = 8.0                # a tool's top above the table, when its own depth cannot be used ...
 TOOL_TOP_BY_CLASS = {"scissors_small": 4.0, "scissors_large": 4.0, "scissors": 4.0}       # ... thinner: measured 0.4 - 5.4 mm on saved depth
 TABLE_HOLE_EXTRA_MM = 2.0        # ring tools aimed without depth: this much more room from the holes (the height is only assumed)
@@ -326,7 +327,7 @@ class ArmMove:
                 self._lim = (key, None, str(e))
         return self._lim[1], self._lim[2]
 
-    def not_ready(self, word=None, turned=False):
+    def not_ready(self, word=None, turned=False, low=False):
         """Why a LIVE move (`word`: MOVEABOVE, PICK, PLACEAT; turned: with a turned gripper) cannot be sent right now ([] = it can)."""
         why = []
         lim, err = self.limits()
@@ -347,6 +348,8 @@ class ArmMove:
             why.append("the robot script is %s: PICK needs the new v9 script (deploy it first)" % (script or "unknown"))
         elif word == "PLACEAT" and NEEDS_PUT not in script:
             why.append("the robot script is %s: putting down needs the new v9 script (deploy it first)" % (script or "unknown"))
+        elif low and NEEDS_DZ1 not in script:
+            why.append("the robot script is %s: a grasp height below 3 mm needs the script with the 1 mm floor (deploy it first)" % (script or "unknown"))
         elif turned and NEEDS_ROT not in script:
             why.append("the robot script is %s: a turned gripper needs the new v9 script (deploy it first)" % (script or "unknown"))
         if self.stop_ch is None or not self.stop_ch.connected():
@@ -409,10 +412,25 @@ class ArmMove:
     # -- 1. plan: show the target, send nothing
     def _dz(self, dz_mm):
         """The grasp height as asked, or a refusal that says why. Never changed silently (grasp_height.py). A dry run accepts 0 ... 2 mm too."""
-        r = GH.resolve(dz_mm, self.dry_run)
+        r = GH.resolve(dz_mm, self._z_error())
         if not r["valid"]:
             self._refuse(r["status"], r["detail"])
         return r["requested"]
+
+    @staticmethod
+    def _low(info):
+        """True when this command asks for a grasp height below the old 3 mm floor (needs the script with the 1 mm floor)."""
+        dz = (info or {}).get("dz_mm")
+        return dz is not None and dz < GH.AMBIGUOUS_BELOW_MM
+
+    def _z_error(self):
+        """The calibration's worst z error (hand_eye.json max_z_mm), for the ambiguity text only."""
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                v = json.load(f).get("max_z_mm")
+            return float(v) if isinstance(v, (int, float)) else None
+        except (OSError, ValueError):
+            return None
 
     def holding(self):
         return self.dry_held if self.dry_run else self.held
@@ -538,7 +556,9 @@ class ArmMove:
             cu, cv = float(xs.mean()), float(ys.mean())
             jpx, ppm = G.jaw_in_picture(cu, cv, T, intr, lim["table_z_mm"], jaw if turned_jaw is None else turned_jaw)
             g = G.grasp_point(det.mask, jpx, ppm, cfg["min_width_mm"], cfg["max_width_mm"])
-            extra.update({"class": name, "score": round(float(det.score), 2), "dz_mm": dz, "dz_report": GH.resolve(dz, self.dry_run)})
+            extra.update({"class": name, "score": round(float(det.score), 2), "dz_mm": dz, "dz_report": GH.resolve(dz, self._z_error())})
+            if extra["dz_report"]["ambiguity"]:
+                warnings.append("grasp height %d mm: %s" % (dz, extra["dz_report"]["ambiguity"]))
             if ring_tool:                                        # class-specific point, judged across the jaw line that WILL be used
                 axis_px = None
                 if ax["angle_deg"] is not None:                 # the SAME long axis as the orientation, drawn into this picture
@@ -580,6 +600,12 @@ class ArmMove:
                 extra["axis_deg"] = round(angle) if ratio >= G.ELONGATED else None
                 if ring is None and ratio >= G.ELONGATED and angle < G.ALONG_WARN_DEG:
                     warnings.append("the %s lies ALONG the jaw line (%.0f deg): the fingers may not close on it - turn the tool" % (name, angle))
+        if kind == "pick" and ring_tool and not cfg["jaw_axis_verified"]:          # the ring grasp point is judged across an ASSUMED jaw line
+            if self.dry_run:
+                warnings.append("jaw axis not verified (grasp.json jaw_axis_verified): a live pick of a ring tool would be refused")
+            elif not refused:
+                refused, sentence = ("ring tool %s refused live: grasp.json jaw_axis_verified is false (the jaw line it was judged on is unchecked)" % name,
+                                     "Jaw axis not checked yet - can't pick a ring tool")
         base, facts = self._target(u, v, T, intr, lim, det, f)
         if ring is not None and ring.get("ok") and facts.get("from") == "table" and not refused:
             need = GP.HOLE_CLEAR_MM + TABLE_HOLE_EXTRA_MM
@@ -822,9 +848,11 @@ class ArmMove:
             bad = check_xy(p["x_mm"], p["y_mm"], lim)
             if bad:
                 self._refuse("Outside the work area", bad)
-            for dz_ in (p.get("dz_mm"), (p.get("place") or {}).get("dz_mm")):        # defence in depth: a live move never gets a height below the live limit
-                if not self.dry_run and dz_ is not None and not GH.resolve(dz_, False)["executable"]:
-                    self._refuse("Grasp height %s mm is below the live limit of %d mm" % (dz_, DZ_MIN_MM), "live grasp height %s is outside %d ... %d" % (dz_, DZ_MIN_MM, DZ_MAX_MM))
+            for dz_ in (p.get("dz_mm"), (p.get("place") or {}).get("dz_mm")):        # defence in depth: a plan with a height outside 1 ... 60 is never sent
+                if dz_ is not None and not GH.resolve(dz_)["valid"]:
+                    self._refuse("Grasp height must be %d to %d mm" % (DZ_MIN_MM, DZ_MAX_MM), "grasp height %s is outside %d ... %d" % (dz_, DZ_MIN_MM, DZ_MAX_MM))
+            if not self.dry_run and p["kind"] == "pick" and GP.handles(p.get("class")) and not G.settings(self.grasp_path)[0]["jaw_axis_verified"]:
+                self._refuse("Jaw axis not checked yet - can't pick a ring tool", "live ring-tool pick refused: jaw_axis_verified is false in grasp.json")
             word = {"pick": "PICK", "place": "PLACEAT", "move": "MOVEABOVE"}[p["kind"]]
             info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg")}
             o = p.get("orient") or {}
@@ -835,7 +863,7 @@ class ArmMove:
 
     def _cycle(self, p, info, stops):
         """Fixed mode: a click runs a whole cycle that ends at HOME (cycle.py). Called with the lock held."""
-        why = self.not_ready("PLACEAT" if p["kind"] == "place" else "PICK", bool(info.get("turn_deg"))) if not self.dry_run else []
+        why = self.not_ready("PLACEAT" if p["kind"] == "place" else "PICK", bool(info.get("turn_deg")), self._low(info)) if not self.dry_run else []
         if why:
             self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
         if p["kind"] == "pick":
@@ -939,7 +967,7 @@ class ArmMove:
             self._say(*P.reply(word, "OK " + word, name))
             self._event("dry_run", command=cmd)
             return {"sent": False, "dry_run": True, "command": cmd}
-        why = self.not_ready(word, bool(info.get("turn_deg")))
+        why = self.not_ready(word, bool(info.get("turn_deg")), self._low(info))
         if why:
             self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
         self.moving = {"cmd": word, "command": cmd, "name": name, "since": self.clock(), "started": False}      # "started" only when the robot says STEP
@@ -1103,7 +1131,7 @@ class ArmMove:
             return {"present": True, "enabled": lim is not None, "reason": err, "dry_run": self.dry_run, "ready": not why, "not_ready": why,
                     "status": self.status(), "view": self.view(), "holding": self.holding(), "held_turn": self._held().get("rot", 0),
                     "gripper": self.gripper_view(),
-                    "gripping": bool(self.gripping), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [GH.DRY_MIN_MM if self.dry_run else DZ_MIN_MM, DZ_MAX_MM], "dz_live_min_mm": DZ_MIN_MM,
+                    "gripping": bool(self.gripping), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [DZ_MIN_MM, DZ_MAX_MM],
                     "cycle": self.cycle.step or None, "cycle_result": self.cycle.result, "fixed": self.sequences,
                     "stop_channel": None if self.stop_ch is None else {"connected": self.stop_ch.connected(), "error": self.stop_ch.error},
                     "robot_script": None if link is None else link.get("script"),

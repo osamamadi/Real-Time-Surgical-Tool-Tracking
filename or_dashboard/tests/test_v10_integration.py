@@ -212,7 +212,7 @@ class FullCycle(Lab):
         legs = self.run_plan(p)                                                              # ---- PICK
         grasp = min(legs, key=lambda m: m[2][2])[2]
         self.assertTrue(np.allclose(grasp[:2], [p["x_mm"] / 1000.0, p["y_mm"] / 1000.0], atol=1e-6))
-        self.assertAlmostEqual(grasp[2], (TABLE_Z + 5) / 1000.0, places=6)
+        self.assertAlmostEqual(grasp[2], (TABLE_Z + 3) / 1000.0, places=6)
         self.assertAlmostEqual(turn_of(grasp), rot, delta=0.5)
         self.assertEqual((self.arm.state()["held_turn"], self.arm.holding()), (rot, True))
         self.assertAlmostEqual(turn_of(self.robot.tcp), rot, delta=0.5)                       # it stays turned while holding
@@ -256,7 +256,7 @@ class FullCycle(Lab):
         arm = self.lab([scissors(deg=92.0)], dry_run=True)                                    # across the default jaw line
         p = self.click_tool(self.cam.tools[0])
         self.assertTrue(p["allowed"], p["refused"])
-        self.assertNotRegex(p["command"], r"#5#-?\d+#$")
+        self.assertNotRegex(p["command"], r"#3#-?\d+#$")
         self.assertIn("(rotation off)", p["draw"]["turn"]) if p["orient"]["theta0_deg"] else self.assertEqual(p["draw"]["turn"], "")
         time.sleep(0.1)
         arm.go(p["token"])

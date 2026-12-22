@@ -1,35 +1,33 @@
-"""grasp_height.py - what the "grasp height" is, which values may be PLANNED and which may be EXECUTED (one place, no hidden clamping).
+"""grasp_height.py - what the "grasp height" is and which values are allowed (one place, no hidden clamping).
 
-Meaning (current implementation): dz is the height, in whole mm, of the TCP point above the calibrated table plane `TABLE_Z`
-(robot/versions/v9/setup.script: "the fingertip's base Z when it touches the table"). The grasp point (x, y) and dz together are where
-the TCP goes at the bottom of the guarded descent. dz = 0 therefore means "TCP exactly ON the table plane"; the fingertip pad's real lowest
-edge relative to the TCP, the true table plane (a few tenths of a mm of flatness / the 'pen' TCP length 200 mm) and the measurement
-uncertainty of both are NOT measured yet. The live floor of 3 mm is the safety margin for all of that.
+Meaning: dz is the height, in whole mm, of the TCP point above the calibrated table plane `TABLE_Z` (robot/versions/v9/setup.script: "the fingertip's
+base Z when it touches the table") at the bottom of the guarded descent. dz = 0 would be the TCP point ON the plane: not acceptable (lab measurement).
 
-    requested   what the person typed (0 ... 60, whole mm)
-    executable  what may be sent to the arm: 3 ... 60 only (LIVE_MIN_MM / LIVE_MAX_MM, the same limits as the robot script and the guard)
-    dry-run     0 ... 60 may be planned, drawn and checked offline; nothing is ever sent, and the page says so
+Allowed in LIVE and in DRY RUN alike: whole mm, PICK_DZ_MIN_MM (1) ... PICK_DZ_MAX_MM (60), default 3 (robot/motion_constants.py). Anything else is
+REFUSED with the reason: it is never clamped or rounded. The 3 mm floor of v9/v10 was a precaution chosen when PICK was written (commit 1ca43c0), not a
+measurement; the lab measurement of 22 Dec 2026 replaced it by 1 mm.
 
-A requested value is NEVER changed silently: it is accepted as typed, or refused with the reason. (The robot script keeps its own clamp to 3 ... 60
-as a last defence and reports `dz_clamped_from=` if it ever acts; the PC and the guard refuse first, so that clamp is not reached from the dashboard.)
+What is still ambiguous below about 3 mm (reported as `ambiguity` on every plan with dz < 3):
+  - TABLE_Z is the MEAN base Z of the calibration points, and hand_eye.json says that raised-block points are included: the real table can be lower
+    or higher than TABLE_Z by about the calibration's z error (mean_z_mm / max_z_mm in hand_eye.json, about 1 / 2.4 mm).
+  - where the pad's lowest edge is relative to the TCP point ('pen' TCP, taught) is not measured.
+  So at 1-2 mm the TCP may in fact be touching or slightly under the surface, or a mm above it. The force guard (|Fz| > 15 N, stop, 20 mm up) is the protection.
 """
 import math
 
-LIVE_MIN_MM = 3                 # the existing physical limit: keep until table plane, TCP, finger geometry and uncertainty are validated
-LIVE_MAX_MM = 60
-DRY_MIN_MM = 0                  # offline planner / visualisation: the thinnest instruments
-DEFAULT_MM = 5
+from robot.motion_constants import PICK_DZ_DEFAULT_MM, PICK_DZ_MAX_MM, PICK_DZ_MIN_MM
+
+MIN_MM, MAX_MM, DEFAULT_MM = PICK_DZ_MIN_MM, PICK_DZ_MAX_MM, PICK_DZ_DEFAULT_MM
+AMBIGUOUS_BELOW_MM = 3      # the old floor: below this the unmeasured margins above matter
 
 MEANING = ("Grasp height = how high above the calibrated table plane (TABLE_Z) the TCP point stops at the bottom of the descent, in whole mm. "
-           "0 = the TCP point on the table plane. Where the pads' lowest edge is relative to the TCP is not measured yet.")
+           "Where the pads' lowest edge is relative to the TCP is not measured yet.")
 
 
-def resolve(value, dry_run):
-    """-> dict: requested (int or None), valid, executable (may be sent to the arm), executable_mm (the value the arm would be given, or None),
-    dry_only (planned offline only), status (a short sentence for the page), detail (for the log)."""
-    out = {"requested": None, "valid": False, "executable": False, "executable_mm": None, "dry_only": False, "status": "", "detail": "",
-           "live_min_mm": LIVE_MIN_MM, "live_max_mm": LIVE_MAX_MM, "dry_min_mm": DRY_MIN_MM}
-    lo = DRY_MIN_MM if dry_run else LIVE_MIN_MM
+def resolve(value, z_error_mm=None):
+    """-> dict: valid, requested (int or None), status (short sentence when refused), detail (for the log), ambiguity (text, '' when none).
+    Empty / None means the default. z_error_mm: the calibration's worst z error (hand_eye.json max_z_mm), used only for the ambiguity text."""
+    out = {"requested": None, "valid": False, "status": "", "detail": "", "ambiguity": "", "min_mm": MIN_MM, "max_mm": MAX_MM, "default_mm": DEFAULT_MM}
     if value is None or value == "":
         v = DEFAULT_MM
     else:
@@ -37,19 +35,13 @@ def resolve(value, dry_run):
             v = float(value)
         except (TypeError, ValueError):
             v = None
-    if v is None or not math.isfinite(v) or v != int(v) or not lo <= v <= LIVE_MAX_MM:
-        out["status"] = "Grasp height must be %d to %d mm" % (lo, LIVE_MAX_MM)
-        out["detail"] = "grasp height must be a whole number of mm from %d to %d%s" % (
-            lo, LIVE_MAX_MM, "" if dry_run else " (live limit; a dry run accepts %d to %d)" % (DRY_MIN_MM, LIVE_MAX_MM))
-        if v is not None and math.isfinite(v) and v == int(v) and DRY_MIN_MM <= v < LIVE_MIN_MM and not dry_run:
-            out["requested"] = int(v)
-            out["status"] = "Grasp height %d mm is below the live limit of %d mm" % (v, LIVE_MIN_MM)
+    if v is None or not math.isfinite(v) or v != int(v) or not MIN_MM <= v <= MAX_MM:
+        out["status"] = "Grasp height must be %d to %d mm" % (MIN_MM, MAX_MM)
+        out["detail"] = "grasp height must be a whole number of mm from %d to %d (got %r; never clamped)" % (MIN_MM, MAX_MM, value)
         return out
     v = int(v)
-    out.update(requested=v, valid=True)
-    if v >= LIVE_MIN_MM:
-        out.update(executable=True, executable_mm=v, status="" if dry_run else "")
-    else:
-        out.update(dry_only=True, status="requested %d mm: dry run only (live minimum %d mm - not validated below that)" % (v, LIVE_MIN_MM),
-                   detail="%d mm is below the live limit %d mm: planned and drawn, never sent to the arm" % (v, LIVE_MIN_MM))
+    out.update(valid=True, requested=v)
+    if v < AMBIGUOUS_BELOW_MM:
+        out["ambiguity"] = ("%d mm is inside the unmeasured margin: the calibrated table height is only good to about %s mm and the pad's lowest edge "
+                            "vs the TCP is unknown - the force guard is what protects it" % (v, "%.1f" % z_error_mm if z_error_mm else "1-2.5"))
     return out

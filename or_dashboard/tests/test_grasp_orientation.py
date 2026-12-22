@@ -182,7 +182,7 @@ class Flow(Base):
                     json.dump(doc, f)
             p = self.plan_for(60.0)
             self.assertEqual((p["rot_deg"], p["orient"]["applied"], p["draw"]["turn"]), (0, False, "jaw axis not verified"), doc)
-            self.assertNotRegex(p["command"], r"#5#-?\d+#$")
+            self.assertNotRegex(p["command"], r"#3#-?\d+#$")
             self.assertTrue(any("jaw axis is not verified" in w for w in p["warnings"]), p["warnings"])
 
     def plan_for(self, deg, **kw):
@@ -203,7 +203,7 @@ class Flow(Base):
             self.assertLessEqual(abs(p["y_mm"] - ref[1]), 1, deg)
             self.assertLess(line_diff(JAW_REF + o["rot_deg"], deg + 90.0), 1.5 if o["rot_deg"] else O.MIN_TURN_DEG, (deg, o["rot_deg"]))   # ... only the angle follows the tool
             self.assertLess(line_diff(o["tool_deg"], deg), 1.0, deg)
-            self.assertEqual(p["command"], "PICK#%d#%d#5#%d#" % (p["x_mm"], p["y_mm"], o["rot_deg"]) if o["rot_deg"] else "PICK#%d#%d#5#" % (p["x_mm"], p["y_mm"]), deg)
+            self.assertEqual(p["command"], "PICK#%d#%d#3#%d#" % (p["x_mm"], p["y_mm"], o["rot_deg"]) if o["rot_deg"] else "PICK#%d#%d#3#" % (p["x_mm"], p["y_mm"]), deg)
             json.dumps(p)                                                             # the page gets it as JSON
         self.assertEqual(self.link.sent, [])                                          # dry-run: nothing was sent
 
@@ -229,7 +229,7 @@ class Flow(Base):
         p = self.plan_for(JAW_REF)
         self.assertTrue(p["allowed"], p["refused"])
         self.assertAlmostEqual(abs(p["orient"]["rot_deg"]), 90, delta=3)
-        self.assertEqual(p["command"], "PICK#%d#%d#5#%d#" % (p["x_mm"], p["y_mm"], p["orient"]["rot_deg"]))
+        self.assertEqual(p["command"], "PICK#%d#%d#3#%d#" % (p["x_mm"], p["y_mm"], p["orient"]["rot_deg"]))
         self.assertFalse(any("ALONG" in w for w in p["warnings"]), p["warnings"])         # the jaws will turn: no warning
 
     def test_rotation_is_off_by_default_the_page_only_shows_it_and_the_command_is_the_old_one(self):
@@ -237,7 +237,7 @@ class Flow(Base):
         o = p["orient"]
         self.assertFalse(o["rotate"] or o["applied"])
         self.assertNotEqual(o["rot_deg"], 0)                                          # what it WOULD do is shown
-        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#5#$")
+        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#3#$")
         self.assertEqual((len(o["fingers_px"]), len(o["axis_px"]), len(o["close_px"]), len(o["center_px"])), (2, 2, 2, 2))
         self.assertTrue(all(len(f) == 4 for f in o["fingers_px"]))
 
@@ -249,7 +249,7 @@ class Flow(Base):
         if p["allowed"]:                                                               # (a grasp point may exist across such a short tool)
             self.assertFalse(o["reliable"])
             self.assertEqual((o["rot_deg"], o["applied"]), (0, False))
-            self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#5#$")
+            self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#3#$")
             self.assertTrue(any("orientation not used" in w for w in p["warnings"]), p["warnings"])
 
     def test_a_rotation_the_arm_cannot_make_refuses_the_plan_when_rotation_is_on(self):

@@ -40,7 +40,7 @@ are examples from the fake lab, not measured spots.
 
 ## Lab steps (hand on the e-stop, speed slider 10–25 %, one step at a time)
 
-1. Stop any dashboard. From `robot/`: `..\.venv\Scripts\python deploy.py --from versions/v9` (script version ends `-put-rot`).
+1. Stop any dashboard. From `robot/`: `..\.venv\Scripts\python deploy.py --from versions/v9` (script version ends `-put-rot-dz1`).
 2. Start the dashboard **without** `--live`. Press Play. At HOME click each tool: check the point, jaw line, fingertips.
 3. Jaw axis: at HOME, compare the drawn jaw line with the real fingers. Write `grasp.json`.
 4. Accuracy: restart with `--live`; click an empty spot (the arm moves above it) and check the fingertips are over it. Home.

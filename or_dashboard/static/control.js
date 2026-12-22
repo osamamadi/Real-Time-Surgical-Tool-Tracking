@@ -187,13 +187,16 @@
       ul.appendChild(li);
     });
   }
-  function drawDz(p) {                                         // requested vs executable height, never a silent change
-    var n = $("dz-note"), r = p && p.dz_report, v = $("arm-dz").value, live = A && !A.dry_run, lm = (A && A.dz_live_min_mm) || 3;
-    if (r && r.dry_only) n.textContent = r.status;
-    else if (r && r.valid) n.textContent = "";
-    else if (live && v !== "" && Number(v) < lm) n.textContent = "below the live limit of " + lm + " mm: will be refused (a dry run accepts 0 - " + lm + ")";
-    else n.textContent = "";
-    n.dataset.kind = (r && r.dry_only) || (live && v !== "" && Number(v) < lm) ? "warn" : "ok";
+  function dzBad() {                                         // the same rule as the server (grasp_height.py): whole mm, min ... max, never clamped here
+    var rg = (A && A.dz_range_mm) || [1, 60], t = $("arm-dz").value.trim(), v = Number(t);
+    if (t === "") return "";                                 // empty = the default, chosen by the server
+    if (!isFinite(v) || v !== Math.floor(v) || v < rg[0] || v > rg[1]) return "Grasp height must be " + rg[0] + " to " + rg[1] + " mm (whole number)";
+    return "";
+  }
+  function drawDz(p) {                                         // a refusal or an ambiguity note, never a silent change
+    var n = $("dz-note"), r = p && p.dz_report, bad = dzBad();
+    n.textContent = bad || (r && r.ambiguity) || "";
+    n.dataset.kind = n.textContent ? "warn" : "ok";
   }
   function line(svg, l, cls) { shape(svg, "line", { x1: l[0][0], y1: l[0][1], x2: l[1][0], y2: l[1][1] }, cls); }
   function drawPlan(svg, d) {                              // one layer for every tool: what the server says the robot will really do
@@ -230,6 +233,7 @@
     if (A.moving || A.gripping || A.cycle || countingDown() || armBusy || (S && S.view && S.view.moving)) return;    // clicks are paused
     var xy = pictureXY(e);
     if (!xy) return;
+    var badDz = dzBad(); if (badDz) { drawDz(null); setStatus({ text: badDz, kind: "warn" }); return; }          // nothing is sent with a bad height
     armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" });
     armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value }).then(function (r) {
       armBusy = false;
@@ -286,7 +290,7 @@
     var closed = A.gripper ? A.gripper.closed : null;
     $("arm-grip").textContent = closed === false ? "Close" : "Open";
     $("arm-grip-state").textContent = "gripper: " + (closed === null ? "unknown" : (closed ? "closed" : "open"));
-    var rg = A.dz_range_mm || [3, 60]; $("arm-dz").min = rg[0]; $("arm-dz").max = rg[1];
+    var rg = A.dz_range_mm || [1, 60]; $("arm-dz").min = rg[0]; $("arm-dz").max = rg[1];
     drawDz(planInfo ? planInfo.plan : (refused && refused.plan));
     $("arm-dz").disabled = busy;                              // no height change while the arm moves; the camera stays visible
     $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);

@@ -28,6 +28,12 @@ HAND_EYE = os.path.join(REPO, "data", "calib", "hand_eye.json")
 SETUP = os.path.join(REPO, "robot", "versions", "v9", "setup.script")
 CAPTURE = os.path.join(REPO, "data", "calib", "capture_pose.json")
 SAME_POSE_DEG = 0.01
+# Grasp height (PICK#x#y#dz#): whole mm above TABLE_Z. ONE source for the PC, the guard and the tests; setup.script DZ_PICK_MIN / DZ_PICK_MAX
+# must equal these (test_pick_v9 checks it). Min 1 mm = the clearance measured in the lab on 22 Dec 2026 (0 mm is NOT acceptable).
+PICK_DZ_MIN_MM = 1
+PICK_DZ_MAX_MM = 60
+PICK_DZ_DEFAULT_MM = 3
+PICK_DZ_OLD_MIN_MM = 3      # a script WITHOUT "-dz1" in its version clamps anything lower up to 3: the PC must not send 1 or 2 to it
 MARGIN_MM = 30.0
 BEGIN = "# BEGIN HAND_EYE CONSTANTS"
 END = "# END HAND_EYE CONSTANTS"

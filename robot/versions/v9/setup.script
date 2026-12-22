@@ -12,7 +12,7 @@
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
 # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
 
-global VERSION = "v4-monitor-robotiq-move-pick-put-rot"
+global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -250,8 +250,8 @@ global DZ_TOP    = 0.340      # nothing is ever commanded higher than TABLE_Z + 
 global DZ_PATH   = 0.050      # HOME's joint move must stay at least this far above the table
 global DZ_ABOVE_MIN = 0.080   # MOVEABOVE tries DZ_ABOVE, then 5 mm lower each time, down to this (never lower) if a height is out of reach
 global DZ_STEP   = 0.005
-global DZ_PICK_MIN = 0.003    # PICK / PLACEAT: the grasp height above TABLE_Z is clamped to this ...
-global DZ_PICK_MAX = 0.060    # ... and this. NOTHING is ever commanded lower than TABLE_Z + DZ_PICK_MIN
+global DZ_PICK_MIN = 0.001    # PICK: the grasp height above TABLE_Z must be at least this (lab measurement 22 Dec 2026: 1 mm ok, 0 mm not) ...
+global DZ_PICK_MAX = 0.060    # ... and at most this. Anything else is REFUSED (ERR PICK dz_out_of_range), never clamped. Same numbers as robot/motion_constants.py.
 global DZ_LIFT   = 0.050      # lift after a grasp / after a release
 global DZ_RETREAT = 0.020     # straight back up after a force contact
 global F_LIMIT   = 15.0       # N: |Fz| above this during a descent = contact (the sensor is zeroed just before)
@@ -1254,14 +1254,9 @@ def do_pick(cmd):
     pk_y = arg[1] / 1000.0
     pk_dz = arg[2] / 1000.0
     pk_note = ""
-    if pk_dz < DZ_PICK_MIN:
-      pk_dz = DZ_PICK_MIN
-      pk_note = str_cat(" dz_clamped_from=", arg[2])
-    elif pk_dz > DZ_PICK_MAX:
-      pk_dz = DZ_PICK_MAX
-      pk_note = str_cat(" dz_clamped_from=", arg[2])
-    end
-    if pk_d != 0 and not ROTATE_OK:
+    if pk_dz < DZ_PICK_MIN - 0.000001 or pk_dz > DZ_PICK_MAX + 0.000001:
+      pk_r = str_cat("dz_out_of_range (grasp height must be 1 to 60 mm, got ", str_cat(arg[2], ")"))
+    elif pk_d != 0 and not ROTATE_OK:
       pk_r = "rotation_disabled (ROTATE_OK is False in setup.script)"
     elif norm(pk_d) > ROT_MAX:
       pk_r = "rotation_too_big (at most 180 deg)"

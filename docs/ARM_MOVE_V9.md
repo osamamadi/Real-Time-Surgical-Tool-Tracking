@@ -23,7 +23,7 @@ The tablet's **e-stop is the real safety stop.** The software STOP is a second l
 | **STOP** / Space | cancels the countdown, stops the arm or the fingers |
 | **Open / Close** | one button, with the gripper's state next to it. Open while holding drops the tool |
 | **Home** | back to the capture pose (keeps a held tool) |
-| **Grasp height** | mm above the table for a pick (default 5, 3-60) |
+| **Grasp height** | mm above the table for a pick (default 3, 1-60; 0 is refused) |
 
 One status line in plain words; the robot's own text is only in the console and `data/app/arm_commands.jsonl`. On the picture: detection masks, the reach shading, and at
 the target the countdown with the jaw line (orange = the tool lies along the jaws: it may miss).
@@ -49,7 +49,7 @@ the target the countdown with the jaw line (orange = the tool lies along the jaw
 | Work area (XY box of the 9 calibration points + 30 mm) | x -522 ... -174, y -81 ... 271 mm | PC, then robot | red outside it |
 | Reach at the needed heights (reach map: TCP 25/0/200, REF orientation; +100 or +80 mm to travel, +5 mm to grasp) | 1172 of 1260 cells of 10 mm; **not reachable: the far strip at x below about -512 mm (y -81 ... 99), growing to below -462 mm at y 250** | PC ("Out of reach", nothing sent), then robot (IK of every leg) | red |
 | Travel height | TABLE_Z + 100 mm, lower if needed, never below +80 | robot | - |
-| Lowest height | TABLE_Z + 3 mm (pick / put-down), only straight down with the force guard | robot | - |
+| Lowest height | TABLE_Z + 1 mm (pick; PLACEAT puts down at the pick height), only straight down with the force guard | robot | - |
 | Highest start | TABLE_Z + 340 mm | robot | - |
 | Gripper orientation | must be within 3 deg of the reference (pointing down); a move never turns it. After freedriving it tilted: "press Home" | PC, then robot | - |
 | Joint limits | UR3e: +-360 deg per joint (wrist 3 turns further; the tablet's safety settings may be tighter). Inside the reach map's IK | robot (IK has a solution) | (in the reach shading) |

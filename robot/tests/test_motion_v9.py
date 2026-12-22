@@ -24,7 +24,7 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot"
+OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1"
 
 
 class Rig(ScriptRobot):
@@ -124,7 +124,7 @@ class Limits(unittest.TestCase):
         with open(os.path.join(V9, "setup.script"), encoding="utf-8") as fh:
             text = fh.read()
         for needle in ("global V_MOVE    = 0.10", "global A_MOVE    = 0.3", "global V_CAP     = 0.15", "global V_SLOW    = 0.02",
-                       "global DZ_SLOW   = 0.030", "global JV_HOME   = 0.3", "global DZ_PICK_MIN = 0.003", "global DZ_PICK_MAX = 0.060",
+                       "global DZ_SLOW   = 0.030", "global JV_HOME   = 0.3", "global DZ_PICK_MIN = 0.001", "global DZ_PICK_MAX = 0.060",
                        "global DZ_LIFT   = 0.050", "global F_LIMIT   = 15.0", "global RQ_MISS_POS = 225",
                        "global DZ_ABOVE  = 0.100", "global DZ_LOW    = 0.020", "global XY_TOL"):
             self.assertIn(needle, text)

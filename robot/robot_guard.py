@@ -22,7 +22,7 @@ Click-to-move (robot script v9, or_dashboard/arm_move.py) may also send - only w
 other allow_*:
     MOVEABOVE#x#y#            x, y whole millimetres in the base frame (no orientation, no z: the robot decides both)
     LOWER                     straight down from the above-point to TABLE_Z + 20 mm (the robot refuses anything lower)
-    PICK#x#y#dz#              one-click pick: dz = grasp height above TABLE_Z in whole mm (the guard only lets 3..60 through, the robot clamps to the same range)
+    PICK#x#y#dz#              one-click pick: dz = grasp height above TABLE_Z in whole mm (the guard only lets 1..60 through and the robot REFUSES anything else, it never clamps)
     PICK#x#y#dz#a#            the same with the gripper turned by a whole degrees from REF about the table normal (the robot refuses a != 0
                               unless ROTATE_OK is True in its script)
     PLACEAT#x#y#              put the held object down at x, y (whole mm), at the height it was picked, turned as it was picked
@@ -44,7 +44,7 @@ ARM_PATTERNS = (re.compile(r"\AHOME\Z"),
                 re.compile(r"\AHOVER#([1-9]|10)#L[1-9][0-9]{0,5}#\Z"),
                 re.compile(r"\APLACE#[1-8]#\Z"))
 MOTION_PATTERNS = (re.compile(r"\AMOVEABOVE#-?[0-9]{1,4}#-?[0-9]{1,4}#\Z"),
-                   re.compile(r"\APICK#-?[0-9]{1,4}#-?[0-9]{1,4}#([3-9]|[1-5][0-9]|60)#(-?[0-9]{1,3}#)?\Z"),
+                   re.compile(r"\APICK#-?[0-9]{1,4}#-?[0-9]{1,4}#([1-9]|[1-5][0-9]|60)#(-?[0-9]{1,3}#)?\Z"),
                    re.compile(r"\APLACEAT#-?[0-9]{1,4}#-?[0-9]{1,4}#(-?[0-9]{1,3}#)?\Z"),
                    re.compile(r"\A(LOWER|HOME)\Z"))
 STOP_WORDS = ("STOP", "HB")                  # HB = heartbeat of the stop channel (robot v9 stops a move when it goes silent)

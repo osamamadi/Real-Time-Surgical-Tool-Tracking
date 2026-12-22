@@ -606,7 +606,7 @@ class Http(Base):
         self.assertFalse(self.req("POST", "/api/arm/plan", {"u": 1, "v": 1})[1]["ok"])
         html = self.req("GET", "/")[1].decode()
         js = self.req("GET", "/static/control.js")[1].decode()
-        for needle in ('id="arm-stop"', 'id="arm-grip"', 'id="arm-grip-state"', 'id="arm-home"', 'id="arm-dz"', 'value="5"', 'id="arm-status"',
+        for needle in ('id="arm-stop"', 'id="arm-grip"', 'id="arm-grip-state"', 'id="arm-home"', 'id="arm-dz"', 'value="3"', 'id="arm-status"',
                        'id="moving"', 'id="viewwarn"'):
             self.assertIn(needle, html)
         for gone in ("arm-dry", "arm-lower", "arm-place", "arm-cancel", "arm-warn", "arm-legend", "arm-how", "arm-open", "arm-close",

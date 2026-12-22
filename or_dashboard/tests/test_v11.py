@@ -101,58 +101,158 @@ class Gates(unittest.TestCase):
 
 
 class Height(unittest.TestCase):
-    def test_resolve_never_changes_a_value_silently(self):
-        for dz in (0, 1, 2):
-            d = GH.resolve(dz, True)
-            self.assertEqual((d["valid"], d["requested"], d["executable"], d["dry_only"], d["executable_mm"]), (True, dz, False, True, None))
-            self.assertIn("dry run only", d["status"])
-            live = GH.resolve(dz, False)
-            self.assertEqual((live["valid"], live["executable"], live["requested"]), (False, False, dz))
-            self.assertIn("below the live limit of 3 mm", live["status"])
-        for dz in (3, 5, "60"):
-            self.assertTrue(GH.resolve(dz, False)["executable"])
-        for bad in (-1, 61, 2.5, "x", float("nan")):
-            self.assertFalse(GH.resolve(bad, True)["valid"])
+    def test_resolve_accepts_1_to_60_and_refuses_the_rest_without_changing_anything(self):
+        for dz in (1, 2, 3, 10, "60", 60):
+            d = GH.resolve(dz)
+            self.assertTrue(d["valid"], dz)
+            self.assertEqual(d["requested"], int(dz))
+            self.assertEqual(bool(d["ambiguity"]), int(dz) < 3)
+        for dz in (-1, 0, 61, 2.5, "x", float("nan"), float("inf")):
+            d = GH.resolve(dz)
+            self.assertFalse(d["valid"], dz)
+            self.assertIsNone(d["requested"])
+            self.assertEqual(d["status"], "Grasp height must be 1 to 60 mm")
+        self.assertEqual(GH.resolve("")["requested"], 3)
 
-    def test_the_guard_only_lets_3_to_60_through(self):
-        for dz in (3, 9, 10, 59, 60):
+    def test_the_guard_only_lets_1_to_60_through(self):
+        for dz in (1, 2, 3, 9, 10, 59, 60):
             self.assertTrue(RGD.is_allowed("PICK#-300#100#%d#" % dz, allow_motion=True), dz)
-        for dz in (0, 1, 2, 61, 100, 999):
+        for dz in (0, 61, 100, 999):
             self.assertFalse(RGD.is_allowed("PICK#-300#100#%d#" % dz, allow_motion=True), dz)
-        self.assertTrue(RGD.is_allowed("PICK#-300#100#5#-30#", allow_motion=True))
+        self.assertFalse(RGD.is_allowed("PICK#-300#100#-1#", allow_motion=True))
+        self.assertTrue(RGD.is_allowed("PICK#-300#100#1#-30#", allow_motion=True))
 
-    def test_the_robot_script_still_clamps_and_reports_it(self):
-        src = open(os.path.join(os.path.dirname(RG.ROBOT_SOURCE), "setup.script"), encoding="utf-8").read()
-        self.assertRegex(src, r"DZ_PICK_MIN = 0\.003")
-        self.assertIn("dz_clamped_from=", src)
+    def test_no_hidden_3_mm_minimum_is_left(self):
+        from robot import motion_constants as MC
+        self.assertEqual((MC.PICK_DZ_MIN_MM, MC.PICK_DZ_MAX_MM, MC.PICK_DZ_DEFAULT_MM), (1, 60, 3))
+        self.assertEqual((GH.MIN_MM, GH.MAX_MM, GH.DEFAULT_MM, AM.DZ_MIN_MM), (1, 60, 3, 1))
+        html = open(os.path.join(STATIC, "control.html"), encoding="utf-8").read()
+        self.assertIn('min="1" max="60" step="1" value="3"', html)
+        js = open(os.path.join(STATIC, "control.js"), encoding="utf-8").read()
+        self.assertNotIn("|| 3;", js)
+        self.assertNotIn("[3, 60]", js)
+        src = open(RG.ROBOT_SOURCE, encoding="utf-8").read()
+        self.assertIn("dz_out_of_range", src)
+        self.assertNotIn("dz_clamped_from", src)
 
 
 class HeightInThePlanner(Flow):
-    def test_live_refuses_below_3_and_says_why(self):
-        for dz in (0, 1, 2):
-            with self.assertRaisesRegex(AM.ArmError, "from 3 to 60"):
-                self.arm.plan(300, 150, dz_mm=dz)
-            self.assertEqual(self.status(), "Grasp height %d mm is below the live limit of 3 mm" % dz)
-        self.assertIn("PICK#", self.arm.plan(300, 150, dz_mm=3)["command"])
+    def test_1_and_2_mm_are_planned_live_and_in_dry_run_0_is_refused_in_both(self):
+        for dry in (False, True):
+            arm = self.arm if not dry else self.make_arm(countdown_s=0.1, tools=lambda: self.tools, dry_run=True)
+            self.assertEqual(arm.state()["dz_range_mm"], [1, 60])
+            for dz in (1, 2, 3):
+                p = arm.plan(300, 150, dz_mm=dz)
+                self.assertEqual(p["dz_mm"], dz)
+                self.assertTrue(p["command"].endswith("#%d#" % dz))
+                self.assertEqual(bool(p["dz_report"]["ambiguity"]), dz < 3)
+                self.assertEqual(any("grasp height %d mm" % dz in w for w in p["warnings"]), dz < 3)
+            for bad in (0, -1, 61):
+                with self.assertRaisesRegex(AM.ArmError, "from 1 to 60"):
+                    arm.plan(300, 150, dz_mm=bad)
 
-    def test_a_dry_run_plans_0_to_2_mm_and_labels_it(self):
-        arm = self.make_arm(countdown_s=0.1, tools=lambda: self.tools, dry_run=True)
-        self.assertEqual(arm.state()["dz_range_mm"], [0, 60])
-        self.assertEqual(arm.state()["dz_live_min_mm"], 3)
-        for dz in (0, 1, 2, 3):
-            p = arm.plan(300, 150, dz_mm=dz)
-            self.assertEqual(p["dz_mm"], dz)
-            self.assertEqual(p["dz_report"]["requested"], dz)
-            self.assertEqual(p["dz_report"]["dry_only"], dz < 3)
-        self.assertTrue(arm.plan(300, 150, dz_mm=0)["dz_report"]["status"].startswith("requested 0 mm: dry run only"))
+    def test_a_live_send_below_3_mm_needs_the_script_with_the_1_mm_floor(self):
+        self.link.script = PICK_SCRIPT                                   # the v10 script: clamps 1 / 2 up to 3
+        self.assertIn("the script with the 1 mm floor", " ".join(self.arm.not_ready("PICK", False, True)))
+        self.assertEqual([w for w in self.arm.not_ready("PICK", False, False) if "1 mm floor" in w], [])
+        self.link.script = PICK_SCRIPT + "-dz1"
+        self.assertEqual([w for w in self.arm.not_ready("PICK", False, True) if "1 mm floor" in w], [])
 
-    def test_a_live_go_refuses_a_plan_whose_height_is_below_the_limit(self):
+    def test_a_forged_plan_with_a_bad_height_is_refused_at_go(self):
         p = self.arm.plan(300, 150, dz_mm=5)
-        self.arm.plan_["dz_mm"] = 1                                      # a corrupted / forged plan
+        self.arm.plan_["dz_mm"] = 0
         time.sleep(self.arm.countdown_s + 0.05)
-        with self.assertRaisesRegex(AM.ArmError, "outside 3 ... 60"):
+        with self.assertRaisesRegex(AM.ArmError, "outside 1 ... 60"):
             self.arm.go(p["token"])
         self.assertEqual(self.link.sent, [])
+
+
+class RingToolGuard(unittest.TestCase):
+    """A ring tool's grasp point is judged across the jaw line; with an unverified jaw axis a LIVE pick is refused, rotation on or off."""
+    def setUp(self):
+        from or_dashboard.tests.test_arm_move import Base
+        from or_dashboard.tests import test_grasp_point as GPT
+        self.b = Base("run")
+        self.b.setUp()
+        self.b.link.script = PICK_SCRIPT
+        s = GPT.Synth(GPT.SMALL, 350, 200, 0, ppm=1.215)
+        self.b.cam.color = s.color
+        self.tools = [GPT.det(s.mask, "scissors_small")]
+        self.live = self.b.make_arm(countdown_s=0.1, tools=lambda: self.tools)
+        self.dry = self.b.make_arm(countdown_s=0.1, tools=lambda: self.tools, dry_run=True)
+
+    def verified(self, value):
+        import json
+        with open(self.live.grasp_path, "w", encoding="utf-8") as f:
+            json.dump({"jaw_axis": "y"} if value is None else {"jaw_axis": "y", "jaw_axis_verified": value}, f)
+
+    def test_live_ring_pick_is_refused_while_jaw_axis_verified_is_false_or_missing(self):
+        for value in (None, False):
+            self.verified(value)
+            p = self.live.plan(350, 200)
+            self.assertFalse(p["allowed"], value)
+            self.assertIn("jaw_axis_verified is false", p["refused"])
+        self.assertEqual(self.live.state()["status"]["text"], "Jaw axis not checked yet - can't pick a ring tool")
+
+    def test_rotation_off_or_on_makes_no_difference_to_the_guard(self):
+        import json
+        self.verified(False)
+        with open(os.path.join(os.path.dirname(self.live.grasp_path), "orientation.json"), "w", encoding="utf-8") as f:
+            json.dump({"rotate": True}, f)
+        self.assertIn("jaw_axis_verified is false", self.live.plan(350, 200)["refused"])
+
+    def test_a_verified_axis_lifts_the_guard_and_dry_run_only_warns(self):
+        p = self.dry.plan(350, 200)
+        self.assertTrue(p["allowed"])
+        self.assertTrue(any("jaw axis not verified" in w for w in p["warnings"]))
+        self.verified(True)
+        p = self.live.plan(350, 200)
+        self.assertTrue(p["allowed"], p["refused"])
+
+    def test_a_plan_made_while_verified_is_refused_at_go_when_the_file_changes_back(self):
+        self.verified(True)
+        p = self.live.plan(350, 200)
+        self.assertTrue(p["allowed"], p["refused"])
+        self.verified(False)
+        time.sleep(self.live.countdown_s + 0.05)
+        with self.assertRaisesRegex(AM.ArmError, "jaw_axis_verified is false"):
+            self.live.go(p["token"])
+        self.assertEqual(self.b.link.sent, [])
+
+
+class TweezersUsedWithRotation(Flow):
+    """With rotation ON (and a verified jaw axis) the plan's grasp pixel is the joined-end point of tweezers.py; with rotation off it is only advice."""
+    def tweezers_mask(self):
+        m = np.zeros((480, 640), bool)
+        L, w, gap, x0, y0 = int(120 * PPM), int(3 * PPM), int(10 * PPM), 200, 240
+        m[y0 - gap // 2 - w:y0 + gap // 2 + w, x0:x0 + int(35 * PPM)] = True          # joined part, connected to both arms
+        m[y0 - gap // 2 - w:y0 - gap // 2, x0 + int(35 * PPM):x0 + L] = True
+        m[y0 + gap // 2:y0 + gap // 2 + w, x0 + int(35 * PPM):x0 + L] = True
+        return m
+
+    def setup_files(self, rotate):
+        import json
+        base = os.path.dirname(self.arm.grasp_path)
+        with open(self.arm.grasp_path, "w", encoding="utf-8") as f:
+            json.dump({"jaw_axis": "y", "jaw_axis_verified": True}, f)
+        with open(os.path.join(base, "orientation.json"), "w", encoding="utf-8") as f:
+            json.dump({"rotate": rotate}, f)
+
+    def test_rotation_on_uses_the_joined_end_point_and_rotation_off_does_not(self):
+        m = self.tweezers_mask()
+        self.tools = [det(m, "tweezers")]
+        expect = TW.analyze(m, T, INTR, TABLE_Z)
+        self.assertTrue(expect["ok"])
+        self.setup_files(True)
+        on = self.arm.plan(240, 240)
+        off_arm = None
+        self.assertIn("tweezers: grasp", " ".join(on["warnings"]), on["warnings"])
+        self.assertAlmostEqual(on["pixel"][0], round(expect["grasp_px"][0]), delta=1.0)
+        self.assertAlmostEqual(on["pixel"][1], round(expect["grasp_px"][1]), delta=1.0)
+        self.setup_files(False)
+        off = self.arm.plan(240, 240)
+        self.assertIn("used when rotation is on", " ".join(off["warnings"]))
+        self.assertNotAlmostEqual(off["pixel"][0], on["pixel"][0], delta=3.0)        # the usual point (narrowest across the fixed jaws) is elsewhere
 
 
 class PlanReportsRotation(Flow):
@@ -162,14 +262,14 @@ class PlanReportsRotation(Flow):
         self.assertEqual(r["state"], "blocked" if r["tool_deg"] is not None and r["planned_deg"] else r["state"])
         self.assertEqual([g["key"] for g in r["gates"]][:1], ["axis"])
         self.assertIn(r["state"], ("blocked", "not_needed"))
-        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#5#$")
+        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#3#$")
 
 
 class Tweezers(unittest.TestCase):
     def tweezers(self, flip=False, transpose=False, closed=False):
         m = np.zeros((480, 640), bool)
         L, w, gap, x0, y0 = int(120 * PPM), int(3 * PPM), int(10 * PPM), 200, 240
-        m[y0 - w:y0 + w, x0:x0 + int(35 * PPM)] = True
+        m[y0 - gap // 2 - w:y0 + gap // 2 + w, x0:x0 + int(35 * PPM)] = True          # the joined part: as wide as both arms and the gap
         if closed:
             m[y0 - w:y0 + w, x0:x0 + L] = True
         else:
@@ -198,7 +298,7 @@ class Tweezers(unittest.TestCase):
     def test_a_joined_part_too_short_for_both_pads_is_refused(self):
         m = np.zeros((480, 640), bool)
         w, gap = int(3 * PPM), int(10 * PPM)
-        m[240 - w:240 + w, 200:200 + int(15 * PPM)] = True              # 15 mm joined: a 22 mm pad does not fit
+        m[240 - gap // 2 - w:240 + gap // 2 + w, 200:200 + int(15 * PPM)] = True              # 15 mm joined: a 22 mm pad does not fit
         m[240 - gap // 2 - w:240 - gap // 2, 200 + int(15 * PPM):200 + int(120 * PPM)] = True
         m[240 + gap // 2:240 + gap // 2 + w, 200 + int(15 * PPM):200 + int(120 * PPM)] = True
         self.assertFalse(TW.analyze(m, T, INTR, TABLE_Z)["ok"])
