@@ -5,6 +5,7 @@ One folder per training version. The weights (`*.pt`) are **not in git** (too bi
 | folder | weights | classes | trained on | status |
 |---|---|---|---|---|
 | `v2/` | `surgical_v2_best.pt` | the 6 tools | USB RealSense D415, 565x356 crops | **default** |
+| `v3/` | (not trained yet) | the 6 tools | v2 + the Overlap pictures | plan + Colab notebook: `v3/README.md` |
 | `v1/` | `surgical_v1_best.pt` (+ `surgical_v3_stick.pt`) | stick, scissors, round box | OnRobot Eyes camera (old view) | old, for comparison |
 
 The app always starts with `v2/surgical_v2_best.pt` (`or_dashboard/paths.py`). The main page's **Model** menu lists every

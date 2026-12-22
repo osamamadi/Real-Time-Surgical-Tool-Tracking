@@ -2,6 +2,7 @@
 
     .venv\\Scripts\\python labelling/make_overlap_pack.py                -> ~/Desktop/overlap_pack_<day>.zip   (newest day in data/collect_overlap)
     .venv\\Scripts\\python labelling/make_overlap_pack.py --day 20261222
+    .venv\\Scripts\\python labelling/make_overlap_pack.py --people osama qasem   -> overlap_pack_osama.zip + overlap_pack_qasem.zip
 
 The pack (same as the USB packs): images/ = every shot cut to the training crop (the picture the model is trained on),
 cvat_labels.json = the 6 classes, README_FOR_ANNOTATOR.md. New: prelabels_coco.zip = the PRE-LABELS (prelabels.json of each shot)
@@ -28,24 +29,8 @@ COLORS = {"stick": "#ff9f28", "scissors": "#f04646", "round box": "#3cc83c", "sc
 ROOT = paths.COLLECT_OVERLAP
 DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
 
-README = """# Annotation task - overlapping surgical tools ({n} pictures)
-
-Same job as the other packs: check / fix the outline (polygon) of every tool in each picture. Pictures are {w} x {h} px.
-
-## Steps (CVAT)
-1. **Tasks -> + -> Create a new task**, name `overlap_{day}`. **Constructor -> Raw**: paste `cvat_labels.json`, **Done**.
-2. **Select files -> My computer:** all pictures of `images/` (do not rename them). **Submit & Open**.
-3. **Actions -> Upload annotations -> COCO 1.0** and pick `prelabels_coco.zip`. The model's guesses appear as polygons.
-4. **Go through every picture.** The guesses are only a start: fix wrong outlines, delete wrong ones, add every missing tool,
-   correct wrong classes. Where one tool lies on another: the top tool gets its whole outline, the one underneath only the part
-   you can see (a piece cut in two = two polygons, same label).
-5. Save (Ctrl+S). When done: **Actions -> Export task dataset -> COCO 1.0**, untick "Save images", send the zip back.
-
-## Rules
-* The 6 classes: {classes}.
-* Each tool exists once in the picture. A picture can have 2 to 6 tools; empty or unclear: write it in `notes.txt`.
-* The pre-labels may be wrong or missing, especially where tools overlap: do not trust them.
-"""
+DOC = os.path.join(os.path.dirname(HERE), "docs", "LABELLING_OVERLAP.md")        # the annotator README = this file (one source)
+README_FALLBACK = "Annotation task - overlapping tools. Rules: see docs/LABELLING_OVERLAP.md in the repo.\n"
 
 
 def shots_of(day_dir):
@@ -113,10 +98,31 @@ def pack(day_dir, out=None, scenes=None):
         z.writestr("overlap_pack/prelabels_coco.zip", buf.getvalue())
         z.writestr("overlap_pack/cvat_labels.json", json.dumps(
             [{"name": t, "color": col, "type": "polygon", "attributes": []} for t, col in COLORS.items()], indent=2))
-        z.writestr("overlap_pack/README_FOR_ANNOTATOR.md", README.format(
-            n=len(images), w=size[0], h=size[1], day=day, classes=", ".join("`%s`" % c for c in CLASSES)))
+        try:
+            with open(DOC, "r", encoding="utf-8") as f:
+                readme = f.read()
+        except OSError:
+            readme = README_FALLBACK
+        z.writestr("overlap_pack/README_FOR_ANNOTATOR.md", readme)
     print("overlap pack: %d pictures, %d pre-label polygons -> %s" % (len(images), len(annotations), out))
     return out, len(images)
+
+
+def split_scenes(day_dir, names, seed=20261221):
+    """{name: sorted scene numbers}: scenes (never shots) shared evenly, every set size (2..6 tools) split evenly, fixed seed.
+    All 3 shots of a scene stay with the same person."""
+    import random
+    size = {}
+    for _name, meta, _pre in shots_of(day_dir):
+        size[meta["scene"]] = len(meta["tools_on_card"])
+    rng, out, turn = random.Random(seed), {n: [] for n in names}, 0
+    for k in sorted(set(size.values())):
+        ss = [n for n in sorted(size) if size[n] == k]
+        rng.shuffle(ss)
+        for n in ss:
+            out[names[turn % len(names)]].append(n)
+            turn += 1
+    return {n: sorted(v) for n, v in out.items()}
 
 
 def newest_day(root=ROOT):
@@ -129,8 +135,15 @@ def newest_day(root=ROOT):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--day", default=None)
+    ap.add_argument("--people", nargs="+", default=None,
+                    help="one pack per person, scenes split evenly (e.g. osama qasem) -> ~/Desktop/overlap_pack_<name>.zip")
     a = ap.parse_args(argv)
-    pack(os.path.join(ROOT, a.day or newest_day()))
+    day_dir = os.path.join(ROOT, a.day or newest_day())
+    if a.people:
+        for name, sc in split_scenes(day_dir, a.people).items():
+            pack(day_dir, out=os.path.join(DESKTOP, "overlap_pack_%s.zip" % name), scenes=set(sc))
+        return 0
+    pack(day_dir)
     return 0
 
 
