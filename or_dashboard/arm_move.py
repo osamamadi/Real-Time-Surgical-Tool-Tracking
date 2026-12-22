@@ -44,6 +44,8 @@ from . import calib as C
 from . import cycle as CY
 from . import grasp as G
 from . import grasp_orientation as O
+from . import rotation_gate as RG
+from . import tweezers as TW
 from . import grasp_point as GP
 from . import plain as P
 from . import reach as R
@@ -61,7 +63,8 @@ NEEDS_SCRIPT = "-move"           # the robot's PING answer must carry this (scri
 NEEDS_PICK = "-pick"             # ... this for PICK ...
 NEEDS_PUT = "-put"               # ... and this for PLACEAT
 NEEDS_ROT = "-rot"               # ... and this for anything with a turned gripper
-DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = 5, 3, 60      # grasp height above TABLE_Z (the robot clamps to the same range)
+from . import grasp_height as GH
+DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = GH.DEFAULT_MM, GH.LIVE_MIN_MM, GH.LIVE_MAX_MM     # LIVE grasp height above TABLE_Z (the robot clamps to the same range); a dry run may plan 0 ... 2 too
 TOOL_TOP_MM = 8.0                # a tool's top above the table, when its own depth cannot be used ...
 TOOL_TOP_BY_CLASS = {"scissors_small": 4.0, "scissors_large": 4.0, "scissors": 4.0}       # ... thinner: measured 0.4 - 5.4 mm on saved depth
 TABLE_HOLE_EXTRA_MM = 2.0        # ring tools aimed without depth: this much more room from the holes (the height is only assumed)
@@ -405,16 +408,11 @@ class ArmMove:
 
     # -- 1. plan: show the target, send nothing
     def _dz(self, dz_mm):
-        if dz_mm is None or dz_mm == "":
-            return DZ_DEFAULT_MM
-        try:
-            v = float(dz_mm)
-        except (TypeError, ValueError):
-            v = None
-        if v is None or v != int(v) or not DZ_MIN_MM <= v <= DZ_MAX_MM:
-            self._refuse("Grasp height must be %d to %d mm" % (DZ_MIN_MM, DZ_MAX_MM),
-                         "grasp height must be a whole number of mm from %d to %d" % (DZ_MIN_MM, DZ_MAX_MM))
-        return int(v)
+        """The grasp height as asked, or a refusal that says why. Never changed silently (grasp_height.py). A dry run accepts 0 ... 2 mm too."""
+        r = GH.resolve(dz_mm, self.dry_run)
+        if not r["valid"]:
+            self._refuse(r["status"], r["detail"])
+        return r["requested"]
 
     def holding(self):
         return self.dry_held if self.dry_run else self.held
@@ -520,6 +518,7 @@ class ArmMove:
             self._refuse("Gripper setting is wrong - see the log", str(e), P.BAD)
         extra = {"kind": kind}
         warnings = [e for e in (cfg_err, ocfg_err) if e]
+        rotate_file = bool(ocfg["rotate"])                         # what orientation.json says (the gate report shows it even when verification overrides it)
         unverified = bool(ocfg["rotate"] and not cfg["jaw_axis_verified"])
         if unverified:                                          # the gripper never turns on an ASSUMED jaw axis
             ocfg = dict(ocfg, rotate=False)
@@ -539,7 +538,7 @@ class ArmMove:
             cu, cv = float(xs.mean()), float(ys.mean())
             jpx, ppm = G.jaw_in_picture(cu, cv, T, intr, lim["table_z_mm"], jaw if turned_jaw is None else turned_jaw)
             g = G.grasp_point(det.mask, jpx, ppm, cfg["min_width_mm"], cfg["max_width_mm"])
-            extra.update({"class": name, "score": round(float(det.score), 2), "dz_mm": dz})
+            extra.update({"class": name, "score": round(float(det.score), 2), "dz_mm": dz, "dz_report": GH.resolve(dz, self.dry_run)})
             if ring_tool:                                        # class-specific point, judged across the jaw line that WILL be used
                 axis_px = None
                 if ax["angle_deg"] is not None:                 # the SAME long axis as the orientation, drawn into this picture
@@ -550,6 +549,19 @@ class ArmMove:
                                  None if g is None else (g["u"], g["v"]), axis_px=axis_px)
                 extra.update(grasp_rule="grasp_point.select", grasp_quality=ring["quality"], grasp_debug=ring["debug"])
                 g = {"u": ring["u"], "v": ring["v"], "width_mm": ring["width_mm"]} if ring["ok"] else None
+            if name == "tweezers" and not cut and not ring_tool and ax["reliable"]:      # joined end vs open tips: grasp near the joined part
+                tw = TW.analyze(shape, T, intr, lim["table_z_mm"], cfg["opening_mm"])
+                extra["tweezers"] = tw
+                if tw["ok"]:
+                    tu, tv = int(round(tw["grasp_px"][0])), int(round(tw["grasp_px"][1]))
+                    inside = 0 <= tv < shape.shape[0] and 0 <= tu < shape.shape[1] and bool(shape[tv, tu])
+                    if ocfg["rotate"] and inside and g is not None:      # the jaws will be turned across the tool: the point is where the pads sit flat on the joined arms
+                        g = {"u": float(tu), "v": float(tv), "width_mm": tw["width_mm"]}
+                        warnings.append("tweezers: grasp %.0f mm from the joined end (tips start %.0f mm from it)" % (tw["s_from_joined_mm"], tw["split_from_joined_mm"]))
+                    elif not ocfg["rotate"]:
+                        warnings.append("tweezers: a steadier grasp would be %.0f mm from the joined end (used when rotation is on)" % tw["s_from_joined_mm"])
+                else:
+                    warnings.append("tweezers: joined end / tips not told apart (%s): the usual grasp point is used" % tw["reason"])
             if cut:
                 u, v = cu, cv
                 sentence, refused = "The %s is cut off at the picture edge - move it in" % P.tool(name), cut
@@ -602,6 +614,7 @@ class ArmMove:
                 if abs(float(final[0] * jpx[1] - final[1] * jpx[0])) > math.sin(math.radians(0.6)):
                     refused, sentence = "the final jaw line differs from the one the grasp point was judged on", "Something went wrong - see the log"
         rot = orient["rot_deg"] if (orient and orient["applied"]) else 0
+        rotation = RG.report(orient, rotate_file, cfg["jaw_axis_verified"], RG.robot_rotate_ok_in_source()) if kind == "pick" else None
         turn_to = held.get("rot", 0) if kind == "place" else rot
         if not refused:
             refused, sentence = self._path_check(lim, f, ocfg, kind, (x_mm, y_mm), arm_turn, turn_to,
@@ -620,6 +633,11 @@ class ArmMove:
                           along=along, refused=bool(refused))
         if unverified and kind == "pick":
             draw["turn"] = "jaw axis not verified"
+        if rotation and orient and orient.get("fingers_px") and not orient["applied"] and orient["reliable"]:
+            draw["pads_desired"] = orient["fingers_px"]                # where the pads WOULD be with the turn; "pads" are where they will really be
+        tw_ = extra.get("tweezers")
+        if tw_ and tw_.get("ok"):
+            draw["tweezers"] = {"joined": tw_["joined_px"], "tip": tw_["tip_px"], "grasp": tw_["grasp_px"]}
         if place:
             draw["dest"] = place["pixel"]
             draw["dest_axis"] = place["axis_px"]
@@ -628,7 +646,7 @@ class ArmMove:
             plan = dict(extra, token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
                         x_mm=x_mm, y_mm=y_mm, depth=facts, command=command, name=name, label=P.countdown(kind, name, along),
                         jaw_axis=cfg["jaw_axis"], jaw_px=draw["jaw"], place=place,
-                        orient=orient, rot_deg=rot, turn_deg=turn_to, draw=draw, view={"T": T, "intr": intr, "table_z_mm": lim["table_z_mm"]},
+                        orient=orient, rotation=rotation, rot_deg=rot, turn_deg=turn_to, draw=draw, view={"T": T, "intr": intr, "table_z_mm": lim["table_z_mm"]},
                         created=now, not_before=now + self.countdown_s, expires=now + PLAN_TTL_S, countdown_s=self.countdown_s,
                         allowed=not refused, refused=refused, reach={2: "ok", 1: "lower", 0: "no"}.get(code), warnings=warnings)
             self._event("plan", kind=kind, cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
@@ -804,6 +822,9 @@ class ArmMove:
             bad = check_xy(p["x_mm"], p["y_mm"], lim)
             if bad:
                 self._refuse("Outside the work area", bad)
+            for dz_ in (p.get("dz_mm"), (p.get("place") or {}).get("dz_mm")):        # defence in depth: a live move never gets a height below the live limit
+                if not self.dry_run and dz_ is not None and not GH.resolve(dz_, False)["executable"]:
+                    self._refuse("Grasp height %s mm is below the live limit of %d mm" % (dz_, DZ_MIN_MM), "live grasp height %s is outside %d ... %d" % (dz_, DZ_MIN_MM, DZ_MAX_MM))
             word = {"pick": "PICK", "place": "PLACEAT", "move": "MOVEABOVE"}[p["kind"]]
             info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg")}
             o = p.get("orient") or {}
@@ -1082,7 +1103,7 @@ class ArmMove:
             return {"present": True, "enabled": lim is not None, "reason": err, "dry_run": self.dry_run, "ready": not why, "not_ready": why,
                     "status": self.status(), "view": self.view(), "holding": self.holding(), "held_turn": self._held().get("rot", 0),
                     "gripper": self.gripper_view(),
-                    "gripping": bool(self.gripping), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [DZ_MIN_MM, DZ_MAX_MM],
+                    "gripping": bool(self.gripping), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [GH.DRY_MIN_MM if self.dry_run else DZ_MIN_MM, DZ_MAX_MM], "dz_live_min_mm": DZ_MIN_MM,
                     "cycle": self.cycle.step or None, "cycle_result": self.cycle.result, "fixed": self.sequences,
                     "stop_channel": None if self.stop_ch is None else {"connected": self.stop_ch.connected(), "error": self.stop_ch.error},
                     "robot_script": None if link is None else link.get("script"),

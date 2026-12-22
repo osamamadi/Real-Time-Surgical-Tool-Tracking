@@ -151,8 +151,9 @@
   function armTarget(svg) {
     if (refused && performance.now() > refused.until) refused = null;
     var p = planInfo ? planInfo.plan : (refused && refused.plan);
-    if (!p) return;
+    if (!p) { drawRot(null); return; }
     drawPlan(svg, p.draw);
+    drawRot(p);
     var u = p.pixel[0], v = p.pixel[1];
     shape(svg, "circle", { cx: u, cy: v, r: 9 }, "target");
     [[-15, 0, -5, 0], [5, 0, 15, 0], [0, -15, 0, -5], [0, 5, 0, 15]].forEach(function (d) {
@@ -164,9 +165,46 @@
     shape(svg, "circle", { cx: x, cy: y, r: 17 }, "badge");
     shape(svg, "text", { x: x, y: y + 8 }, "count").textContent = String(left);
   }
+  /* ---------- orientation panel: tool axis, wanted closing axis, planned turn, enabled / blocked and WHY (server: rotation_gate.py) ---------- */
+  function deg(v) { return v === null || v === undefined ? "-" : Math.round(v) + "\u00b0"; }
+  function drawRot(p) {
+    var r = p && p.rotation, box = $("rot");
+    box.hidden = !r || r.state === "n/a";
+    if (box.hidden) { return; }
+    var st = $("rot-state");
+    st.textContent = { blocked: "BLOCKED", enabled: "ENABLED", not_needed: "no turn needed" }[r.state] || r.state;
+    st.dataset.s = r.state;
+    $("rot-tool").textContent = deg(r.tool_deg) + (p.orient && p.orient.length_mm ? "  (" + Math.round(p.orient.length_mm) + " mm long)" : "");
+    $("rot-close").textContent = deg(r.closing_deg) + "  (tool + 90\u00b0, mod 180)";
+    $("rot-turn").textContent = r.tool_deg === null ? "-" : (r.planned_deg > 0 ? "+" : "") + r.planned_deg + "\u00b0 about the table normal" + (r.state === "blocked" ? "  (NOT sent)" : "");
+    $("rot-jaw").textContent = deg(r.jaw_after_deg) + (r.state === "blocked" ? "  if turned; now: " + deg(r.jaw_ref_deg) : "");
+    $("rot-why").textContent = r.reason || "";
+    $("rot-why").dataset.s = r.state;
+    var ul = $("rot-gates"); while (ul.firstChild) ul.removeChild(ul.firstChild);
+    r.gates.forEach(function (g) {
+      var li = el("li", g.ok === true ? "ok" : g.ok === false ? (g.intentional ? "off" : "bad") : "unk");
+      li.textContent = (g.ok === true ? "\u2713 " : g.ok === false ? "\u2717 " : "? ") + g.label + " - " + g.text;
+      ul.appendChild(li);
+    });
+  }
+  function drawDz(p) {                                         // requested vs executable height, never a silent change
+    var n = $("dz-note"), r = p && p.dz_report, v = $("arm-dz").value, live = A && !A.dry_run, lm = (A && A.dz_live_min_mm) || 3;
+    if (r && r.dry_only) n.textContent = r.status;
+    else if (r && r.valid) n.textContent = "";
+    else if (live && v !== "" && Number(v) < lm) n.textContent = "below the live limit of " + lm + " mm: will be refused (a dry run accepts 0 - " + lm + ")";
+    else n.textContent = "";
+    n.dataset.kind = (r && r.dry_only) || (live && v !== "" && Number(v) < lm) ? "warn" : "ok";
+  }
   function line(svg, l, cls) { shape(svg, "line", { x1: l[0][0], y1: l[0][1], x2: l[1][0], y2: l[1][1] }, cls); }
   function drawPlan(svg, d) {                              // one layer for every tool: what the server says the robot will really do
     if (!d) return;
+    (d.pads_desired || []).forEach(function (q) { shape(svg, "polygon", { points: q.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "pad want"); });
+    if (d.tweezers) {                                          // joined end (square), tips (triangle), suggested grasp (cross)
+      var tw = d.tweezers;
+      if (tw.joined) shape(svg, "rect", { x: tw.joined[0] - 5, y: tw.joined[1] - 5, width: 10, height: 10 }, "twjoin");
+      if (tw.tip) shape(svg, "polygon", { points: (tw.tip[0] - 6) + "," + (tw.tip[1] + 5) + " " + (tw.tip[0] + 6) + "," + (tw.tip[1] + 5) + " " + tw.tip[0] + "," + (tw.tip[1] - 7) }, "twtip");
+      if (tw.grasp) shape(svg, "circle", { cx: tw.grasp[0], cy: tw.grasp[1], r: 4 }, "twgrasp");
+    }
     (d.pads || []).forEach(function (q) { shape(svg, "polygon", { points: q.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "pad"); });
     if (d.axis) line(svg, d.axis, "axis");
     if (d.jaw) line(svg, d.jaw, "jawline" + (d.jaw_warn ? " warn" : ""));
@@ -248,6 +286,9 @@
     var closed = A.gripper ? A.gripper.closed : null;
     $("arm-grip").textContent = closed === false ? "Close" : "Open";
     $("arm-grip-state").textContent = "gripper: " + (closed === null ? "unknown" : (closed ? "closed" : "open"));
+    var rg = A.dz_range_mm || [3, 60]; $("arm-dz").min = rg[0]; $("arm-dz").max = rg[1];
+    drawDz(planInfo ? planInfo.plan : (refused && refused.plan));
+    $("arm-dz").disabled = busy;                              // no height change while the arm moves; the camera stays visible
     $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     if (A.reach_key && A.reach_key !== reach.key) loadReach(A.reach_key);
@@ -336,6 +377,7 @@
     if (cam && !cam.ok) msgs.push("The camera is not streaming.");
     var view = s.view || {};
     $("moving").hidden = !view.moving;
+    document.querySelector("figure.live").classList.toggle("is-moving", !!view.moving);
     var note = !s.frame.seq ? "Waiting for the camera" : (view.moving ? "" : view.warning || "");
     $("viewwarn").hidden = !note; $("viewwarn").textContent = note;
     $("err").hidden = !msgs.length; $("err").textContent = msgs.join("  ");
