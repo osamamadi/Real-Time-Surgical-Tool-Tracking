@@ -69,9 +69,10 @@ One Python source (`robot/motion_constants.py`: `PICK_DZ_MIN_MM/MAX/DEFAULT`); `
 
 Tested values -1, 0, 1, 2, 3, 10, 60, 61 (`test_v11`, `test_pick`, `test_pick_v9`). No other 3 mm is left in the execution path (`test_no_hidden_3_mm_minimum_is_left`).
 
-**Remaining ambiguity below about 3 mm (every such plan carries this warning):** `TABLE_Z` is the *mean* base Z of the calibration points and `hand_eye.json` states that
-raised-block points are included; the calibration's z error is mean 0.86 / max 2.35 mm (rms 2.0 mm). So at 1-2 mm the TCP point may already be touching or under the surface,
-or a mm above it. Where the pad's lowest edge is relative to the TCP point ('pen' TCP, taught) is not measured. The only protection against a too-low `TABLE_Z` is the
+**Remaining ambiguity below about 3 mm (every such plan carries this warning):** `TABLE_Z` is the *mean* base Z of the 9 calibration touch points (corrected 22 Dec: the saved data shows
+**no raised-block points** - all z lie within 2.45 mm, std 0.78, plane tilt 0.11 deg; the "raised block included" note in `hand_eye.json` is stale boilerplate and the file was left unchanged).
+The local table can differ from `TABLE_Z` by about +-1.2 mm (scatter of the touch points): clearance at 1 mm is about -0.3 ... +2.2 mm, at 2 mm +0.7 ... +3.2, at 3 mm +1.7 ... +4.2.
+To be measured in the lab (local table height, pad edge vs TCP). Where the pad's lowest edge is relative to the TCP point ('pen' TCP, taught) is not measured. The only protection against a too-low `TABLE_Z` is the
 force guard (|Fz| > 15 N twice: stop, 20 mm up). Validate on the lab checklist (item 6) before real tools.
 
 ## Task 4 - adaptive tilt (roll / pitch / yaw): feasibility and offline prototype

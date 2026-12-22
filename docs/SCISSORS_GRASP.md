@@ -83,7 +83,7 @@ direction, green boxes = fingertips, yellow dots = expected contact points.
   flange axis (25 mm radius). The TCP stays on the target, because the robot moves the TCP, but the calibration was made at REF only: for another Rz the
   fingertip-centre error is not covered by the fit and has to be checked on a sticker. REF is also tilted 3.1 deg from vertical (tool z = -0.035, -0.042,
   -0.998): a rotation about the base z and one about the tool z differ by 200 mm x sin(3.1 deg) = 11 mm. Not touched here.
-* **Calibration.** 9 points, mean 1.9 mm, max 2.5 mm; `table_z_mm` -14.14 is the mean of all points including a raised block (a few mm high); PICK uses the
+* **Calibration.** 9 points, mean 1.9 mm, max 2.5 mm; `table_z_mm` -14.14 is the mean of all 9 points (all on the tabletop: the saved z values span only 2.45 mm; no raised-block point was used); PICK uses the
   tool's own mask depth, so this does not move the grasp point.
 * **Jaw axis:** see section 1. The fingers close along tool x (left-right in the picture).
 

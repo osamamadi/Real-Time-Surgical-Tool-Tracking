@@ -8,8 +8,9 @@ REFUSED with the reason: it is never clamped or rounded. The 3 mm floor of v9/v1
 measurement; the lab measurement of 22 Dec 2026 replaced it by 1 mm.
 
 What is still ambiguous below about 3 mm (reported as `ambiguity` on every plan with dz < 3):
-  - TABLE_Z is the MEAN base Z of the calibration points, and hand_eye.json says that raised-block points are included: the real table can be lower
-    or higher than TABLE_Z by about the calibration's z error (mean_z_mm / max_z_mm in hand_eye.json, about 1 / 2.4 mm).
+  - TABLE_Z is the MEAN base Z of the nine calibration touch points. The saved data shows NO raised-block points (all z within 2.45 mm; a block point
+    would be 30-60 mm higher; the "raised block included" note inside hand_eye.json is stale boilerplate). The local table can still differ from TABLE_Z by
+    about the +-1.2 mm scatter of those touch points: to be measured in the lab.
   - where the pad's lowest edge is relative to the TCP point ('pen' TCP, taught) is not measured.
   So at 1-2 mm the TCP may in fact be touching or slightly under the surface, or a mm above it. The force guard (|Fz| > 15 N, stop, 20 mm up) is the protection.
 """
@@ -42,6 +43,6 @@ def resolve(value, z_error_mm=None):
     v = int(v)
     out.update(valid=True, requested=v)
     if v < AMBIGUOUS_BELOW_MM:
-        out["ambiguity"] = ("%d mm is inside the unmeasured margin: the calibrated table height is only good to about %s mm and the pad's lowest edge "
-                            "vs the TCP is unknown - the force guard is what protects it" % (v, "%.1f" % z_error_mm if z_error_mm else "1-2.5"))
+        out["ambiguity"] = ("%d mm is inside the unmeasured margin: the calibrated table height is only good to about %s mm (scatter of the calibration touch points) and the pad's lowest edge "
+                            "vs the TCP is unknown - the force guard is what protects it" % (v, "1-2"))
     return out

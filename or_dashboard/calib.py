@@ -475,7 +475,7 @@ class CalibApp:
                        "tcp_name": ref["tcp_name"], "tcp_offset_mm": ref["tcp_offset_mm"], "tcp_offset_rotvec": ref.get("tcp_offset_rotvec"),
                        "tcp_source": ref["tcp_source"], "tcp_exact": ref["tcp_exact"],
                        "table_z_mm": round(float(np.mean([view[str(i)]["robot_mm"][2] for i in ids])), 2),
-                       "table_z_note": "mean base Z of ALL robot points (points on a raised block included)",
+                       "table_z_note": "mean base Z of ALL robot points: the table height ONLY if every point was on the tabletop (check the z spread; a raised-block point would stand out by tens of mm)",
                        "capture_pose": self.s["capture"], "intrinsics": self.s["intr"],
                        "camera_points_locked": self.s["locked"], "points": points}
                 try:                                   # eye-in-hand: the fixed camera -> flange transform, for pictures from any pose

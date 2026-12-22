@@ -50,3 +50,7 @@ git archive feat/v10-integration robot/versions/v9 | tar -x -C $env:TEMP
 cd robot; ..\.venv\Scripts\python deploy.py --from $env:TEMP\robot\versions\v9
 ```
 (`deploy.py` also keeps a copy of what was on the robot in `robot\backups\`.) The PC side: `git switch feat/v10-integration` and restart the dashboard.
+
+## Note on the table height (`TABLE_Z` -14.14 mm)
+It is the plain mean of the 9 calibration touch points, all on the tabletop (z -15.35 ... -12.90 mm). The "raised block included" note stored in `data/calib/hand_eye.json`
+is stale boilerplate (that file is deliberately unchanged). In step 6, also touch the fingertip to the table at 3-4 spots of the work area and write down each z: that is the local table height.
