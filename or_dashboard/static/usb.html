@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>USB camera check</title>
+<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/usb.css">
+</head>
+<body>
+<main class="usb">
+  <header>
+    <h1>USB camera check</h1>
+    <span class="chip" id="fps">- fps</span>
+    <span class="chip" id="age"></span>
+    <a href="/collect">Collect data</a>
+  </header>
+  <p id="err" class="err" hidden></p>
+  <section class="views">
+    <figure><img id="color" alt="Colour picture"><figcaption>Colour <small id="size"></small></figcaption>
+      <svg id="cropSvg" aria-hidden="true"></svg></figure>
+    <figure><img id="depth" alt="Depth picture, coloured"><figcaption>Depth, coloured
+      <label>near <input id="lo" type="number" value="300" step="10"> mm</label>
+      <label>far <input id="hi" type="number" value="700" step="10"> mm</label></figcaption></figure>
+  </section>
+  <section class="facts" id="facts" aria-live="polite"></section>
+  <section class="mount" id="mount" aria-live="polite"></section>
+</main>
+<script src="/static/usb.js"></script>
+</body>
+</html>

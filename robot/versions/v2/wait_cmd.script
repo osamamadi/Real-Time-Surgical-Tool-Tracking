@@ -1,0 +1,177 @@
+# wait_cmd.script  -  first node in Robot Program (Program Loops Forever = ON)
+# Commands: LOCATE, MOVE, POINT#k# (both end at the Camera View pose), PING, QUIT.
+# On LOCATE it exits so the Eyes Locate block below runs.
+
+waiting = True
+while waiting:
+  cmd = socket_read_string("pc", timeout=30)
+
+  if cmd == "":
+    sync()
+
+  elif str_find(cmd, "PING") >= 0:
+    say("OK PING")
+
+  elif str_find(cmd, "LOCATE") >= 0:
+    have_target = False
+    scene_fresh = False
+    eyes_found = False
+    more = True
+    n_items = 0
+    say("STEP Eyes Locate")
+    waiting = False
+
+  elif str_find(cmd, "POINT") >= 0:
+    # The PC chose tool number k from the last look ("POINT#3#"). Hover 2 cm above it so people can see
+    # which one, then go back to the Camera View pose. No gripper action.
+    sel = -1
+    k = 1
+    while k <= 10:
+      if str_find(cmd, str_cat(str_cat("#", k), "#")) >= 0:
+        sel = k - 1
+      end
+      k = k + 1
+    end
+    if not scene_fresh:
+      say("ERR POINT no_fresh_look (run LOCATE first)")
+    elif sel < 0 or sel >= n_items:
+      say("ERR POINT bad_item_number")
+    elif items_ok[sel] < 0.5:
+      say("ERR POINT item_out_of_reach")
+    else:
+      tx = items_x[sel]
+      ty = items_y[sel]
+      tz = items_z[sel]
+      trx = items_rx[sel]
+      try_ = items_ry[sel]
+      trz = items_rz[sel]
+      sel_pose = p[tx, ty, tz, trx, try_, trz]
+      pt_above = pose_trans(sel_pose, p[0, 0, -LIFT, 0, 0, 0])
+      pt_near  = pose_trans(sel_pose, p[0, 0, -CLEAR, 0, 0, 0])
+      reason = check_pose(pt_near)
+      if reason == "":
+        reason = check_pose(pt_above)
+      end
+      if reason != "":
+        say(str_cat("ERR POINT ", reason))
+      else:
+        scene_fresh = False                     # one look = one motion
+        have_target = False
+        say(str_cat("STEP pointing at item ", sel + 1))
+        movej(pt_above, a=J_A, v=J_V)
+        movel(pt_near, a=L_A, v=L_V)
+        sleep(1.5)
+        movel(pt_above, a=L_A, v=L_V)
+        if have_scan:
+          say("STEP back to Camera View pose")
+          movej(scan_q, a=J_A, v=J_V)
+        end
+        say(str_cat("OK POINT item=", sel + 1))
+      end
+    end
+
+  elif str_find(cmd, "MOVE") >= 0:
+    if not have_target:
+      say("ERR MOVE no_target (run LOCATE first)")
+    else:
+      pick_above = pose_trans(last_pose, p[0, 0, -LIFT, 0, 0, 0])
+      pick_near  = pose_trans(last_pose, p[0, 0, -CLEAR, 0, 0, 0])
+      reason = check_pose(pick_near)
+      if reason == "":
+        reason = check_pose(pick_above)
+      end
+
+      if reason != "":
+        say(str_cat("ERR MOVE pick_", reason))
+      else:
+        # try 4 directions: toward the base, left, right, away from the base
+        x = last_pose[0]
+        y = last_pose[1]
+        r = sqrt(x * x + y * y)
+        ux = x / r
+        uy = y / r
+        found = False
+        c = 0
+        while c < 4 and not found:
+          if c == 0:
+            dx = -ux * SHIFT
+            dy = -uy * SHIFT
+            dname = "toward_base"
+          elif c == 1:
+            dx = -uy * SHIFT
+            dy = ux * SHIFT
+            dname = "left"
+          elif c == 2:
+            dx = uy * SHIFT
+            dy = -ux * SHIFT
+            dname = "right"
+          else:
+            dx = ux * SHIFT
+            dy = uy * SHIFT
+            dname = "away_from_base"
+          end
+          place = pose_add(last_pose, p[dx, dy, 0, 0, 0, 0])
+          reason = check_pose(pose_trans(place, p[0, 0, -LIFT, 0, 0, 0]))
+          if reason == "":
+            reason = check_pose(pose_trans(place, p[0, 0, -CLEAR, 0, 0, 0]))
+          end
+          if reason == "" and sqrt(place[0] * place[0] + place[1] * place[1]) < MIN_R:
+            reason = "too_close_to_base"
+          end
+          k = 0
+          while reason == "" and k < n_items:
+            if k != target_idx:                   # skip the tool we are moving
+              gx = place[0] - items_x[k]
+              gy = place[1] - items_y[k]
+              if sqrt(gx * gx + gy * gy) < ITEM_GAP:
+                reason = "near_other_tool"
+              end
+            end
+            k = k + 1
+          end
+          if reason == "":
+            found = True
+          else:
+            say(str_cat(str_cat(str_cat("STEP ", dname), " rejected: "), reason))
+          end
+          c = c + 1
+        end
+
+        if not found:
+          say("ERR MOVE no_free_spot (all 4 directions rejected, robot did not move)")
+        else:
+          have_target = False                     # one LOCATE = one MOVE
+          scene_fresh = False
+          place_above = pose_trans(place, p[0, 0, -LIFT, 0, 0, 0])
+          place_near  = pose_trans(place, p[0, 0, -CLEAR, 0, 0, 0])
+          say(str_cat("STEP direction: ", dname))
+          say("STEP moving above tool")
+          movej(pick_above, a=J_A, v=J_V)
+          say("STEP pick (descend)")
+          movel(pick_near, a=L_A, v=L_V)
+          sleep(1.0)
+          movel(pick_above, a=L_A, v=L_V)
+          say("STEP carrying")
+          movel(place_above, a=L_A, v=0.1)        # straight line at safe height
+          say("STEP place (descend)")
+          movel(place_near, a=L_A, v=L_V)
+          sleep(1.0)
+          movel(place_above, a=L_A, v=L_V)
+          if have_scan:
+            say("STEP back to Camera View pose")
+            movej(scan_q, a=J_A, v=J_V)
+          end
+          say(str_cat(str_cat("OK MOVE ", dname), str_cat(" new_pose=", place)))
+        end
+      end
+    end
+
+  elif str_find(cmd, "QUIT") >= 0:
+    say("OK QUIT")
+    socket_close("pc")
+    halt
+
+  else:
+    say(str_cat("ERR unknown_command ", cmd))
+  end
+end

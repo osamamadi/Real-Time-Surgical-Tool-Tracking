@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Collect Data</title>
+<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/monitor.css">
+<link rel="stylesheet" href="/static/collect.css">
+<link rel="stylesheet" href="/static/overlap.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-camera" viewBox="0 0 48 48"><path d="M7 15h8l3.5-5h11L33 15h8v23H7z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><circle cx="24" cy="26" r="7" fill="none" stroke="currentColor" stroke-width="3.5"/></symbol>
+  <symbol id="i-beep" viewBox="0 0 48 48"><path d="M8 18h8l10-8v28l-10-8H8z" fill="currentColor"/><path d="M32 17a9 9 0 0 1 0 14M37 11a17 17 0 0 1 0 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="app mon col is-booting" id="app">
+  <section class="cam" id="cam" data-s="never" aria-label="Last picture">
+    <div class="pic" id="pic"><img class="pic-img" id="camImg" alt="The last picture taken" hidden>
+      <!-- what to arrange, seen from above, in the camera picture's own orientation and scale -->
+      <svg class="sketch" id="sketch" viewBox="105 50 650 366" role="img" aria-label="How to arrange the tools" hidden></svg>
+      <!-- USB camera: drag the tray area on the live picture -->
+      <svg class="crop-svg" id="cropSvg" viewBox="0 0 640 480" role="img" aria-label="Drag a rectangle around the tray" hidden></svg></div>
+    <figure class="inset" id="inset" hidden><img id="insetImg" alt="The last picture taken"><figcaption>Last picture</figcaption></figure>
+    <div class="status" id="status" data-s="stopped" role="status" aria-live="polite">
+      <span class="status-mark" aria-hidden="true"></span><span id="statusWord">Stopped</span>
+    </div>
+    <div class="empty" id="empty"><svg aria-hidden="true"><use href="#i-camera"/></svg>No picture yet<small>Press Start</small></div>
+    <!-- last saved scenes -->
+    <ol class="strip" id="strip" aria-label="Last saved scenes"></ol>
+    <!-- Overlap mode: the live picture + a thumbnail of the last shot -->
+    <div class="ov-cam" id="ovCam" hidden>
+      <img class="ov-live" id="ovLive" alt="Live camera">
+      <figure class="ov-last" id="ovLastBox" hidden><img id="ovLast" alt="The last shot"><figcaption>Last shot</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="side">
+    <div class="ctop">
+      <span class="ctot" id="ctot">Scene 0 · 0 pictures</span>
+      <a class="clink" href="/">Main screen</a>
+    </div>
+    <div class="modes" role="group" aria-label="Collection mode">
+      <button class="cbtn" id="modeStd" type="button" aria-pressed="true">Standard</button>
+      <button class="cbtn" id="modeOv" type="button" aria-pressed="false">Overlap</button>
+    </div>
+    <!-- Overlap mode: tools stacked / crossing / inside each other; the arm does not move -->
+    <section class="ov" id="ov" hidden aria-label="Overlap collection">
+      <p class="ov-off" id="ovOff" hidden></p>
+      <p class="ov-pose" id="ovPose" data-ok="0">Checking the arm ...</p>
+      <div class="ov-card" id="ovCard" aria-live="polite">
+        <span class="card-k" id="ovCardK">Scene</span>
+        <ul class="ov-tools" id="ovTools"></ul>
+      </div>
+      <button class="ready" id="ovCapture" type="button">Capture <small>Space</small></button>
+      <div class="cbtns">
+        <button class="cbtn" id="ovNext" type="button">Next scene <small>N</small></button>
+        <button class="cbtn" id="ovSkip" type="button">Skip / new card <small>S</small></button>
+      </div>
+      <p class="ov-count" id="ovCount"></p>
+      <p class="ov-pairs" id="ovPairs"></p>
+      <p class="ov-cls" id="ovCls"></p>
+      <button class="cbtn" id="ovExport" type="button">Export for labelling</button>
+      <p class="notice" id="ovNotice" role="alert"></p>
+    </section>
+    <p class="est" id="est"></p>
+    <!-- USB camera: the tray area is drawn once on the live picture -->
+    <section class="cropbox" id="cropBox" hidden>
+      <b>Draw the tray area</b>
+      <span>Drag a rectangle on the picture around the tray (only what is inside is used). It is saved and reused in every session.</span>
+      <span id="cropInfo">no rectangle yet</span>
+      <button class="cbtn good" id="btnCropSave" type="button" disabled>Save tray area</button>
+    </section>
+    <!-- the clean guard found Eyes' drawing on a picture: nothing saved, collecting stopped -->
+    <section class="bad" id="bad" hidden role="alert" aria-live="assertive">
+      <span class="bad-t">Picture not clean</span>
+      <span class="bad-w" id="badWhy"></span>
+      <span class="bad-h">Nothing from this scene was saved. Fix the picture (Eyes task / camera pose), then press Start.</span>
+    </section>
+    <!-- what to arrange next = the known truth of the scene -->
+    <div class="card" id="card" aria-live="polite">
+      <span class="card-k" id="cardK">Next scene</span>
+      <span class="card-t" id="cardT">Press Start</span>
+      <span class="chips" id="cardChips"></span>
+      <ul class="lines" id="cardLines" aria-label="What to put where"></ul>
+      <ul class="notes" id="cardNotes"></ul>
+    </div>
+    <!-- step 0: every tool alone, measured; then the real cards -->
+    <p class="step0" id="step0" hidden><b id="step0T"></b></p>
+    <!-- step 0: the found outline of the tool: right or retake -->
+    <section class="cf0" id="confirm0" hidden role="alertdialog" aria-labelledby="cf0T">
+      <span class="cf0-t" id="cf0T"></span>
+      <span class="cf0-s" id="cf0S"></span>
+      <span class="cf0-h">The green line on the picture must follow the tool.</span>
+      <div class="cbtns"><button class="cbtn good" id="btn0Keep" type="button">Looks right</button>
+        <button class="cbtn" id="btn0Retake" type="button">Retake</button></div>
+    </section>
+    <!-- end of the session -->
+    <section class="summary" id="summary" hidden>
+      <div class="sum-h">Today: <span id="sumLine"></span></div>
+      <span class="sum-k">Folder</span><code class="sum-cmd" id="sumFolder"></code>
+      <span class="sum-k">Back it up (PowerShell, one zip on the Desktop)</span><code class="sum-cmd" id="sumBackup"></code>
+      <span class="sum-k">SAM 3 labelling</span><code class="sum-cmd" id="sumCmd"></code>
+      <button class="cbtn" id="btnCopy" type="button">Copy the SAM 3 labelling command</button>
+    </section>
+    <button class="ready" id="btnReady" type="button" disabled>READY <small>Space</small></button>
+    <div class="cbtns" id="sceneBtns">
+      <button class="cbtn" id="btnSkip" type="button">Skip card</button>
+      <button class="cbtn" id="btnUndo" type="button">Undo last scene</button>
+      <button class="cbtn" id="btnPause" type="button">Pause</button>
+    </div>
+    <!-- the last scene looks the same as the one before -->
+    <div class="same" id="same" hidden role="alertdialog" aria-labelledby="sameT">
+      <span id="sameT">This looks like the last scene.</span>
+      <div class="cbtns"><button class="cbtn" id="btnKeep" type="button">Save anyway</button>
+        <button class="cbtn" id="btnDiscard" type="button">Discard, I will rearrange</button></div>
+    </div>
+    <p class="notice" id="notice" role="alert"></p>
+    <div class="mbtns">
+      <button class="mbtn mstart" id="btnStart" type="button">&#9654; Start</button>
+      <button class="mbtn mstop" id="btnStop" type="button" hidden>&#9632; STOP</button>
+    </div>
+    <p class="estop" id="estop">Real stop: the red E-stop on the robot tablet</p>
+    <!-- coverage: per tool, per pair, per category; every target can be changed -->
+    <section class="cov" aria-label="Coverage">
+      <h3>Coverage <small id="covFaces"></small></h3>
+      <ul class="warns" id="warns" hidden></ul>
+      <table class="covt"><thead><tr id="covHead"></tr></thead><tbody id="covBody"></tbody></table>
+      <p class="hmk">Pairs that overlapped (stack / through a ring): green = 3 or more</p>
+      <div class="hm" id="hm"></div>
+      <ul class="cats" id="cats" aria-label="Progress per category"></ul>
+      <button class="cbtn" id="btnRedo0" type="button" hidden>Redo step 0 (measure the tools again)</button>
+      <button class="cbtn" id="btnRedoCrop" type="button" hidden>Draw the tray area again</button>
+      <a class="clink" href="/usb" id="usbLink" hidden>Camera check (colour + depth)</a>
+    </section>
+  </section>
+
+  <section class="countdown" id="countdown" hidden role="alertdialog" aria-labelledby="cdText">
+    <div class="cd-text" id="cdText"><svg class="beep" aria-hidden="true"><use href="#i-beep"/></svg>Hands out of the tray</div>
+    <div class="cd-n" id="cdN">3</div>
+    <div class="cd-what" id="cdWhat">then: 3 pictures</div>
+    <button class="btn-cancel" id="btnCancel" type="button">Cancel</button>
+  </section>
+</div>
+<script src="/static/collect.js"></script>
+<script src="/static/overlap.js"></script>
+</body>
+</html>

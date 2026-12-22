@@ -1,0 +1,27 @@
+# Robot credentials - never commit
+robot/.env
+.env
+
+# Copies of the robot's files downloaded before deploys
+robot/backups/
+robot/known_hosts
+log_*.txt
+
+# Python
+__pycache__/
+*.pyc
+.venv*/
+
+# Local Claude Code settings and agent notes
+.claude/
+
+# Datasets and run-time output live in data/ (never in git; data/README.md says what is where)
+/data/*
+!/data/README.md
+
+# Model weights and zipped datasets (large, not source): models/<version>/*.pt
+*.pt
+models/*/dataset.zip
+
+# Installers (Intel RealSense SDK / Viewer)
+*.exe

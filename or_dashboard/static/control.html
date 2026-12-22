@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Control</title>
+<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/control.css">
+</head>
+<body>
+<div class="ctl" id="app">
+  <header class="bar" role="status" aria-live="polite" aria-label="Status">
+    <button class="st" type="button" id="st-robot" data-key="robot" aria-expanded="false">
+      <span class="dot"></span><span class="t">Robot</span><span class="v"></span>
+    </button>
+    <button class="st" type="button" id="st-camera" data-key="camera" aria-expanded="false">
+      <span class="dot"></span><span class="t">Camera</span><span class="v"></span><span class="dev" hidden>dev</span>
+    </button>
+    <div class="model-wrap">
+      <button class="st" type="button" id="st-model" data-key="model" aria-haspopup="true" aria-expanded="false" aria-controls="models">
+        <span class="dot"></span><span class="t">Model</span><span class="v"></span><span class="caret" aria-hidden="true"></span>
+      </button>
+      <div class="menu" id="models" hidden>
+        <p class="menu-h">Weights in <span id="models-dir"></span></p>
+        <ul id="models-list" role="listbox" aria-label="Model weights"></ul>
+        <p class="menu-msg" id="models-msg"></p>
+        <button type="button" class="link" id="model-info">Model details</button>
+      </div>
+    </div>
+    <nav class="links"><a href="/collect">Collect data</a></nav>
+  </header>
+  <section class="detail" id="detail" hidden></section>
+  <p class="banner warn" id="warn" hidden></p>
+  <p class="banner warn" id="calwarn" hidden></p>
+  <p class="banner bad" id="err" hidden></p>
+  <main class="stage">
+    <figure class="live">
+      <img id="video" alt="" aria-label="Live colour picture from the camera" src="/control/frame.jpg">
+      <svg id="over" aria-hidden="true"></svg>
+      <span class="recon" id="recon" hidden>reconnecting</span>
+      <span class="moving" id="moving" hidden>moving</span>
+      <p class="viewwarn" id="viewwarn" role="status" hidden></p>
+    </figure>
+    <aside class="side">
+      <section class="arm" id="arm" hidden aria-label="Arm controls">
+        <button type="button" class="stopbtn" id="arm-stop" hidden aria-label="STOP the arm (Space)">STOP<small>Space</small></button>
+        <p class="arm-status" id="arm-status" role="status" aria-live="polite" data-kind="ok">Ready</p>
+        <div class="arm-row">
+          <button type="button" class="arm-btn" id="arm-grip" disabled>Open</button>
+          <span class="arm-grip-state" id="arm-grip-state">gripper: unknown</span>
+        </div>
+        <div class="arm-row">
+          <button type="button" class="arm-btn" id="arm-home" disabled>Home</button>
+          <label class="arm-dz">Grasp height <input type="number" id="arm-dz" min="3" max="60" step="1" value="5" inputmode="numeric"> mm</label>
+        </div>
+      </section>
+      <section class="tally" aria-labelledby="count-h">
+        <h2 id="count-h">On the table <span class="updating" id="updating" hidden>updating</span></h2>
+        <p class="total"><span id="total">0</span><span class="unit" id="total-unit">tools</span></p>
+        <ul class="rows" id="rows" aria-live="polite"></ul>
+      </section>
+      <section class="thr">
+        <button type="button" class="thr-btn" id="thr-btn" aria-expanded="false" aria-controls="thr-panel">Thresholds</button>
+        <div class="thr-panel" id="thr-panel" hidden>
+          <p class="thr-note">A tool is drawn and counted only if its score is at least its slider.</p>
+          <div id="thr-sliders"></div>
+          <div class="thr-foot"><span class="thr-msg" id="thr-msg"></span><button type="button" id="thr-reset">Reset to 0.35</button></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+<script src="/static/control.js"></script>
+</body>
+</html>
