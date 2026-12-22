@@ -20,7 +20,7 @@ from or_dashboard.tests.test_arm_move import (CAPTURE_FULL, GOOD_SCRIPT, Base, F
                                               on_table, wait_until)
 from or_dashboard.tests.test_calib import INTR                   # noqa: E402
 
-PICK_SCRIPT = GOOD_SCRIPT + "-pick-put"
+PICK_SCRIPT = GOOD_SCRIPT + "-pick-put-rot"
 REF = [2.1774, 2.2573, -0.0857]
 T = np.array(hand_eye_doc()["T_base_cam"])
 TABLE_Z = -14.14
@@ -162,8 +162,8 @@ class Flow(Base):
 
     def test_a_click_on_a_tool_plans_a_pick_at_its_grasp_point_with_the_jaw_line(self):
         p = self.arm.plan(300, 150)
-        self.assertEqual((p["kind"], p["class"], p["allowed"], p["dz_mm"]), ("pick", "scissors", True, 5))
-        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#5#$")
+        self.assertEqual((p["kind"], p["class"], p["allowed"], p["dz_mm"]), ("pick", "scissors", True, 3))
+        self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#3#$")
         u, v = p["pixel"]
         self.assertTrue(self.tools[0].mask[int(round(v)), int(round(u))])         # the grasp pixel, not the click, inside the mask
         self.assertAlmostEqual(u, 319.5, delta=2.0)
@@ -190,15 +190,15 @@ class Flow(Base):
         self.run_plan(p)
         self.assertEqual(self.link.sent, [p["command"]])
 
-    def test_the_grasp_height_field_is_3_to_60_mm_and_5_by_default(self):
-        for ok in (3, 25, "60", "", None):
+    def test_the_grasp_height_field_is_1_to_60_mm_and_3_by_default(self):
+        for ok in (1, 2, 3, 25, "60", "", None):
             self.assertIn("PICK#", self.arm.plan(300, 150, dz_mm=ok)["command"])
-        self.assertTrue(self.arm.plan(300, 150, dz_mm="")["command"].endswith("#5#"))
+        self.assertTrue(self.arm.plan(300, 150, dz_mm="")["command"].endswith("#3#"))
         self.assertTrue(self.arm.plan(300, 150, dz_mm=25)["command"].endswith("#25#"))
-        for bad in (2, 61, 2.5, -5, "x"):
-            with self.assertRaisesRegex(AM.ArmError, "from 3 to 60"):
+        for bad in (-1, 0, 61, 2.5, -5, "x"):
+            with self.assertRaisesRegex(AM.ArmError, "from 1 to 60"):
                 self.arm.plan(300, 150, dz_mm=bad)
-        self.assertEqual(self.status(), "Grasp height must be 3 to 60 mm")
+            self.assertEqual(self.status(), "Grasp height must be 1 to 60 mm")
 
     def test_no_grasp_point_and_a_tool_along_the_jaws(self):
         self.tools = [det(bar(320, 240, 130, 110), "round box")]
@@ -332,7 +332,7 @@ class Http(ArmHttp):
 
     def test_the_page_sends_the_toggle_word_for_the_state_it_shows(self):
         js = self.req("GET", "/static/control.js")[1].decode()
-        for needle in ("jaw_px", "arm-dz", "/api/arm/gripper", 'closed === false ? "GRIP" : "RELEASE"'):
+        for needle in ("d.jaw", "d.pads", "d.axis", "d.contacts", "d.turn", "arm-dz", "/api/arm/gripper", 'closed === false ? "GRIP" : "RELEASE"'):
             self.assertIn(needle, js)
 
 

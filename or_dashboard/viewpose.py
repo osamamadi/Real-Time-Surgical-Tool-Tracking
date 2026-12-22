@@ -43,11 +43,40 @@ def pose_differs(A, B, mm, deg):
     return float(np.linalg.norm(A[:3, 3] - B[:3, 3])) > mm or angle_between(A[:3, :3], B[:3, :3]) > deg
 
 
-def tool_tilt_deg(flange, tcp_offset_m, ref_rotvec):
-    """How far the tool's orientation NOW is from the calibration's reference orientation (the robot refuses moves over 3 deg)."""
+def _rz(deg):
+    a = math.radians(deg)
+    return np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]])
+
+
+def _tool_R(flange, tcp_offset_m):
     from robot.tcp_offset import rotvec_to_matrix
-    R = flange[:3, :3] @ rotvec_to_matrix(list(tcp_offset_m[3:6]))
-    return angle_between(rotvec_to_matrix(ref_rotvec), R)
+    return flange[:3, :3] @ rotvec_to_matrix(list(tcp_offset_m[3:6]))
+
+
+def tool_tilt_deg(flange, tcp_offset_m, ref_rotvec, turn_deg=0.0):
+    """How far the tool's orientation NOW is from the reference orientation turned by `turn_deg` about the table normal
+    (0: the calibration's reference itself). The robot refuses moves over 3 deg."""
+    from robot.tcp_offset import rotvec_to_matrix
+    return angle_between(_rz(turn_deg) @ rotvec_to_matrix(ref_rotvec), _tool_R(flange, tcp_offset_m))
+
+
+def tool_turn_deg(flange, tcp_offset_m, ref_rotvec):
+    """How far the tool is turned NOW about the table normal, from the reference orientation (degrees, -180 ... 180, counter-clockwise)."""
+    from robot.tcp_offset import rotvec_to_matrix
+    R = _tool_R(flange, tcp_offset_m) @ rotvec_to_matrix(ref_rotvec).T
+    return math.degrees(math.atan2(R[1, 0] - R[0, 1], R[0, 0] + R[1, 1]))
+
+
+def turned_view_correction(turn_deg, tcp_err_mm):
+    """(dx, dy) mm to add to a target measured in a picture taken with the wrist turned by `turn_deg`.
+
+    The hand-eye calibration was made at the reference orientation by touching points with the fingertips, so it already contains the TCP
+    error b of THAT orientation: nothing to add at turn 0 (adding it there would apply the calibration twice). The camera turns with the
+    wrist, so with a turned wrist that built-in error turns too: the target comes out shifted by (I - Rz) b, undone here.
+    b = 0 (not measured) -> always (0, 0)."""
+    b = np.array([tcp_err_mm[0], tcp_err_mm[1], 0.0], float)
+    d = (_rz(turn_deg) - np.eye(3)) @ b
+    return float(d[0]), float(d[1])
 
 
 def flange_cam_from(doc):

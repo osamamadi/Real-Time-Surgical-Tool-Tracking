@@ -1,7 +1,7 @@
 # wait_cmd.script  -  first node in Robot Program (Program Loops Forever = ON)
 # v9: v7 plus MOVEABOVE#x#y# (x, y whole mm, base frame), LOWER and a NEW HOME (rise to TABLE_Z+100 mm if lower, then the capture pose
 # joints). The old HOME (back to the Eyes camera pose) is replaced: Eyes is not connected, so it could only answer "no_camera_pose".
-# v9 pick: PICK#x#y#dz# (whole mm, dz = grasp height above TABLE_Z, clamped 3..60) and PLACEAT#x#y# (put the held object down there).
+# v9 pick: PICK#x#y#dz# (whole mm, dz = grasp height above TABLE_Z, must be 1..60, refused otherwise) and PLACEAT#x#y# (put the held object down there).
 # HOME does not need the gripper (it is the way out); MOVEABOVE, LOWER, PICK and PLACEAT do. Every command is logged (textmsg) before it is looked at. STOP is NOT a command of this loop: it has its own socket and thread
 # (setup.script), so it works while the arm moves. Orientation is always REF; the PC cannot send one.
 # v7: v4 plus GRIP, RELEASE (Robotiq) and NUDGE#axis#mm# (axis x / y / z in the BASE frame, mm = -20..20, not 0).

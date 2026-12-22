@@ -39,7 +39,7 @@
       <img id="video" alt="" aria-label="Live colour picture from the camera" src="/control/frame.jpg">
       <svg id="over" aria-hidden="true"></svg>
       <span class="recon" id="recon" hidden>reconnecting</span>
-      <span class="moving" id="moving" hidden>moving</span>
+      <span class="movebadge" id="moving" role="status" hidden>Arm moving</span>
       <p class="viewwarn" id="viewwarn" role="status" hidden></p>
     </figure>
     <aside class="side">
@@ -52,8 +52,21 @@
         </div>
         <div class="arm-row">
           <button type="button" class="arm-btn" id="arm-home" disabled>Home</button>
-          <label class="arm-dz">Grasp height <input type="number" id="arm-dz" min="3" max="60" step="1" value="5" inputmode="numeric"> mm</label>
+          <label class="arm-dz">Grasp height <input type="number" id="arm-dz" min="1" max="60" step="1" value="3" inputmode="numeric"> mm</label>
         </div>
+        <p class="dz-note" id="dz-note" role="status"></p>
+      </section>
+      <section class="rot" id="rot" hidden aria-label="Tool orientation and turn">
+        <h2>Orientation <span class="rot-state" id="rot-state"></span></h2>
+        <dl class="rot-grid">
+          <dt>Tool axis</dt><dd id="rot-tool">-</dd>
+          <dt>Closing axis wanted</dt><dd id="rot-close">-</dd>
+          <dt>Planned turn</dt><dd id="rot-turn">-</dd>
+          <dt>Jaws will close along</dt><dd id="rot-jaw">-</dd>
+        </dl>
+        <p class="rot-why" id="rot-why"></p>
+        <ul class="rot-gates" id="rot-gates"></ul>
+        <p class="rot-legend"><i class="k-pad"></i> pads as the robot will really place them <i class="k-padwant"></i> pads with the turn (not used while blocked)</p>
       </section>
       <section class="tally" aria-labelledby="count-h">
         <h2 id="count-h">On the table <span class="updating" id="updating" hidden>updating</span></h2>

@@ -23,6 +23,19 @@ def countdown(kind, name=None, along=False):
     return text + " - lies along the jaws, may miss" if along and kind == "pick" else text
 
 
+def ring_refused(name, why):
+    """grasp_point.select's reject reason (technical) -> one plain sentence."""
+    w = why or ""
+    for part, text in (("has to be turned", "Turn the %s across the jaw line"),
+                       ("another tool is in the way", "The %s are blocked - move the tools apart"),
+                       ("no safe grasp", "No safe grasp on the %s - move or turn them"),
+                       ("no colour picture", "No picture to find the %s' rings"),
+                       ("ring end", "Can't tell which end of the %s has the rings - move them")):
+        if part in w:
+            return text % tool(name)
+    return "The %s are not clear enough to grasp - move them" % tool(name)
+
+
 def holding(name):
     return "Holding %s - click an empty spot to put it down" % tool(name)
 
@@ -34,11 +47,15 @@ def done(cmd, name=None):
 
 # (part of the robot's reply, what the page says, kind); the first match wins
 _ERRORS = (
+    ("rotation_disabled", "Gripper rotation is off on the robot", WARN),
+    ("rotation needs a newer", "The robot needs the new script - redeploy", BAD),
+    ("rotation_too_big", "Can't turn the gripper that far", WARN),
+    ("turn_", "Can't turn the gripper there - move the tool", WARN),                 # before "unreachable": turn_unreachable_turned
     ("no grasp point", "No grasp point - turn the tool across the jaw line", WARN),
     ("unreachable", "Out of reach", WARN),
     ("start_outside_box", "The arm is outside the work area - press Home", WARN),
     ("outside_box", "Outside the work area", WARN),
-    ("orientation_not_ref", "The gripper is tilted - press Home", WARN),
+    ("orientation_not_ref", "The gripper is turned or tilted - press Home", WARN),
     ("start_z_outside_limits", "The arm is outside its height limits - press Home", WARN),
     ("below_z_limit", "Too low for that - press Home", WARN),
     ("above_z_limit", "Too high for that - press Home", WARN),

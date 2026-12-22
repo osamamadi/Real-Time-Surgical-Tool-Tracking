@@ -147,14 +147,77 @@
     if (n) shape(svg, "rect", { x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1] }, "nodepth");
     if (reach.red) shape(svg, "path", { d: reach.red }, "reach");
   }
+  var refused = null;                                      // a refused plan stays on the picture for a moment: it shows WHY
   function armTarget(svg) {
-    if (!planInfo) return;
-    var p = planInfo.plan, u = p.pixel[0], v = p.pixel[1];
-    if (p.jaw_px) shape(svg, "line", { x1: p.jaw_px[0][0], y1: p.jaw_px[0][1], x2: p.jaw_px[1][0], y2: p.jaw_px[1][1] },
-                        "jawline" + (p.warnings && p.warnings.some(function (w) { return w.indexOf("ALONG") >= 0; }) ? " warn" : ""));
-    shape(svg, "circle", { cx: u, cy: v, r: 22 }, "target");
+    if (refused && performance.now() > refused.until) refused = null;
+    var p = planInfo ? planInfo.plan : (refused && refused.plan);
+    if (!p) { drawRot(null); return; }
+    drawPlan(svg, p.draw);
+    drawRot(p);
+    var u = p.pixel[0], v = p.pixel[1];
+    shape(svg, "circle", { cx: u, cy: v, r: 9 }, "target");
+    [[-15, 0, -5, 0], [5, 0, 15, 0], [0, -15, 0, -5], [0, 5, 0, 15]].forEach(function (d) {
+      shape(svg, "line", { x1: u + d[0], y1: v + d[1], x2: u + d[2], y2: v + d[3] }, "target");
+    });
+    if (!planInfo) return;                                 // the countdown sits beside the target, so fingertips and contacts stay visible
+    var x = u > 580 ? u - 34 : u + 34, y = v < 50 ? v + 34 : v - 34;
     var left = Math.max(1, Math.ceil(p.countdown_s - (performance.now() - planInfo.t0) / 1000));
-    shape(svg, "text", { x: u, y: v + 9 }, "count").textContent = String(left);
+    shape(svg, "circle", { cx: x, cy: y, r: 17 }, "badge");
+    shape(svg, "text", { x: x, y: y + 8 }, "count").textContent = String(left);
+  }
+  /* ---------- orientation panel: tool axis, wanted closing axis, planned turn, enabled / blocked and WHY (server: rotation_gate.py) ---------- */
+  function deg(v) { return v === null || v === undefined ? "-" : Math.round(v) + "\u00b0"; }
+  function drawRot(p) {
+    var r = p && p.rotation, box = $("rot");
+    box.hidden = !r || r.state === "n/a";
+    if (box.hidden) { return; }
+    var st = $("rot-state");
+    st.textContent = { blocked: "BLOCKED", enabled: "ENABLED", not_needed: "no turn needed" }[r.state] || r.state;
+    st.dataset.s = r.state;
+    $("rot-tool").textContent = deg(r.tool_deg) + (p.orient && p.orient.length_mm ? "  (" + Math.round(p.orient.length_mm) + " mm long)" : "");
+    $("rot-close").textContent = deg(r.closing_deg) + "  (tool + 90\u00b0, mod 180)";
+    $("rot-turn").textContent = r.tool_deg === null ? "-" : (r.planned_deg > 0 ? "+" : "") + r.planned_deg + "\u00b0 about the table normal" + (r.state === "blocked" ? "  (NOT sent)" : "");
+    $("rot-jaw").textContent = deg(r.jaw_after_deg) + (r.state === "blocked" ? "  if turned; now: " + deg(r.jaw_ref_deg) : "");
+    $("rot-why").textContent = r.reason || "";
+    $("rot-why").dataset.s = r.state;
+    var ul = $("rot-gates"); while (ul.firstChild) ul.removeChild(ul.firstChild);
+    r.gates.forEach(function (g) {
+      var li = el("li", g.ok === true ? "ok" : g.ok === false ? (g.intentional ? "off" : "bad") : "unk");
+      li.textContent = (g.ok === true ? "\u2713 " : g.ok === false ? "\u2717 " : "? ") + g.label + " - " + g.text;
+      ul.appendChild(li);
+    });
+  }
+  function dzBad() {                                         // the same rule as the server (grasp_height.py): whole mm, min ... max, never clamped here
+    var rg = (A && A.dz_range_mm) || [1, 60], t = $("arm-dz").value.trim(), v = Number(t);
+    if (t === "") return "";                                 // empty = the default, chosen by the server
+    if (!isFinite(v) || v !== Math.floor(v) || v < rg[0] || v > rg[1]) return "Grasp height must be " + rg[0] + " to " + rg[1] + " mm (whole number)";
+    return "";
+  }
+  function drawDz(p) {                                         // a refusal or an ambiguity note, never a silent change
+    var n = $("dz-note"), r = p && p.dz_report, bad = dzBad();
+    n.textContent = bad || (r && r.ambiguity) || "";
+    n.dataset.kind = n.textContent ? "warn" : "ok";
+  }
+  function line(svg, l, cls) { shape(svg, "line", { x1: l[0][0], y1: l[0][1], x2: l[1][0], y2: l[1][1] }, cls); }
+  function drawPlan(svg, d) {                              // one layer for every tool: what the server says the robot will really do
+    if (!d) return;
+    (d.pads_desired || []).forEach(function (q) { shape(svg, "polygon", { points: q.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "pad want"); });
+    if (d.tweezers) {                                          // joined end (square), tips (triangle), suggested grasp (cross)
+      var tw = d.tweezers;
+      if (tw.joined) shape(svg, "rect", { x: tw.joined[0] - 5, y: tw.joined[1] - 5, width: 10, height: 10 }, "twjoin");
+      if (tw.tip) shape(svg, "polygon", { points: (tw.tip[0] - 6) + "," + (tw.tip[1] + 5) + " " + (tw.tip[0] + 6) + "," + (tw.tip[1] + 5) + " " + tw.tip[0] + "," + (tw.tip[1] - 7) }, "twtip");
+      if (tw.grasp) shape(svg, "circle", { cx: tw.grasp[0], cy: tw.grasp[1], r: 4 }, "twgrasp");
+    }
+    (d.pads || []).forEach(function (q) { shape(svg, "polygon", { points: q.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "pad"); });
+    if (d.axis) line(svg, d.axis, "axis");
+    if (d.jaw) line(svg, d.jaw, "jawline" + (d.jaw_warn ? " warn" : ""));
+    (d.contacts || []).forEach(function (c) { shape(svg, "circle", { cx: c[0], cy: c[1], r: 3 }, "contact"); });
+    if (d.turn) shape(svg, "text", { x: Math.min(d.at[0] + 16, 470), y: Math.min(d.at[1] + 30, 470) }, "turnlab").textContent = d.turn;
+    if (d.dest) {                                          // where it will be put down, and how it will lie there
+      line(svg, [d.at, d.dest], "destpath");
+      if (d.dest_axis) line(svg, d.dest_axis, "destaxis");
+      shape(svg, "circle", { cx: d.dest[0], cy: d.dest[1], r: 12 }, "destmark");
+    }
   }
   function pictureXY(e) {                                    // the <img> letterboxes the 640x480 picture (object-fit: contain)
     var r = $("video").getBoundingClientRect(), w = (S && S.frame && S.frame.width) || 640, h = (S && S.frame && S.frame.height) || 480;
@@ -167,14 +230,19 @@
 
   document.querySelector(".live").addEventListener("click", function (e) {
     if (!A || !A.enabled) return;
-    if (A.moving || A.gripping || countingDown() || armBusy || (S && S.view && S.view.moving)) return;    // clicks are paused
+    if (A.moving || A.gripping || A.cycle || countingDown() || armBusy || (S && S.view && S.view.moving)) return;    // clicks are paused
     var xy = pictureXY(e);
     if (!xy) return;
-    armBusy = true; setStatus({ text: "Measuring...", kind: "busy" });
+    var badDz = dzBad(); if (badDz) { drawDz(null); setStatus({ text: badDz, kind: "warn" }); return; }          // nothing is sent with a bad height
+    armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" });
     armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value }).then(function (r) {
       armBusy = false;
       answered(r);
-      if (!r.ok || !r.plan || !r.plan.allowed) { planInfo = null; redraw(); return; }
+      if (!r.ok || !r.plan || !r.plan.allowed) {
+        planInfo = null;
+        if (r.ok && r.plan) { refused = { plan: r.plan, until: performance.now() + 3000 }; setTimeout(redraw, 3100); }
+        redraw(); return;
+      }
       planInfo = { plan: r.plan, t0: performance.now() };
       countTimer = setInterval(armTick, 100);
       armTick();
@@ -194,7 +262,7 @@
     });
   }
   function armStop() {
-    stopCount(); planInfo = null; redraw();
+    stopCount(); planInfo = null; refused = null; redraw();
     armPost("/api/arm/stop", {}).then(function (r) { answered(r, "STOP not sent - use the e-stop on the tablet"); });
   }
   $("arm-stop").addEventListener("click", armStop);
@@ -217,11 +285,14 @@
     var on = !!A;
     $("arm").hidden = !on; $("arm-stop").hidden = !on;
     if (!on) return;
-    var busy = !!A.moving || !!A.gripping || countingDown() || armBusy;
+    var busy = !!A.moving || !!A.gripping || !!A.cycle || countingDown() || armBusy;
     if (!armBusy) setStatus(A.status);
     var closed = A.gripper ? A.gripper.closed : null;
     $("arm-grip").textContent = closed === false ? "Close" : "Open";
     $("arm-grip-state").textContent = "gripper: " + (closed === null ? "unknown" : (closed ? "closed" : "open"));
+    var rg = A.dz_range_mm || [1, 60]; $("arm-dz").min = rg[0]; $("arm-dz").max = rg[1];
+    drawDz(planInfo ? planInfo.plan : (refused && refused.plan));
+    $("arm-dz").disabled = busy;                              // no height change while the arm moves; the camera stays visible
     $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     if (A.reach_key && A.reach_key !== reach.key) loadReach(A.reach_key);
@@ -310,6 +381,7 @@
     if (cam && !cam.ok) msgs.push("The camera is not streaming.");
     var view = s.view || {};
     $("moving").hidden = !view.moving;
+    document.querySelector("figure.live").classList.toggle("is-moving", !!view.moving);
     var note = !s.frame.seq ? "Waiting for the camera" : (view.moving ? "" : view.warning || "");
     $("viewwarn").hidden = !note; $("viewwarn").textContent = note;
     $("err").hidden = !msgs.length; $("err").textContent = msgs.join("  ");

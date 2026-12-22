@@ -161,15 +161,16 @@ def read_local_scripts(src=None):
         files[name] = data
     # URScript static check (balanced if/while/def ... end, colons, known functions): a syntax error stops Play
     # on the tablet, so it must stop the deploy here instead (18 Nov: two missing 'end's in setup.script v4).
-    from urscript_check import check_text, defined_names
+    from urscript_check import check_text, defined_args, defined_names
     problems = []
-    defs, thr = set(), set()
+    defs, thr, nargs = set(), set(), {}
     for data in files.values():                         # functions / threads of setup.script are called from the other files
+        nargs.update(defined_args(data.decode("utf-8", "replace")))
         d, th = defined_names(data.decode("utf-8", "replace"))
         defs |= d
         thr |= th
     for name, data in files.items():
-        problems += check_text(name, data.decode("utf-8", "replace"), defs, thr)
+        problems += check_text(name, data.decode("utf-8", "replace"), defs, thr, nargs)
     if problems:
         raise Stop("URScript check failed:\n    " + "\n    ".join(problems))
     notes.append("URScript check OK")

@@ -24,7 +24,7 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-OK_VERSION = "v4-monitor-robotiq-move-pick-put"
+OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1"
 
 
 class Rig(ScriptRobot):
@@ -124,7 +124,7 @@ class Limits(unittest.TestCase):
         with open(os.path.join(V9, "setup.script"), encoding="utf-8") as fh:
             text = fh.read()
         for needle in ("global V_MOVE    = 0.10", "global A_MOVE    = 0.3", "global V_CAP     = 0.15", "global V_SLOW    = 0.02",
-                       "global DZ_SLOW   = 0.030", "global JV_HOME   = 0.3", "global DZ_PICK_MIN = 0.003", "global DZ_PICK_MAX = 0.060",
+                       "global DZ_SLOW   = 0.030", "global JV_HOME   = 0.3", "global DZ_PICK_MIN = 0.001", "global DZ_PICK_MAX = 0.060",
                        "global DZ_LIFT   = 0.050", "global F_LIMIT   = 15.0", "global RQ_MISS_POS = 225",
                        "global DZ_ABOVE  = 0.100", "global DZ_LOW    = 0.020", "global XY_TOL"):
             self.assertIn(needle, text)
@@ -397,14 +397,17 @@ class Home(unittest.TestCase):
         self.assertEqual([round(v, 5) for v in up[2][:3]], [-0.3, 0.1, round(Z_ABOVE, 5)])
         self.assertEqual(r.says().count("OK HOME"), 1)
 
-    def test_wrist_3_takes_the_turn_closest_to_where_it_is_no_full_turns(self):
-        for bias, want in ((0.0, CAP_Q[5]), (2 * math.pi, CAP_Q[5] + 2 * math.pi), (-2 * math.pi, CAP_Q[5] - 2 * math.pi), (0.4, CAP_Q[5])):
+    def test_wrist_3_always_returns_to_the_capture_turn_the_other_joints_take_the_nearest(self):
+        for bias in (0.0, -2 * math.pi, 0.4, -3.2):                 # -3.2: nearer to the capture angle MINUS a turn: still the capture turn
             r = Rig(["HOME"])
             r.joint_bias[5] += bias
             r.run()
             self.assertEqual(r.says()[-1].split()[0:2], ["OK", "HOME"], bias)
-            self.assertAlmostEqual(r.joint_moves[-1][5], want, places=5, msg=bias)
-            self.assertLess(abs(r.joint_moves[-1][5] - (CAP_Q[5] + bias)), math.pi + 1e-6, bias)
+            self.assertAlmostEqual(r.joint_moves[-1][5], CAP_Q[5], places=5, msg=bias)
+        r = Rig(["HOME"])
+        r.joint_bias[0] += 2 * math.pi                              # the base a full turn away: the same pose, taken as it is
+        r.run()
+        self.assertAlmostEqual(r.joint_moves[-1][0], CAP_Q[0] + 2 * math.pi, places=5)
 
     def test_home_refuses_a_joint_path_that_dips_toward_the_table(self):
         class LowRig(Rig):
@@ -619,7 +622,8 @@ class NotUrscript(unittest.TestCase):
                 "taught_q", "pick_reachable", "pick_line_ok", "pick_check", "pick_up", "pick_sequence", "pick_test", "gripper_do", "rq_read",
                 "arm_halt", "arm_run", "gripper_ready", "tcp_ok", "plan_above", "why_unreachable", "arm_pre", "mv_limit", "mv_line", "ref_dev", "dig", "parse_xy", "near_turn",
                 "do_moveabove", "do_lower", "do_home", "stop_thread", "motion_thread", "force_thread", "gripper_run", "gripper_holding",
-                "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above", "rep_tail", "descend", "pick_run", "do_pick", "do_place_at", "home_error", "joints_text"}
+                "cmd_begin", "parse_nums", "with_z", "add_leg", "add_down", "find_above", "rep_tail", "descend", "pick_run", "do_pick", "do_place_at", "home_error", "joints_text",
+                "orient_dev", "at_turn", "mv_follow", "follow_path", "follow_back", "add_back", "turn_count", "add_turns"}
         kw = {"if", "elif", "while", "p", "and", "or", "not"}
         self.assertEqual(sorted(used - BUILTINS - ours - kw), [])
         for real in ("stopl", "get_tcp_offset", "get_inverse_kin", "get_forward_kin", "get_inverse_kin_has_solution", "textmsg", "sync", "socket_read_string"):

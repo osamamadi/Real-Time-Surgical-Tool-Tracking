@@ -28,6 +28,12 @@ HAND_EYE = os.path.join(REPO, "data", "calib", "hand_eye.json")
 SETUP = os.path.join(REPO, "robot", "versions", "v9", "setup.script")
 CAPTURE = os.path.join(REPO, "data", "calib", "capture_pose.json")
 SAME_POSE_DEG = 0.01
+# Grasp height (PICK#x#y#dz#): whole mm above TABLE_Z. ONE source for the PC, the guard and the tests; setup.script DZ_PICK_MIN / DZ_PICK_MAX
+# must equal these (test_pick_v9 checks it). Min 1 mm = the clearance measured in the lab on 22 Dec 2026 (0 mm is NOT acceptable).
+PICK_DZ_MIN_MM = 1
+PICK_DZ_MAX_MM = 60
+PICK_DZ_DEFAULT_MM = 3
+PICK_DZ_OLD_MIN_MM = 3      # a script WITHOUT "-dz1" in its version clamps anything lower up to 3: the PC must not send 1 or 2 to it
 MARGIN_MM = 30.0
 BEGIN = "# BEGIN HAND_EYE CONSTANTS"
 END = "# END HAND_EYE CONSTANTS"
@@ -66,6 +72,22 @@ def constants(doc, margin_mm=MARGIN_MM, capture=None):
             "box_m": {"x_lo": round(lo(min(xs) - margin_mm) / 1000.0, 4), "x_hi": round(hi(max(xs) + margin_mm) / 1000.0, 4),
                       "y_lo": round(lo(min(ys) - margin_mm) / 1000.0, 4), "y_hi": round(hi(max(ys) + margin_mm) / 1000.0, 4)},
             "capture_q_rad": [round(v, 8) for v in q], "tcp_off_m": [round(v / 1000.0, 5) for v in tcp], "saved": doc.get("saved")}
+
+
+def script_value(name, default, path=SETUP):
+    """The number a `global NAME = ...` line of the robot script sets (the PC reads limits there so the two can never disagree)."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            m = re.search(r"^global %s\s*=\s*(-?\d+(?:\.\d+)?(?:[eE]-?\d+)?)" % name, f.read(), re.M)
+    except OSError:
+        m = None
+    return float(m.group(1)) if m else default
+
+
+def tcp_error_m(path=SETUP):
+    """(TCP_ERR_X, TCP_ERR_Y) of the robot script, in metres: (real jaw centre) - (TCP point) in the REF orientation. 0 = not measured.
+    ONE source: the robot uses it for turned picks / put-downs, the PC for pictures taken with a turned wrist."""
+    return script_value("TCP_ERR_X", 0.0, path), script_value("TCP_ERR_Y", 0.0, path)
 
 
 def block(c):

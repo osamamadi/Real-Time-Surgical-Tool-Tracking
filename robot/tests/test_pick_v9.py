@@ -61,16 +61,25 @@ class Pick(unittest.TestCase):
         r.run()
         self.assertTrue(r.says()[0].startswith("OK PICK pos=224"), r.says())
 
-    def test_the_grasp_height_is_clamped_to_3_and_60_mm_on_the_robot(self):
-        for dz, z, note in ((1, TABLE_Z + 0.003, " dz=3 dz_clamped_from=1"), (100, TABLE_Z + 0.060, " dz=60 dz_clamped_from=100"),
-                            (25, TABLE_Z + 0.025, " dz=25")):
+    def test_the_grasp_height_is_1_to_60_mm_on_the_robot_and_anything_else_is_refused_not_clamped(self):
+        for dz in (1, 2, 3, 10, 25, 60):
             r = pick_rig("PICK#-300#100#%d#" % dz)
             r.run()
-            self.assertEqual(r.says(), ["OK PICK pos=153 z=%.6g%s held=1" % (z * 1000, note)], dz)
-            self.assertAlmostEqual(min(m[2][2] for m in r.moves), z, places=6)
-        r = pick_rig("PICK#-300#100#0#")                                          # never lower than TABLE_Z + 3 mm
-        r.run()
-        self.assertGreaterEqual(min(m[2][2] for m in r.moves), TABLE_Z + 0.003 - 1e-9)
+            self.assertEqual(r.says(), ["OK PICK pos=153 z=%.6g dz=%d held=1" % ((TABLE_Z + dz / 1000.0) * 1000, dz)], dz)
+            self.assertAlmostEqual(min(m[2][2] for m in r.moves), TABLE_Z + dz / 1000.0, places=6)
+        for dz in (0, 61, 100):
+            r = pick_rig("PICK#-300#100#%d#" % dz)
+            r.run()
+            self.assertEqual(r.says(), ["ERR PICK dz_out_of_range (grasp height must be 1 to 60 mm, got %d)" % dz], dz)
+            self.assertEqual((r.moves, r.gripper.sets), ([], []), dz)                 # nothing moved, nothing opened
+
+    def test_the_script_floor_is_the_python_constant(self):
+        from robot import motion_constants as MC
+        import re
+        text = open(os.path.join(REPO, "robot", "versions", "v9", "setup.script"), encoding="utf-8").read()
+        self.assertAlmostEqual(float(re.search(r"global DZ_PICK_MIN = ([0-9.]+)", text).group(1)), MC.PICK_DZ_MIN_MM / 1000.0)
+        self.assertAlmostEqual(float(re.search(r"global DZ_PICK_MAX = ([0-9.]+)", text).group(1)), MC.PICK_DZ_MAX_MM / 1000.0)
+        self.assertIn("-dz1", re.search(r'global VERSION = "([^"]+)"', text).group(1))
 
     def test_nothing_opens_or_moves_when_a_check_fails(self):
         cases = [("PICK#-100#100#10#", "ERR PICK outside_box"), ("PICK#-300#100#10", "ERR PICK bad_arguments"),
@@ -285,10 +294,14 @@ class Speeds(unittest.TestCase):
         for cmd in ("PICK#-300#100#10#", "PICK#-300#100#3#", "PLACEAT#-300#100#"):
             self.assertTrue(is_allowed(cmd, allow_motion=True), cmd)
             self.assertFalse(is_allowed(cmd), cmd)
-        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#", "PICK", "PLACE", "PLACE#1#", "PLACEAT", "PLACEAT#1#",
-                    "PLACEAT#1#2#3#", "pick#1#2#3#",
+        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#5#", "PICK#1#2#3#1000#", "PICK#1#2#3#--4#", "PICK#1#2#3#4", "PICK", "PLACE", "PLACE#1#", "PLACEAT", "PLACEAT#1#",
+                    "PLACEAT#1#2#3#4#", "PLACEAT#1#2#3", "PLACEAT#1#2#1000#", "pick#1#2#3#",
                     "PICK#-300#100#10#REF", "PICK#-300#100#1000#"):
             self.assertFalse(is_allowed(cmd, allow_motion=True), cmd)
+        for cmd in ("PICK#-300#100#10#90#", "PICK#-300#100#10#-45#", "PICK#-300#100#10#0#", "PLACEAT#-300#100#90#", "PLACEAT#-300#100#-45#"):   # the optional turn: whole degrees, 3 digits at most
+            self.assertTrue(is_allowed(cmd, allow_motion=True), cmd)
+            self.assertFalse(is_allowed(cmd), cmd)
+            self.assertFalse(is_allowed(cmd, allow_arm=True), cmd)
 
 
 if __name__ == "__main__":
