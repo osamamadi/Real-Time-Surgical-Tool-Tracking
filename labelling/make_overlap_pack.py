@@ -81,9 +81,9 @@ def coco_annotations(pre, x0, y0, w, h, image_id, first_id):
     return out
 
 
-def pack(day_dir, out=None):
-    """Write the pack zip of one day folder -> (path of the zip, number of pictures)."""
-    shots = shots_of(day_dir)
+def pack(day_dir, out=None, scenes=None):
+    """Write the pack zip of one day folder -> (path of the zip, number of pictures). scenes: only these scene numbers."""
+    shots = [s for s in shots_of(day_dir) if scenes is None or s[1]["scene"] in scenes]
     if not shots:
         raise ValueError("no shots in %s" % day_dir)
     day = os.path.basename(os.path.normpath(day_dir))
