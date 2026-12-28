@@ -32,7 +32,26 @@ def joints_deg(script=SCRIPT):
         q = [math.degrees(float(v)) for v in m.group(1).split(",")]
     except (OSError, AttributeError, ValueError):
         return None
-    return q if len(q) == 6 else None
+    return wound(q, script) if len(q) == 6 else None
+
+
+def w3_back(script=SCRIPT):
+    """W3_BACK of the robot script: True = wrist 3 of all stored poses is one full turn less (docs/V12_CONTRACT.md, section 7)."""
+    try:
+        with open(script, encoding="utf-8") as f:
+            return re.search(r"^global W3_BACK\s*=\s*True\b", f.read(), re.M) is not None
+    except OSError:
+        return False
+
+
+def wound(q_deg, script=SCRIPT):
+    """A stored pose's joints (deg) as the robot really goes to them. The pictures and the pose checks do not care, the wrist's travel does."""
+    return list(q_deg[:5]) + [q_deg[5] - 360.0] if w3_back(script) else list(q_deg)
+
+
+def turn_off(q_deg, pose_deg):
+    """True when wrist 3 stands a whole turn away from the stored pose (after W3_BACK was switched): only HOME winds it back."""
+    return q_deg is not None and pose_deg is not None and abs(q_deg[5] - pose_deg[5]) > 180.0
 
 
 def near(q_deg, pose_deg, tol):

@@ -68,6 +68,31 @@ def _same_side(q, q0):
     return _out(q) * _out(q0) > 0 and wrap(q[2]) * wrap(q0[2]) > 0 and wrap(q[4]) * wrap(q0[4]) > 0
 
 
+def _ik(K, T_flange, near):
+    """The solution nearest `near` (every joint by whole turns to the nearest value), or None: as the robot's own kinematics answers."""
+    near = np.asarray(near, float)
+    every = [near + (q - near + math.pi) % (2.0 * math.pi) - math.pi for q in K.closed_form(T_flange)]
+    return min(every, key=lambda q: float(np.linalg.norm(q - near)), default=None)
+
+
+def carry(q_above, q_tray, hang_mm, table_z_mm, tcp_offset_mm=(25.0, 0.0, 200.0), c=None):
+    """The joint move from above a picked table tool straight to TRAY (VIEW#3# after a PICKG; the script's carry_check). q_*: joints (rad).
+    -> {"ok", "why", "w3_turn_deg", "clearance_mm"}"""
+    c = c or constants()
+    a, b = np.asarray(q_above, float), np.asarray(q_tray, float)
+    out = {"ok": False, "why": "", "w3_turn_deg": round(math.degrees(b[5] - a[5]), 1), "clearance_mm": None}
+    if abs(b[5] - a[5]) > c["W3_MAX"]:
+        return dict(out, why=WRIST)
+    if not (_out(a) * _out(b) > 0 and a[2] * b[2] > 0 and a[4] * b[4] > 0):
+        return dict(out, why=REACH + " (other arm side)")
+    line, off = [a + (b - a) * k / SAMPLES for k in range(SAMPLES + 1)], _offset(tcp_offset_mm)
+    if max(float(np.max(np.abs(q))) for q in line) > c["J_LIM"]:
+        return dict(out, why=LIMIT)
+    low = min(_lowest(q, off, hang_mm / 1000.0, c["JP_R_HELD"]) for q in line) - table_z_mm / 1000.0 - c["TRAY_RIM"]
+    out["clearance_mm"] = round(1000.0 * low, 1)
+    return dict(out, ok=low >= c["JP_CLEAR"], why="" if low >= c["JP_CLEAR"] else TOO_LOW)
+
+
 def _lowest(q, off, hang_m, radius_m):
     """The lowest point (base z, m) of what hangs from the flange with these joints: the fingertips / held tool of a tilted tool."""
     T = flange_pose(q) @ off
@@ -106,13 +131,10 @@ def check(q_now, ref_rotvec, xy_mm, deg, table_z_mm, kind, dz_mm=None, held_dz_m
     # the seed: the joints it stands in, the wrist already turned (else the solver may end on the arm's other side, contract section 3)
     seed = q0.copy()
     seed[5] += float(matrix_to_rotvec(flange_pose(q0)[:3, :3].T @ R_to)[2])
-    seed[5] = _nearest_turn(seed[5], q0[5], c["J_LIM"])
     q1 = height = None
     h = c["DZ_ABOVE"]
     while h >= c["TRAY_UP"] - 1e-9 and q1 is None:
-        q, ok = K.solve(flange_at(table + h), seed)
-        if ok:
-            q1, height = np.array(q, float), h
+        q1, height = _ik(K, flange_at(table + h), seed), h
         h -= c["DZ_STEP"]
     if q1 is None:
         return no(REACH, "no solution above x %.0f y %.0f mm turned %+.0f deg" % (xy_mm[0], xy_mm[1], deg))
@@ -122,10 +144,10 @@ def check(q_now, ref_rotvec, xy_mm, deg, table_z_mm, kind, dz_mm=None, held_dz_m
     q1[5] = w3
     out.update(w3_to_deg=round(math.degrees(w3), 1), w3_turn_deg=round(math.degrees(w3 - q0[5]), 1), height_mm=round(1000.0 * height),
                q_above_deg=[round(math.degrees(v), 2) for v in q1])
-    if not _same_side(q1, q0):
-        return no(REACH, "(other arm side)")
     if abs(w3 - q0[5]) > c["W3_MAX"]:
         return no(WRIST, "wrist 3 would turn %.0f deg (limit %.0f)" % (math.degrees(w3 - q0[5]), math.degrees(c["W3_MAX"])))
+    if not _same_side(q1, q0):
+        return no(REACH, "(other arm side)")
 
     empty, holding = (0.0, c["JP_R_OPEN"]), (max(0.0, float((dz_mm if kind == "pick" else held_dz_mm) or 0.0)) / 1000.0, c["JP_R_HELD"])
     ways = {"pick": (empty, holding), "place": (holding, empty)}.get(kind, (empty, empty))
@@ -146,8 +168,10 @@ def check(q_now, ref_rotvec, xy_mm, deg, table_z_mm, kind, dz_mm=None, held_dz_m
     steps = max(2, int(math.ceil((table + height - end) / STEP_M)))
     q = q1
     for k in range(1, steps + 1):
-        qn, ok = K.solve(flange_at(table + height + (end - table - height) * k / steps), q)
-        if not ok or float(np.max(np.abs(qn - q))) > c["J_STEP"]:
+        qn = _ik(K, flange_at(table + height + (end - table - height) * k / steps), q)
+        if qn is not None:
+            qn[5] = _nearest_turn(qn[5], q[5])
+        if qn is None or float(np.max(np.abs(qn - q))) > c["J_STEP"]:
             return no(REACH, "the straight way down cannot be followed")
         if float(np.max(np.abs(qn))) > c["J_LIM"]:
             return no(LIMIT, "a joint would pass its limit on the way down")

@@ -57,8 +57,11 @@ from .camera.pose_gate import joint_diff
 
 STOP_PORT = 50008
 COUNTDOWN_S = 2.0                # the target is shown this long (STOP cancels) before anything is sent
+TURN_STEP_DEG, TURN_MAX_DEG = 5, 90      # the round box: how the fingers are turned when there is no room the way they stand
+OVER_HOME = "Too far out to go straight to the tray - goes over Home"
 PLAN_TTL_S = 30.0                # a plan nobody confirmed is forgotten after this
 FRESH_S = 2.0                    # camera alive = the newest still picture is younger than this
+ROT_PICK_MAX = 180               # as the robot script: the largest turn a pick may ask for
 ROT_PUT_MAX = 270                # as the robot script: the largest turn a put-down may ask for
 NO_REPLY_S = 5.0                 # the robot says nothing at all after a command (not even STEP): the page goes back to idle and STOP is sent
 MOVE_SILENCE_S = 30.0            # a move may take as long as it takes (low speed slider); the robot must not be silent longer than this
@@ -70,6 +73,7 @@ NEEDS_DZ1 = "-dz1"               # ... and this for a grasp height below 3 mm: o
 NEEDS_ROT = "-rot"               # ... and this for anything with a turned gripper
 NEEDS_CARRY = "-tray"            # ... this for going to TRAY while holding something ...
 NEEDS_OPEN = "-open1"            # ... this for opening the fingers only partly on the table (PICKG / PLACEATG) ...
+NEEDS_SHORT = "-short1"          # ... this for going from above a picked tool straight to TRAY ...
 NEEDS_TRAY = "-tray2"            # ... and this for working in the tray (script v12: straight from TRAY, no HOME)
 from . import finger_fit as FF
 from . import grasp_height as GH
@@ -266,6 +270,20 @@ class StopChannel:
 # ------------------------------------------------------------------------------------------------------------------ the app
 def _deg_of(d):
     return math.degrees(math.atan2(float(d[1]), float(d[0])))
+
+
+def _turned(d, deg):
+    a = math.radians(deg)
+    return np.array([math.cos(a) * d[0] - math.sin(a) * d[1], math.sin(a) * d[0] + math.cos(a) * d[1]])
+
+
+def _both_ways(step, most):
+    """step, -step, 2 step, -2 step ... up to most"""
+    return [s * k for k in range(step, most + 1, step) for s in (1, -1)]
+
+
+def name_of(det, held):
+    return det.class_name if det is not None else held
 
 
 class ArmMove:
@@ -576,10 +594,16 @@ class ArmMove:
                 self._refuse("No robot position - targets need the robot", "no joint positions at the tray", P.BAD)
             now_turn = int(round(TP.turn_deg(q_path, lim["ref_rotvec"])))
         arm_turn = 0 if tray else self._pose_or_refuse(lim, f, held.get("rot", 0))
+        if self.sequences and TR.turn_off(None if q_path is None else [math.degrees(v) for v in q_path], TR.joints_deg() if tray else self.home_deg()):
+            self._refuse("Press Home first", "wrist 3 stands a whole turn away from the stored pose (W3_BACK was switched): HOME winds it back")
         cfg, cfg_err = G.settings(self.grasp_path)
         ocfg, ocfg_err = O.settings(self.orient_path)
+        base_turn = now_turn if tray else 0                         # the gripper's turn when nothing asks for another one
+        boxed = name_of(det, self.held_name if kind == "place" else None) == "round box"        # never turned for its own sake
         try:
             jaw = G.jaw_direction(lim["ref_rotvec"], cfg["jaw_axis"])
+            if base_turn:
+                jaw = _turned(jaw, base_turn)
         except ValueError as e:
             self._refuse("Gripper setting is wrong - see the log", str(e), P.BAD)
         extra = {"kind": kind}
@@ -600,7 +624,11 @@ class ArmMove:
             shape = GP.largest_blob(det.mask)                    # a mask may carry bits of a neighbour: ONE shape for the axis (and the rings)
             cut = self._cut_off(det.mask, f, w, h)
             ax = O.tool_axis(shape, T, intr, lim["table_z_mm"])                    # the tool's long axis in the BASE frame, from THIS view
-            turned_jaw = O.target_jaw(lim["ref_rotvec"], cfg["jaw_axis"], ax) if ocfg["rotate"] else None     # None: the fixed REF jaw line
+            turned_jaw = None                                    # None: the jaw line as the gripper stands (HOME: REF)
+            if ocfg["rotate"] and ax["reliable"] and not boxed:
+                turned_jaw = O.target_jaw(lim["ref_rotvec"], cfg["jaw_axis"], ax)
+                if turned_jaw is None:                             # (across it at REF)
+                    turned_jaw = G.jaw_direction(lim["ref_rotvec"], cfg["jaw_axis"])
             ys, xs = det.mask.nonzero()
             cu, cv = float(xs.mean()), float(ys.mean())
             jpx, ppm = G.jaw_in_picture(cu, cv, T, intr, lim["table_z_mm"], jaw if turned_jaw is None else turned_jaw)
@@ -641,6 +669,16 @@ class ArmMove:
             fit = FF.fit_pick(name, shape, [d for d in dets if d is not det], T, intr, lim["table_z_mm"], _deg_of(jaw if turned_jaw is None else turned_jaw), g,
                               color=getattr(f, "color", None), walls=area, keepout=TR.footprint(self._tray_file()),
                               class_info={"tweezers": extra.get("tweezers"), "axis_px": axis_px, "cut": bool(cut)})
+            if boxed and not fit["ok"] and ocfg["rotate"]:              # no room the way the fingers stand: the smallest turn that fits
+                for k in _both_ways(TURN_STEP_DEG, TURN_MAX_DEG):
+                    line = _turned(jaw, k)
+                    jpx_, ppm_ = G.jaw_in_picture(cu, cv, T, intr, lim["table_z_mm"], line)
+                    g_ = G.grasp_point(det.mask, jpx_, ppm_, cfg["min_width_mm"], cfg["max_width_mm"])
+                    fit_ = FF.fit_pick(name, shape, [d for d in dets if d is not det], T, intr, lim["table_z_mm"], _deg_of(line), g_, color=getattr(f, "color", None),
+                                       walls=area, keepout=TR.footprint(self._tray_file()), class_info={"cut": bool(cut)})
+                    if fit_["ok"]:
+                        fit, g, base_turn = fit_, g_, base_turn + k
+                        break
             extra.update({k: fit.get(k) for k in ("g", "m", "opening_mm", "clearance_mm", "moved_along_mm", "shift_mm", "neighbour")})
             u, v = (cu, cv) if fit["u"] is None else (fit["u"], fit["v"])
             if not fit["ok"]:
@@ -683,103 +721,98 @@ class ArmMove:
             refused, sentence = "x %d, y %d mm is out of reach (reach map)" % (x_mm, y_mm), "Out of reach"
 
         # ---- the gripper's turn, then the FINAL position + orientation checked along the whole path from the arm's live joints
-        orient = None
+        orient = way = None
+        if kind == "pick":                                         # how it will hang from the fingers (for the put-down and its preview)
+            extra["shape"] = TR.shape_of(shape, T, intr, lim["table_z_mm"], u, v)
+            extra["heading_deg"] = TR.heading_deg(name, shape, T, intr, lim["table_z_mm"], ring, extra.get("tweezers"))
         if kind == "pick" and not refused:
+            theta = O.turn_for(ax, O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"])) if ocfg["rotate"] and ax["reliable"] and not boxed else base_turn
+            way = self._pick_way(tray, q_path, lim, table_z, (x_mm, y_mm), extra["dz_mm"], theta, name, extra["heading_deg"], ocfg, cfg)
             orient = O.plan(shape, T, intr, lim["table_z_mm"], lim["ref_rotvec"], cfg["jaw_axis"], cfg["opening_mm"], (x_mm, y_mm), extra["dz_mm"],
-                            q_path, ocfg, ax)
-            if tray and orient["rotate"] and orient["reliable"]:     # the tray's path is another one: checked below
-                turn_ = int(orient.get("theta0_deg") or 0)
-                orient = dict(orient, rot_deg=turn_, applied=turn_ != 0, refused="", note="")
+                            q_path, dict(ocfg, rotate=False) if boxed else ocfg, ax, way=way if ocfg["rotate"] else None)
+            if way["deg"] is None:
+                refused, sentence = way["why"], way["sentence"]
+                if theta and not tray:
+                    refused = "the jaws must turn %+d deg to close across the tool, but %s" % (theta, refused)
+            elif ocfg["rotate"] or tray:                          # (also when the tool's axis did not decide it: the round box, the tray)
+                orient = dict(orient, rot_deg=way["deg"], applied=way["deg"] != 0)
             if orient["applied"]:
                 warnings[:] = [w for w in warnings if "ALONG" not in w]           # the jaws will be turned across it
-            elif orient["rotate"] and not orient["reliable"]:
-                warnings.append("orientation not used (%s): the jaws stay in the REF orientation" % orient["reason"])
-            if orient["note"]:
-                warnings.append(orient["note"])
-            if orient["rotate"] and orient["refused"]:
-                refused, sentence = orient["refused"], "Can't turn the gripper there - move the tool"
-            elif ring is not None and orient["applied"]:       # the point was judged across exactly the line the fingers will close on
+            if orient["rotate"] and not orient["reliable"]:
+                warnings.append("orientation not used (%s): the jaws stay as they are" % orient["reason"])
+            if ring is not None and orient["applied"] and orient["reliable"] and not refused:       # the point was judged across exactly the line the fingers will close on
                 final = G.jaw_in_picture(u, v, T, intr, lim["table_z_mm"], np.array([math.cos(math.radians(orient["jaw_ref_deg"] + orient["rot_deg"])),
                                                                                     math.sin(math.radians(orient["jaw_ref_deg"] + orient["rot_deg"]))]))[0]
                 if abs(float(final[0] * jpx[1] - final[1] * jpx[0])) > math.sin(math.radians(0.6)):
                     refused, sentence = "the final jaw line differs from the one the grasp point was judged on", "Something went wrong - see the log"
         rot = orient["rot_deg"] if (orient and orient["applied"]) else 0
         rotation = RG.report(orient, rotate_file, cfg["jaw_axis_verified"], RG.robot_rotate_ok_in_source()) if kind == "pick" else None
-        turn_to = held.get("rot", 0) if kind == "place" else rot
-        if tray and kind == "place":                             # with Flip 180: the other way round
-            turn_to = int(TR.wrap180(held.get("rot", 0) + turn))
-        elif tray and kind == "move":                            # the empty test: the fingers as they are, only the arm moves
-            turn_to = now_turn
-        straight = kind == "place" and bool(ocfg["rotate"])          # put down straight, however it lay when it was picked
-        other_end = set()                                             # the turns that leave the handles at the other end
-        if straight:
-            jaw_ref = O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], 0)
-            picked = held.get("rot", 0)
-            heading = held.get("heading_deg")
-            lies = TR.lies_deg(jaw_ref, picked, heading)
-            if name == "round box":
-                first, second = [picked, picked + 180, picked + 90, picked - 90], []          # nothing to straighten
-            else:
-                tray_angle = TR.angle_of_tray(self._tray_file()) if tray else None
-                seen = T if tray else lim["T"]                          # on the table: up-down as in the HOME picture
-                want = int(round(TR.wrap180(TR.up_deg(seen, intr, lim["table_z_mm"], tray_angle) - lies + picked)))
-                first, second = [want], [int(TR.wrap180(want + 180))]
-                if turn:                                         # Flip 180: handles at the top
-                    first, second = second, first
-        path = None                                                   # the tray's joint move as tray_path.check() found it
-        if not refused:
-            dz_ = extra.get("dz_mm") if kind == "pick" else max(held.get("dz") or 0, GH.PUT_MIN_MM) if kind == "place" else None
-            if tray:
-                # a pick may close either way round (the fingers are the same); a put-down never changes ends by itself
-                turns = first if straight else [turn_to, turn_to + 180] if kind == "pick" else [turn_to]
-                path = self._tray_path(q_path, lim, table_z, kind, (x_mm, y_mm), turns, dz_, held)
-                if path["ok"]:
-                    turn_to = path["turn_deg"]
-                else:
-                    refused, sentence = path["detail"], path["sentence"]
-                    if straight and second and self._tray_path(q_path, lim, table_z, kind, (x_mm, y_mm), second, dz_, held)["ok"]:
-                        sentence += " - try Flip 180" if not turn else " - switch Flip 180 off"
-                if kind == "pick":
-                    rot = turn_to
-            else:
-                turns = [turn_to]
-                if straight:
-                    spread = lambda ws: [w + k for w in ws for k in (0, -360, 360) if abs(w + k) <= ROT_PUT_MAX]   # noqa: E731
-                    other_end = set(spread(second)) - set(spread(first))
-                    turns = spread(first) + [x for x in spread(second) if x in other_end]
-                for turn_to in turns:
-                    refused, sentence = self._path_check(lim, f, ocfg, kind, (x_mm, y_mm), arm_turn, turn_to, dz_)
-                    if not refused:
-                        break
-            if straight and not refused and turn_to in other_end:
-                extra["cut_note"] = "The wrist cannot turn that far here: handles at the %s" % ("BOTTOM" if turn else "TOP")
-            if straight and not refused and turn_to:
-                self._ready_or_refuse(word, True)
-        hull = None                                                # the held tool exactly as it will lie
-        if kind == "place" and held.get("shape"):
-            turned_by = turn_to - held.get("rot", 0)
-            if straight and held.get("heading_deg") is not None:
-                turned_by += lies - held["heading_deg"]
-            hull = TR.turned(held["shape"], (x_mm, y_mm), turned_by)
-        if kind == "pick":                                       # how it will hang from the fingers (for the put-down preview)
-            extra["shape"] = TR.shape_of(GP.largest_blob(det.mask), T, intr, lim["table_z_mm"], u, v)
-            extra["heading_deg"] = TR.heading_deg(name, GP.largest_blob(det.mask), T, intr, lim["table_z_mm"], ring, extra.get("tweezers"))
-        jaw_deg = O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], turn_to)
-        if kind != "pick":
-            fit = self._room_below(kind, tray, area, (x_mm, y_mm), jaw_deg, held, dets, T, intr, lim["table_z_mm"])
-            extra.update(g=fit["g"], opening_mm=fit.get("opening_mm"), clearance_mm=fit.get("clearance_mm"))
-            if not refused and not fit["ok"]:
-                refused, sentence = fit["reason"] or fit["sentence"], fit["sentence"]
-        if tray and hull is not None and not refused:
-            if not TR.inside_area([hull], area):
-                refused, sentence = "the held tool would lie over the wall", "The tool would not fit there - too near the wall"
-            else:
-                other = TR.hit([hull], dets, T, intr, lim["table_z_mm"])
+        travel = {} if way is None else way.get("travel") or {}         # what wrist 3 will really turn (deg), move by move
+        straight = kind == "place" and bool(ocfg["rotate"]) and not boxed       # put down straight, however it lay when it was picked
+        picked = held.get("rot", 0)
+        first, second = [now_turn if kind == "move" or tray and boxed else arm_turn if boxed else picked], []      # second: handles at the other end
+        lies = None
+        if kind == "pick":
+            first = [rot]
+        elif straight:
+            lies = TR.lies_deg(O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], 0), picked, held.get("heading_deg"))
+            seen = T if tray else lim["T"]                              # on the table: up-down as in the HOME picture
+            up = TR.up_deg(seen, intr, lim["table_z_mm"], TR.angle_of_tray(self._tray_file()) if tray else None)
+            want = int(round(TR.wrap180(up - lies + picked)))
+            first, second = [want], [int(TR.wrap180(want + 180))]
+            if turn:                                                 # Flip 180: handles at the top
+                first, second = second, first
+        elif kind == "place" and tray and turn and not boxed:         # rotation is off: only turned round
+            first = [picked + turn]
+        elif kind == "place" and boxed:                              # any way round will do: the way the fingers stand, unless there is no room
+            first = first + [first[0] + k for k in _both_ways(TURN_STEP_DEG, TURN_MAX_DEG)] if ocfg["rotate"] else first
+        path = None if way is None else way.get("path")              # the tray's joint move as tray_path.check() found it
+        turn_to, hull = first[0], None
+        dz_ = extra.get("dz_mm") if kind == "pick" else max(held.get("dz") or 0, GH.PUT_MIN_MM) if kind == "place" else None
+
+        def lay(t):
+            """Room for the fingers and the held tool, put down turned t. -> (finger_fit's dict, the tool's outline or None, refused, sentence)"""
+            by = t - picked + (lies - held["heading_deg"] if straight and held.get("heading_deg") is not None else 0)
+            hull_ = TR.turned(held["shape"], (x_mm, y_mm), by) if kind == "place" and held.get("shape") else None
+            fit_ = self._room_below(kind, tray, area, (x_mm, y_mm), O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], t), held, dets, T, intr, lim["table_z_mm"])
+            if not fit_["ok"]:
+                return fit_, hull_, fit_["reason"] or fit_["sentence"], fit_["sentence"]
+            if tray and hull_ is not None:
+                if not TR.inside_area([hull_], area):
+                    return fit_, hull_, "the held tool would lie over the wall", "The tool would not fit there - too near the wall"
+                other = TR.hit([hull_], dets, T, intr, lim["table_z_mm"])
                 if other:
-                    refused, sentence = "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
+                    return fit_, hull_, "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
+            return fit_, hull_, "", ""
+        if kind != "pick":
+            tried = [first] if not boxed or kind == "move" else [[t] for t in first]
+            failed = None
+            for ways in tried:                                       # (more than one only for the round box: the smallest turn that fits)
+                bad = refused
+                if not bad:
+                    turn_to, path, travel, bad, sentence = self._put_way(tray, q_path, lim, table_z, kind, (x_mm, y_mm), ways, second, arm_turn, dz_, held, ocfg, f, turn)
+                fit, hull, room, room_sentence = lay(turn_to)
+                if not bad and room:
+                    bad, sentence = room, room_sentence
+                if not bad or refused:
+                    refused = bad
+                    break
+                failed = failed or (turn_to, path, travel, bad, sentence, fit, hull)
+            else:
+                turn_to, path, travel, refused, sentence, fit, hull = failed          # nothing fits: show and say it for the way they stand
+            extra.update(g=fit["g"], opening_mm=fit.get("opening_mm"), clearance_mm=fit.get("clearance_mm"))
+        else:
+            turn_to = rot
+        if straight and not refused and turn_to not in first and any(abs(TR.wrap180(turn_to - s)) < 1 for s in second):
+            extra["cut_note"] = "The wrist cannot turn that far here: handles at the %s" % ("BOTTOM" if turn else "TOP")
+        if kind == "place" and not refused and turn_to:
+            self._ready_or_refuse(word, True)
         place = None
         if not tray and not refused and kind == "pick" and self.sequences:
             place, refused, sentence = self._destination(lim, f, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, extra, warnings)
+        if kind == "pick" and not refused and way.get("via") == "home" and place is None and self._script_has(NEEDS_SHORT):
+            extra["cut_note"] = ". ".join(x for x in (extra.get("cut_note"), OVER_HOME) if x)          # said before the countdown, never decided later
+            warnings.append(OVER_HOME + " (%s)" % way.get("why_home"))
         if not refused and kind == "pick" and (rot or (place and place["turn"])):
             self._ready_or_refuse(word, True)
 
@@ -825,7 +858,7 @@ class ArmMove:
                 raise ArmError("stopped")
             before = [{"class": d.class_name, "mask": d.mask, "clicked": d is det} for d in dets if getattr(d, "mask", None) is not None]
             hides = self._hides(f, T, intr, lim, extra, rot, now_turn) if kind == "pick" else None
-            plan = dict(extra, tray=tray, path=path, flip=bool(turn) and kind == "place", token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
+            plan = dict(extra, tray=tray, path=path, travel=travel, via=None if way is None else way.get("via"), flip=bool(turn) and kind == "place", token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
                         x_mm=x_mm, y_mm=y_mm, depth=facts, command=command, name=name, label=label,
                         jaw_axis=cfg["jaw_axis"], jaw_px=draw["jaw"], place=place,
                         orient=orient, rotation=rotation, rot_deg=rot, turn_deg=turn_to, draw=draw, view={"T": T, "intr": intr, "table_z_mm": lim["table_z_mm"], "before": before, "hides": hides},
@@ -833,7 +866,7 @@ class ArmMove:
                         allowed=not refused, refused=refused, reach={2: "ok", 1: "lower", 0: "no"}.get(code), warnings=warnings)
             self._event("plan", kind=kind, cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
                         command=command, allowed=not refused, refused=refused, reach=plan["reach"], warnings=warnings, depth=facts,
-                        rot_deg=rot, turn_deg=turn_to, path=path, opening_mm=extra.get("opening_mm"), clearance_mm=extra.get("clearance_mm"), moved_along_mm=extra.get("moved_along_mm"),
+                        rot_deg=rot, turn_deg=turn_to, path=path, wrist_travel_deg=travel, via=None if way is None else way.get("via"), opening_mm=extra.get("opening_mm"), clearance_mm=extra.get("clearance_mm"), moved_along_mm=extra.get("moved_along_mm"),
                         shift_mm=extra.get("shift_mm"), quality=plan.get("grasp_quality"), place=None if place is None else place["command"])
             if refused:
                 self._say(sentence, P.WARN)
@@ -847,15 +880,111 @@ class ArmMove:
     def _tray_file(self):
         return os.path.join(os.path.dirname(self.path), "tray_position.json")
 
-    def _tray_path(self, q, lim, table_z, kind, xy_mm, turns, dz_mm, held):
-        """tray_path.check() for each of the `turns` (whole degrees, brought into -180 ... 180): the one with the least wrist travel that passes,
-        else the first one's refusal. -> its dict + "turn_deg"."""
-        c, tried = TP.constants(), []
-        for t in dict.fromkeys(int(TR.wrap180(t)) for t in turns):
-            r = TP.check(q, lim["ref_rotvec"], xy_mm, t, table_z, kind, dz_mm, held.get("dz") or 0, lim["tcp_offset_mm"] or (25.0, 0.0, 200.0), self.tcp_err_mm, c)
-            tried.append(dict(r, turn_deg=t))
-        good = [r for r in tried if r["ok"]]
-        return min(good, key=lambda r: abs(r["w3_turn_deg"])) if good else tried[0]
+    def home_deg(self):
+        """HOME's joints (deg) as the robot really goes to them (W3_BACK: wrist 3 one turn less)."""
+        q = self.capture.get("joints_deg")
+        return None if not q or len(q) != 6 else TR.wound(q)
+
+    def _pick_way(self, tray, q, lim, table_z, xy_mm, dz_mm, theta, name, heading, ocfg, cfg):
+        """Which way round to grab, chosen TOGETHER with the put-down that follows (docs/V12_CONTRACT.md, section 7). The fingers are the same after
+        half a turn, so theta and theta +-180 (+-360) are compared by what wrist 3 REALLY turns, move by move: now -> the tool -> TRAY -> down
+        straight in the middle of the tray, handles at the bottom -> TRAY. Only ways that pass every check count; one that goes straight to TRAY
+        comes before one that has to go over HOME. -> {"deg" (None: impossible), "why", "sentence", "travel", "via" ("tray" / "home" / None),
+        "path", + what grasp_orientation.plan() shows}"""
+        none = {"q6_start_deg": None, "q6_end_deg": None, "travel_deg": None, "max_joint_deg": None, "height_mm": None, "path": None, "via": None, "travel": {}}
+        if q is None:
+            return dict(none, deg=None, why="no joint positions with this picture: the path cannot be checked", sentence="No robot position - targets need the robot")
+        c, off = TP.constants(), lim["tcp_offset_mm"] or (25.0, 0.0, 200.0)
+        theta = int(theta)
+        cands = [t for t in dict.fromkeys([theta] + [theta + k for k in ((-180, 180, -360, 360) if theta > 0 else (180, -180, 360, -360))]) if abs(t) <= ROT_PICK_MAX]
+        if tray:
+            cands = list(dict.fromkeys(int(TR.wrap180(t)) for t in cands))
+        elif not ocfg["rotate"]:
+            cands = [theta]
+        j_limit = min(ocfg["j_limit_deg"], math.degrees(c["J_LIM"]))
+        q_tray = q if tray else [math.radians(v) for v in TR.joints_deg() or ()]
+        home = self.home_deg()
+        to_tray = bool(q_tray) and (tray or self.sequences) and TR.area() is not None and home is not None
+        put_dz, jaw_ref, up = max(dz_mm, GH.PUT_MIN_MM), O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], 0), None
+        if to_tray and name != "round box" and ocfg["rotate"]:
+            up = self._tray_up(lim, q_tray)
+        out, bad = [], None
+        for t in cands:
+            if tray:
+                p = TP.check(q, lim["ref_rotvec"], xy_mm, t, table_z, "pick", dz_mm, 0, off, self.tcp_err_mm, c)
+                if not p["ok"]:
+                    bad = bad or dict(none, deg=None, why=p["detail"], sentence=p["sentence"], path=p)
+                    continue
+                r = dict(none, q6_start_deg=p["w3_from_deg"], q6_end_deg=p["w3_to_deg"], travel_deg=p["w3_turn_deg"], max_joint_deg=p["max_joint_deg"], height_mm=p["height_mm"],
+                         path=p, travel={"pick": abs(p["w3_turn_deg"]), "carry": abs(p["w3_turn_deg"])})
+            else:
+                p = O.wrist_path(q, lim["ref_rotvec"], xy_mm, table_z, dz_mm, t, j_limit if t else 360.0, back=True, tcp_err_mm=self.tcp_err_mm)
+                if not p["ok"]:
+                    bad = bad or dict(none, deg=None, why=p["why"], sentence="Can't turn the gripper there - move the tool" if t else "Out of reach")
+                    continue
+                r = dict(none, **{k: p[k] for k in ("q6_start_deg", "q6_end_deg", "travel_deg", "max_joint_deg", "height_mm")}, travel={"pick": p["wound_deg"]})
+                if to_tray:
+                    way = TP.carry(p["q_above"], q_tray, dz_mm, table_z, off, c)
+                    w3 = math.degrees(p["q_above"][5])
+                    r["via"] = "tray" if way["ok"] and self._script_has(NEEDS_SHORT) else "home"
+                    r["why_home"] = way["why"]
+                    r["travel"]["carry"] = round(abs(way["w3_turn_deg"]) if r["via"] == "tray" else abs(w3 - home[5]) + abs(home[5] - math.degrees(q_tray[5])), 1)
+            put_ok = True
+            if to_tray:                                            # the put-down it will need (its spot is not known yet: the middle of the tray)
+                a = TR.area()
+                turn = int(round(TP.turn_deg(q_tray, lim["ref_rotvec"]) if up is None else TR.wrap180(up - TR.lies_deg(jaw_ref, t, heading) + t)))
+                put = TP.check(q_tray, lim["ref_rotvec"], ((a["x_lo"] + a["x_hi"]) / 2, (a["y_lo"] + a["y_hi"]) / 2), turn, lim["table_z_mm"] - (a["floor"] if tray else 0),
+                               "place", put_dz, put_dz, off, self.tcp_err_mm, c)
+                put_ok = put["ok"]
+                r["travel"].update(place=abs(put["w3_turn_deg"] or 0.0), back=abs(put["w3_turn_deg"] or 0.0))
+            r["travel"]["total"] = round(sum(r["travel"].values()), 1)
+            out.append(((r["via"] == "home", not put_ok, r["travel"]["total"]), dict(r, deg=t, why="", sentence="")))
+        return min(out, key=lambda k: k[0])[1] if out else bad
+
+    def _tray_up(self, lim, q_tray):
+        """The base direction that is up in the picture at TRAY, along the tray's short side."""
+        F = np.array(TP.flange_pose(np.array(q_tray, float)))
+        F[:3, 3] *= 1000.0
+        intr = {"fx": 600.0, "fy": 600.0, "ppx": 320.0, "ppy": 240.0}       # (a direction at the picture's middle: the exact lens does not matter)
+        return TR.up_deg(F @ lim["T_fc"], intr, lim["table_z_mm"], TR.angle_of_tray(self._tray_file()))
+
+    def _put_way(self, tray, q, lim, table_z, kind, xy_mm, first, second, arm_turn, dz_mm, held, ocfg, frame, flipped):
+        """The turn of a put-down (or an empty move): exactly one of `first`, the way that turns wrist 3 least; on the TABLE one of `second` (handles
+        at the other end) when none of them can be done, in the tray never by itself. -> (turn, path, travel, refused, sentence)."""
+        if tray:
+            c, off = TP.constants(), lim["tcp_offset_mm"] or (25.0, 0.0, 200.0)
+            go = lambda ts: [dict(TP.check(q, lim["ref_rotvec"], xy_mm, t, table_z, kind, dz_mm, held.get("dz") or 0, off, self.tcp_err_mm, c), turn=t)      # noqa: E731
+                             for t in dict.fromkeys(int(TR.wrap180(t)) for t in ts)]
+            tried = go(first)
+            good = [r for r in tried if r["ok"]]
+            if good:
+                r = min(good, key=lambda k: abs(k["w3_turn_deg"]))
+                w = abs(r["w3_turn_deg"])
+                return r["turn"], r, {"place": w, "back": w, "total": round(2 * w, 1)}, "", ""
+            sentence = tried[0]["sentence"]
+            if second and any(r["ok"] for r in go(second)):
+                sentence += " - switch Flip 180 off" if flipped else " - try Flip 180"
+            return tried[0]["turn"], tried[0], {}, tried[0]["detail"], sentence
+        if q is None:
+            return first[0], None, {}, "no joint positions with this picture: the path cannot be checked", "No robot position - targets need the robot"
+        if kind == "move":
+            refused, sentence = self._path_check(lim, frame, ocfg, kind, xy_mm, arm_turn, first[0], dz_mm)
+            return first[0], None, {}, refused, sentence
+        failed = None
+        for ends in (first, second):
+            good = []
+            for t in dict.fromkeys(w + k for w in ends for k in ((0, -360, 360) if second else (0,)) if abs(w + k) <= ROT_PUT_MAX):
+                turning = bool(arm_turn or t)
+                r = O.wrist_path(q, lim["ref_rotvec"], xy_mm, lim["table_z_mm"], dz_mm, t, ocfg["j_limit_deg"] if turning else 360.0, deg_from=arm_turn, back=turning,
+                                 tcp_err_mm=self.tcp_err_mm)
+                if r["ok"]:
+                    good.append((r["wound_deg"] + r["wound_back_deg"], t, r))
+                else:
+                    failed = failed or (t, r["why"], "Can't turn the gripper there - move the tool" if turning else "Out of reach")
+            if good:
+                total, t, r = min(good, key=lambda k: k[0])
+                return t, None, {"place": r["wound_deg"], "back": r["wound_back_deg"], "total": round(total, 1)}, "", ""
+        return failed[0], None, {}, failed[1], failed[2]
 
     def _cut_off(self, mask, frame, w, h):
         """"" or why the mask is truncated (touching the picture's border, or the training crop the detector saw)."""

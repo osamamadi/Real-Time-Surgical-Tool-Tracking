@@ -41,9 +41,9 @@ class Straight(Lab):
     def motion(self, cmd, timeout=90.0, on_line=None, first_reply_timeout=None):
         self.link.sent.append(cmd)
         p = [x for x in cmd.split("#") if x]
-        if p[0] == "PICK":
+        if p[0] in ("PICK", "PICKG"):
             return True, "OK PICK pos=150 rot=%s held=1" % (p[4] if len(p) > 4 else 0)
-        return True, "OK PLACEAT held=0" if p[0] == "PLACEAT" else "OK " + p[0]
+        return True, "OK PLACEAT held=0" if p[0] in ("PLACEAT", "PLACEATG") else "OK " + p[0]
 
     def at_home(self):
         self.corners(FAR)

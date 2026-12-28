@@ -60,12 +60,12 @@ class OneMotion(Base):
 
     def test_stop_while_the_plan_is_worked_out_leaves_no_plan(self):
         self.hold()
-        real = self.arm._tray_path
+        real = self.arm._put_way
 
         def slow(*a, **k):
             self.arm.stop()
             return real(*a, **k)
-        self.arm._tray_path = slow
+        self.arm._put_way = slow
         with self.assertRaises(ArmError):
             self.click(*CENTRE_MM)
         self.assertIsNone(self.arm.plan_)

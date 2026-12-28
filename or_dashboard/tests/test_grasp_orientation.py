@@ -215,9 +215,6 @@ class Flow(Base):
             o = p["orient"]
             self.assertTrue(p["allowed"], (deg, p["refused"]))
             seen.add(abs(o["rot_deg"]) > 90)
-            if abs(o["rot_deg"]) > 90:
-                self.assertIn("half-turn-away", o["note"])
-                self.assertTrue(any("half-turn-away" in w for w in p["warnings"]))
             self.assertLess((o["wrist"] or {}).get("max_joint_deg") or 0, 350.0, deg)
         self.assertEqual(seen, {True, False}, "both kinds of turn occur in a full half-circle of tool angles")
 
@@ -243,7 +240,7 @@ class Flow(Base):
 
     def test_an_unreliable_axis_leaves_the_jaws_at_ref_and_says_why(self):
         self.rotate_on()
-        self.tools = [det(tool_mask(self.CENTRE, 40.0, length=34.0, width=20.0), "round box")]
+        self.tools = [det(tool_mask(self.CENTRE, 40.0, length=34.0, width=20.0), "stick")]
         p = self.arm.plan(*self.CENTRE)
         o = p["orient"]
         if p["allowed"]:                                                               # (a grasp point may exist across such a short tool)

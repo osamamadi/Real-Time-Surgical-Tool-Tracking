@@ -31,7 +31,7 @@ MIN_LENGTH_MM = 25.0        # ... and neither has a tool shorter than this
 MIN_ELONGATION = G.ELONGATED     # length / width below this: no long axis
 MIN_TURN_DEG = 5.0          # a tool already this close to across the REF jaws is not worth a turn (the pads are 22 mm wide); the TCP risk grows with the turn
 EDGE_PX = 2                 # a mask within this of the picture's border is cut off: its axis is not the tool's
-H_ABOVE_MM = (100.0, 90.0, 80.0)   # the robot goes above the spot at +100 mm, else lower (never below +80), same list as the script
+H_ABOVE_MM = (100.0, 95.0, 90.0, 85.0, 80.0)   # the robot goes above the spot at +100 mm, else 5 mm lower (never below +80), as the script
 LIFT_MM = 50.0
 STEP_MAX_RAD = 0.6          # joints may change this much between two samples; more = the arm changed its configuration
 FINGER_W_MM, FINGER_T_MM = 22.0, 8.0   # a 2F-85 pad: about 22 mm wide; drawn 8 mm thick, outside the open jaws
@@ -154,11 +154,13 @@ def _target(ref_R, deg, xyz_m, K):
 
 
 def wrist_path(q_start, ref_rotvec, xy_mm, table_z_mm, dz_mm, deg, j_limit_deg=DEFAULTS["j_limit_deg"], heights=H_ABOVE_MM,
-               deg_from=0.0, back=False, turn_first=False):
+               deg_from=0.0, back=False, tcp_err_mm=(0.0, 0.0)):
     """Follow the path the robot takes (from the arm's LIVE start joints: up / down at its x y, across at the above height, turn on the spot,
     down to the grasp, lift - and, `back`, up and turned back to REF) with the IK, sample by sample. deg_from: the turn the arm stands in now
     (0, or that of a held tool). dz_mm None: only above the spot (no descent). -> {"ok", "why", "q6_start_deg", "q6_end_deg", "travel_deg"
-    (wrist 3 from the start joints to the end of the path, the trip to the spot included), "max_joint_deg", "height_mm"}.
+    (wrist 3 from the start joints to the end of the path, the trip to the spot included), "max_joint_deg", "height_mm", "q_above" (the joints
+    above the spot, turned, rad), "wound_deg" / "wound_back_deg" (all the turning of wrist 3 on the way to the spot / from it to the end)}.
+    tcp_err_mm: the jaws' real centre minus the TCP at REF: a turned gripper's TCP goes beside the spot (the script's at_turn).
     A joint beyond the limit or a jump between two samples (another configuration) fails it."""
     K = _kin()
     ref_R = rotvec_to_matrix(ref_rotvec)
@@ -171,27 +173,30 @@ def wrist_path(q_start, ref_rotvec, xy_mm, table_z_mm, dz_mm, deg, j_limit_deg=D
     # the arm stands at deg_from (REF, or the turn of a held tool): the first IK sample must agree with the start joints
     why = ""
     x, y = xy_mm[0] / 1000.0, xy_mm[1] / 1000.0
+    ex, ey = tcp_err_mm[0] / 1000.0, tcp_err_mm[1] / 1000.0
+
+    def at(deg_, z):
+        c_, s_ = math.cos(math.radians(deg_)), math.sin(math.radians(deg_))
+        return np.array([x + ex - c_ * ex + s_ * ey, y + ey - s_ * ex - c_ * ey, z])
     for h in heights:
         ph = (table_z_mm + h) / 1000.0
-        above = np.array([x, y, ph])
-        legs = [(deg_from, here, deg_from, np.array([here[0], here[1], ph]), 4),                              # straight down / up
-                (deg_from, np.array([here[0], here[1], ph]), deg_from, above, 8)]                              # across
+        # (from, to, samples, what): straight down / up, across, turn on the spot
+        legs = [((deg_from, here), (deg_from, np.array([here[0], here[1], ph])), 4, ""), ((deg_from, np.array([here[0], here[1], ph])), (deg_from, at(deg_from, ph)), 8, "")]
         if deg != deg_from:
-            legs.append((deg_from, above, deg, above, max(3, int(math.ceil(abs(deg - deg_from) / 10.0)))))    # turn on the spot
-        if turn_first:                                                     # the tray: turned at the start, then across turned
-            here_h = np.array([here[0], here[1], ph])
-            legs = [legs[0], (deg_from, here_h, deg, here_h, max(3, int(math.ceil(abs(deg - deg_from) / 10.0)))), (deg, here_h, deg, above, 8)]
+            legs.append(((deg_from, None), (deg, None), max(3, int(math.ceil(abs(deg - deg_from) / 10.0))), ""))
+        legs[-1] = legs[-1][:3] + ("above",)
         if dz_mm is not None:
             gz = (table_z_mm + dz_mm) / 1000.0
-            grasp, lifted = np.array([x, y, gz]), np.array([x, y, gz + LIFT_MM / 1000.0])
-            legs += [(deg, above, deg, grasp, 4), (deg, grasp, deg, lifted, 2)]                              # down, lift
+            legs += [((deg, at(deg, ph)), (deg, at(deg, gz)), 4, "spot"), ((deg, at(deg, gz)), (deg, at(deg, gz + LIFT_MM / 1000.0)), 2, "")]      # down, lift
             if back and deg != 0:
-                legs += [(deg, lifted, deg, above, 3), (deg, above, 0.0, above, max(3, int(math.ceil(abs(deg) / 10.0))))]   # up, turn back
+                legs += [((deg, at(deg, gz + LIFT_MM / 1000.0)), (deg, at(deg, ph)), 3, ""), ((deg, None), (0.0, None), max(3, int(math.ceil(abs(deg) / 10.0))), "")]   # up, turn back
         q, worst, why = q0.copy(), 0.0, ""
-        for a0, p0, a1, p1, n in legs:
+        q_above, wound, wound_to = None, 0.0, 0.0
+        for (a0, p0), (a1, p1), n, what in legs:
             for k in range(1, n + 1):
                 f = k / float(n)
-                qn, ok = K.solve(_target(ref_R, a0 + (a1 - a0) * f, p0 + (p1 - p0) * f, K), q)
+                turn = a0 + (a1 - a0) * f
+                qn, ok = K.solve(_target(ref_R, turn, at(turn, ph) if p0 is None else p0 + (p1 - p0) * f, K), q)
                 if not ok:
                     why = "the arm cannot reach x %.0f y %.0f mm with the jaws turned %+.0f deg" % (xy_mm[0], xy_mm[1], deg)
                 elif float(np.max(np.abs(qn - q))) > STEP_MAX_RAD:
@@ -201,12 +206,20 @@ def wrist_path(q_start, ref_rotvec, xy_mm, table_z_mm, dz_mm, deg, j_limit_deg=D
                     why = "joint %d would reach %.0f deg (limit %.0f deg): turning the jaws %+.0f deg here winds it up" % (j + 1, math.degrees(abs(qn[j])), j_limit_deg, deg)
                 if why:
                     break
+                wound += abs(float(qn[5] - q[5]))
                 q, worst = qn, max(worst, float(np.max(np.abs(qn))))
             if why:
                 break
+            if what == "above":
+                q_above = [float(v) for v in q]
+            if what == "spot" or dz_mm is None:
+                wound_to = wound
         if not why:
             return {"ok": True, "why": "", "q6_start_deg": round(math.degrees(q0[5]), 1), "q6_end_deg": round(math.degrees(q[5]), 1),
-                    "travel_deg": round(math.degrees(q[5] - q0[5]), 1), "max_joint_deg": round(math.degrees(worst), 1), "height_mm": h}
+                    "travel_deg": round(math.degrees(q[5] - q0[5]), 1), "max_joint_deg": round(math.degrees(worst), 1), "height_mm": h,
+                    "q_above": q_above, "wound_deg": round(math.degrees(wound_to), 1), "wound_back_deg": round(math.degrees(wound - wound_to), 1)}
+        if "winds it up" in why:
+            break                                                          # (lower down does not help)
     return {"ok": False, "why": why, "q6_start_deg": round(math.degrees(q0[5]), 1), "q6_end_deg": None, "travel_deg": None, "max_joint_deg": None, "height_mm": None}
 
 
@@ -241,8 +254,9 @@ def finger_polygons_px(c_mm, jaw_deg, opening_mm, T, intr, z):
     return polys
 
 
-def plan(mask, T, intr, table_z_mm, ref_rotvec, jaw_axis, opening_mm, xy_mm, dz_mm, q_start, cfg=None, ax=None):
-    """The orientation for a grasp at xy_mm (whole mm: the point grasp.py chose, rounded as it will be sent). ax: tool_axis() if already done. -> a dict for the page and the log:
+def plan(mask, T, intr, table_z_mm, ref_rotvec, jaw_axis, opening_mm, xy_mm, dz_mm, q_start, cfg=None, ax=None, way=None):
+    """The orientation for a grasp at xy_mm (whole mm: the point grasp.py chose, rounded as it will be sent). ax: tool_axis() if already done.
+    way: the turn if the caller has chosen it already ({"deg": whole degrees or None, "why", "q6_..."}), else choose(). -> a dict for the page and the log:
     reliable / reason, tool_deg (long axis, base frame), closing_deg, rot_deg (what the gripper turns, whole degrees; 0 = REF), wrist
     (q6 start / end / turn), applied (the command carries the angle), refused (why a rotation is needed but impossible), and the overlay pixels."""
     cfg = cfg or dict(DEFAULTS)
@@ -261,7 +275,7 @@ def plan(mask, T, intr, table_z_mm, ref_rotvec, jaw_axis, opening_mm, xy_mm, dz_
     theta0 = turn_for(ax, jaw_ref)                                          # whole degrees, 0 = leave the jaws at REF
     out["closing_deg"] = round((ax["angle_deg"] + 90.0) % 180.0, 2)
     out["theta0_deg"] = theta0
-    pick = choose(q_start, ref_rotvec, c, table_z_mm, dz_mm, theta0, cfg["j_limit_deg"]) if theta0 != 0 else \
+    pick = way if way is not None else choose(q_start, ref_rotvec, c, table_z_mm, dz_mm, theta0, cfg["j_limit_deg"]) if theta0 != 0 else \
         {"ok": True, "deg": 0, "why": "", "q6_start_deg": None, "q6_end_deg": None, "travel_deg": None}
     if pick["deg"] is None:
         out["refused"] = "the jaws must turn %+.0f deg to close across the tool, but %s" % (theta0, pick["why"])
