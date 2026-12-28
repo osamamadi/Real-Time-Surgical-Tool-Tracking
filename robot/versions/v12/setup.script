@@ -12,7 +12,7 @@
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
 # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
 
-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1"
+global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -285,8 +285,8 @@ global VIEW_Q3    = [-0.519585, -1.467996, 0.523599, -0.65223, -1.526814, 4.1757
 global VIEW_TOL   = 0.017453   # rad (1 deg): VIEW starts only with EVERY joint this close to the capture pose or to one of the poses above
 global DZ_VIEW    = 0.200      # a VIEW move keeps the TCP at least this far above the table all along the joint path (the tray rim is at 0.058)
 
-# v11: THE TRAY. PICK#x#y#dz#a#g# / PLACEAT#x#y#a#g# (g = the gripper position to open to) and TDIP#x#y# work inside its floor, from HOME:
-# down and up only vertically, across only TRAY_UP or more above the table, dz counted from the tray floor.
+# THE TRAY. PICK#x#y#dz#a#g# (or ..#g#m#) / PLACEAT#x#y#a#g# (g = the gripper position to open to) and TDIP#x#y#a# work inside its floor, from
+# the TRAY pose (v11: from HOME): down and up only vertically, dz counted from the tray floor.
 global TRAY_X_LO  = -0.430      # m, base: the area of the tray floor the OPEN fingers must stay inside (measured from the taped tray
 global TRAY_X_HI  = -0.158      # at TRAY, 28 Dec 2026, less a few mm from each wall)
 global TRAY_Y_LO  = -0.196
@@ -303,6 +303,8 @@ global JP_CLEAR   = 0.020       # m: along those joint moves the lowest point of
 global JP_R_OPEN  = 0.055       # m: half the width of the open fingers (a tilted tool flange brings one side this * sin(tilt) lower)
 global JP_R_HELD  = 0.110       # m: ... and of a held tool (ASSUMED: the longest tool, gripped off its middle)
 global W3_MAX     = 3.5         # rad (200 deg): wrist 3 never turns more than this in one of those joint moves
+global UR_A2      = 0.24355     # m, UR3e upper arm and forearm (nominal): only to tell on which side of its shoulder the arm reaches out
+global UR_A3      = 0.2132
 global RQ_WIDE    = 3           # gripper position still fully open (TRAY_STROKE) ...
 global RQ_SHUT    = 230         # ... and the one where the fingers meet (0 mm). ESTIMATED from the picks of 28 Dec 2026, linear in between
 
@@ -349,7 +351,9 @@ global mv_q    = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 global mv_hd   = 0                                   # handle of the motion thread (mv_hd = run motion_thread(); kill mv_hd)
 global sp_hd   = 0                                   # handle of the stop thread
 global fz_hd   = 0                                   # handle of the force thread
-global arg     = [0, 0, 0, 0, 0, 0]                  # parsed numbers of a command; arg[5] = 1 = parsed ok
+global arg     = [0, 0, 0, 0, 0, 0, 0]               # parsed numbers of a command (at most 6); arg[6] = how many were parsed (0 = not ok)
+global tq      = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]         # v12: the joints above the spot in the tray (tray_above)
+global ja      = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]         # v12: the joints a checked joint move starts from (jp_check)
 global tz      = [0]                                  # 1 = a tray command: the XY box also covers the tray (set by tray_begin)
 global fl      = [0.0]                                # the floor this command works on, above TABLE_Z (0 = the table)
 global lz      = [0.0]                                # lift to at least this z after a grasp / a release (0 = DZ_LIFT only)
@@ -766,10 +770,10 @@ def dig(ch):
   return -1
 end
 
-# "<WORD>#a#b#...#" from position pn_start: exactly pn_n (1..5) whole numbers (an optional '-', 1-4 digits), each followed by '#'.
-# -> True and arg[0 ..], arg[5] = 1 if the command is exactly that
+# "<WORD>#a#b#...#" from position pn_start: exactly pn_n (1..6) whole numbers (an optional '-', 1-4 digits), each followed by '#'.
+# -> True and arg[0 ..], arg[6] = pn_n if the command is exactly that
 def parse_nums(c, pn_start, pn_n):
-  arg[5] = 0
+  arg[6] = 0
   pa_len = str_len(c)
   pa_i = pn_start
   pa_f = 0
@@ -803,7 +807,7 @@ def parse_nums(c, pn_start, pn_n):
     pa_i = pa_i + 1
   end
   if pa_f == pn_n and pa_nd == 0 and pa_sign == 1:
-    arg[5] = 1
+    arg[6] = pn_n
     return True
   end
   return False
@@ -876,10 +880,6 @@ def plan_above(pc, px, py, ph, pf, pd):
     add_leg(pa_v, V_MOVE, A_MOVE)
   end
   pa_f = pf
-  if tz[0] == 1 and pd != pf:                        # the tray: turn FIRST, on the spot over the table. Across the tray in the REF
-    add_turns(pc[0], pc[1], ph, pf, pd)              # orientation wrist 3 would pass its limit (up to 360 deg there, 28 Dec 2026).
-    pa_f = pd
-  end
   pa_a = at_turn(px, py, ph, pa_f)
   if norm(pc[0] - pa_a[0]) > 0.0005 or norm(pc[1] - pa_a[1]) > 0.0005:
     add_leg(pa_a, V_MOVE, A_MOVE)
@@ -942,6 +942,7 @@ def mv_follow(mf_a, mf_b):
       mf_q = get_inverse_kin(mf_t, fq)
       mf_j = 0
       while mf_j < 6:
+        mf_q[mf_j] = near_turn(mf_q[mf_j], fq[mf_j])    # a straight line never jumps a whole turn, whichever turn the IK names (winding up counts)
         if norm(mf_q[mf_j]) > J_LIM:
           mf_r = str_cat("joint_limit joint=", mf_j + 1)
         elif norm(mf_q[mf_j] - fq[mf_j]) > J_STEP:
@@ -1012,6 +1013,177 @@ def lift_z(lf_from):
   return lf_from + DZ_LIFT
 end
 
+# ------------------------------------------------------------------ v12: the tray, straight from the TRAY pose and back
+# True: every joint within VIEW_TOL of the TRAY pose (whole turns count: the cable must be wound as it is there)
+def at_tray():
+  view_load(3)
+  return view_at()
+end
+
+# how far the arm reaches out from its shoulder (m, signed) with joints 2 and 3 at so_2, so_3: the sign says on which side
+def side_out(so_2, so_3):
+  return UR_A2 * cos(so_2) + UR_A3 * cos(so_2 + so_3)
+end
+
+# the joints above the spot (jaw centre ta_x, ta_y, turned ta_d) into tq, the height into hh[0] (+100 mm, 5 mm lower each try, never below
+# TRAY_UP). "" or the reason. The IK is asked near the current joints WITH WRIST 3 ALREADY TURNED: near the plain current joints a flipped
+# put-down gets the arm's other shoulder side at more than half of the spots (robot/tools/tray_path_check.py).
+def tray_above(ta_x, ta_y, ta_d):
+  ta_c = get_actual_joint_positions()
+  ta_s = get_actual_joint_positions()
+  ta_e = pose_trans(pose_inv(get_actual_tcp_pose()), at_turn(ta_x, ta_y, Z_ABOVE, ta_d))
+  ta_s[5] = ta_s[5] + ta_e[5]                        # the tool's turn about its own axis, which is the axis of wrist 3
+  if ta_s[5] > J_LIM:
+    ta_s[5] = ta_s[5] - 6.28318531
+  elif ta_s[5] < 0 - J_LIM:
+    ta_s[5] = ta_s[5] + 6.28318531
+  end
+  hh[0] = Z_ABOVE
+  ta_p = at_turn(ta_x, ta_y, hh[0], ta_d)
+  ta_ok = get_inverse_kin_has_solution(ta_p, ta_s)
+  while (not ta_ok) and hh[0] - DZ_STEP > TABLE_Z + TRAY_UP - 0.0001:
+    hh[0] = hh[0] - DZ_STEP
+    ta_p = at_turn(ta_x, ta_y, hh[0], ta_d)
+    ta_ok = get_inverse_kin_has_solution(ta_p, ta_s)
+  end
+  if not ta_ok:
+    return "unreachable (above the spot)"
+  end
+  ta_q = get_inverse_kin(ta_p, ta_s)
+  ta_j = 0
+  while ta_j < 6:
+    tq[ta_j] = near_turn(ta_q[ta_j], ta_c[ta_j])     # no whole turns ...
+    ta_j = ta_j + 1
+  end
+  if tq[5] > J_LIM:                                  # ... and wrist 3 the value inside J_LIM nearest to where it is
+    tq[5] = tq[5] - 6.28318531
+  elif tq[5] < 0 - J_LIM:
+    tq[5] = tq[5] + 6.28318531
+  end
+  if norm(tq[5] - ta_c[5]) > W3_MAX:
+    return "wrist_turn_too_big"
+  elif side_out(tq[1], tq[2]) * side_out(ta_c[1], ta_c[2]) <= 0 or tq[2] * ta_c[2] <= 0 or tq[4] * ta_c[4] <= 0:
+    return "unreachable (other arm side)"            # shoulder, elbow or wrist would swing over
+  end
+  ta_f = get_forward_kin(tq)                         # what the arm will really stand at
+  if norm(ta_f[0] - ta_p[0]) > XY_TOL or norm(ta_f[1] - ta_p[1]) > XY_TOL or norm(ta_f[2] - ta_p[2]) > XY_TOL or orient_dev(ta_f, ta_p) > ORIENT_TOL:
+    return "unreachable (ik_check)"
+  end
+  return ""
+end
+
+# the joint move ja -> tq in 21 samples: every joint inside J_LIM, and what hangs jc_h below the fingers and reaches jc_w to the side stays
+# JP_CLEAR above the tray's rim when the tool tilts on the way. "" or the reason
+def jp_check(jc_h, jc_w):
+  jc_r = ""
+  jc_k = 0
+  while jc_k <= 20 and jc_r == "":
+    jc_q = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    jc_j = 0
+    while jc_j < 6:
+      jc_q[jc_j] = ja[jc_j] + (tq[jc_j] - ja[jc_j]) * jc_k / 20.0
+      if norm(jc_q[jc_j]) > J_LIM:
+        jc_r = str_cat("joint_limit joint=", jc_j + 1)
+      end
+      jc_j = jc_j + 1
+    end
+    jc_f = get_forward_kin(jc_q)
+    jc_a = pose_trans(jc_f, p[0, 0, 1.0, 0, 0, 0])
+    jc_c = jc_f[2] - jc_a[2]                         # cos of the tilt: 1 = the tool points straight down
+    jc_s = 0.0
+    if jc_c < 1.0:
+      jc_s = sqrt(1.0 - jc_c * jc_c)
+    end
+    if jc_r == "" and (jc_c < 0.5 or jc_f[2] - jc_h - jc_w * jc_s < TABLE_Z + TRAY_RIM + JP_CLEAR):
+      jc_r = str_cat(str_cat("joint_path_too_low sample=", jc_k), str_cat(" z=", jc_f[2] * 1000.0))
+    end
+    jc_k = jc_k + 1
+  end
+  return jc_r
+end
+
+# every check of a tray command that starts at TRAY, before anything moves or opens: the joint move out (tp_ho, tp_wo = hang and reach to the
+# side), straight down to the pose tp_to and up again, the joint move back (tp_hb, tp_wb). "" (tq, hh, lz set) or the reason
+def tray_plan(tp_x, tp_y, tp_d, tp_to, tp_ho, tp_wo, tp_hb, tp_wb):
+  tp_r = tray_above(tp_x, tp_y, tp_d)
+  tp_q = get_actual_joint_positions()
+  tp_j = 0
+  while tp_j < 6:
+    ja[tp_j] = tp_q[tp_j]
+    fq[tp_j] = tq[tp_j]
+    tp_j = tp_j + 1
+  end
+  if tp_r == "":
+    tp_r = jp_check(tp_ho, tp_wo)
+  end
+  if tp_r == "":
+    tp_j = 0
+    while tp_j < 6:
+      ja[tp_j] = VIEW_Q3[tp_j]
+      tp_j = tp_j + 1
+    end
+    tp_r = jp_check(tp_hb, tp_wb)                    # the way back runs along the same line, the other way
+  end
+  tp_top = at_turn(tp_x, tp_y, hh[0], tp_d)
+  if tp_r == "":
+    tp_r = mv_line(tp_top, tp_to, 0)                 # heights and reach. x y: tray_fits keeps both FINGERS inside the floor area, which is tighter;
+  end                                                # the XY box would test the TCP, which stands up to 50 mm beside the jaw centre
+  if tp_r == "":
+    tp_r = mv_follow(tp_top, tp_to)                  # the joints straight down from tq ...
+  end
+  if tp_r == "":
+    tp_r = mv_follow(tp_to, tp_top)                  # ... and up
+  end
+  lz[0] = hh[0]                                      # lift straight up to the height it came from
+  return tp_r
+end
+
+# the arm at rest at the joints mv_q (within JOINT_TOL), corrected at most twice as VIEW does? False also after a STOP
+def joints_settle():
+  js_e = home_error()
+  js_n = 0
+  while js_e > JOINT_TOL and js_n < 2 and st[S_STOP] == 0:
+    js_n = js_n + 1
+    if arm_run(0, 1) == 0:
+      js_e = home_error()
+    end
+  end
+  return js_e <= JOINT_TOL and st[S_STOP] == 0
+end
+
+# to above the target: in the tray one joint move to tq, on the table the straight legs in mv_pts. -> 1 if halted
+def go_above():
+  if tz[0] == 0:
+    return arm_run(pl[0], 0)
+  end
+  ga_j = 0
+  while ga_j < 6:
+    mv_q[ga_j] = tq[ga_j]
+    ga_j = ga_j + 1
+  end
+  if arm_run(0, 1) == 0:
+    if not joints_settle():
+      textmsg("above the spot: not at the joints")   # a STOP, or refused by the caller's own position check
+    end
+  end
+  return st[S_STOP]
+end
+
+# after a tray command, from above the spot: one joint move back to TRAY. "" or the reason
+def tray_back():
+  view_load(3)
+  say("STEP Arm -> back to TRAY")
+  if arm_run(0, 1) == 1:
+    return "stopped (back to TRAY)"
+  end
+  if joints_settle():
+    return ""
+  elif st[S_STOP] == 1:
+    return "stopped (back to TRAY)"
+  end
+  return "not_back_at_tray"
+end
+
 # a tray command: the wider XY rectangle, heights counted from the tray floor
 def tray_begin():
   cmd_begin(TABLE_Z + TRAY_FLOOR + DZ_PICK_MIN)
@@ -1028,7 +1200,13 @@ def tray_fits(tf_x, tf_y, tf_deg, tf_g):
   tf_s = sin(d2r(tf_deg))
   tf_ux = (tf_c * tf_a[0] - tf_s * tf_a[1]) / tf_l
   tf_uy = (tf_s * tf_a[0] + tf_c * tf_a[1]) / tf_l
-  tf_h = TRAY_STROKE * (RQ_CLOSED - tf_g) / RQ_CLOSED / 2.0 + FINGER_T
+  tf_o = TRAY_STROKE * (RQ_SHUT - tf_g) / (RQ_SHUT - RQ_WIDE)       # the opening at gripper position tf_g, 0 .. TRAY_STROKE
+  if tf_o < 0:
+    tf_o = 0.0
+  elif tf_o > TRAY_STROKE:
+    tf_o = TRAY_STROKE
+  end
+  tf_h = tf_o / 2.0 + FINGER_T
   tf_w = FINGER_W / 2.0
   tf_ex = norm(tf_h * tf_ux) + norm(tf_w * tf_uy)
   tf_ey = norm(tf_h * tf_uy) + norm(tf_w * tf_ux)
@@ -1038,6 +1216,14 @@ end
 # the end of a PICK / PLACEAT reply: is something held, and the worst stop-channel silence
 def rep_tail():
   return str_cat(str_cat(" held=", st[S_HELD]), str_cat(" hb_max=", st[S_HBMAX]))
+end
+
+# ... of a reply after the arm has moved: a tray command also says where the arm is (joints, deg)
+def run_tail():
+  if tz[0] == 1:
+    return str_cat(rep_tail(), joints_text())
+  end
+  return rep_tail()
 end
 
 # guarded straight descent from height dc_from to the pose dc_to: zero the force sensor, then down (last 30 mm slow) with the force
@@ -1385,33 +1571,34 @@ def do_view(cmd):
   end
 end
 
-# the grasp part of PICK, after every check passed: open, go above (legs in mv_pts), down, close, lift. pr_deg = the gripper's turn from REF
-def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg):
+# the grasp part of PICK, after every check passed: open, go above (go_above), down, close, lift - and in the tray back to TRAY. pr_deg = the gripper's turn from REF
+# pr_m = the lowest gripper position that is still the one tool (0 = not checked): a smaller reading = caught more than one: open, up, held=0
+def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg, pr_m):
   say("STEP Gripper opening")
   pr_g = gripper_run(False)
   if pr_g != "":
-    say(str_cat(str_cat("ERR PICK release", pr_g), rep_tail()))
+    say(str_cat(str_cat("ERR PICK release", pr_g), run_tail()))
   else:
     say(str_cat(str_cat(str_cat("STEP Arm -> above target z=", hh[0] * 1000.0), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
-    if arm_run(pl[0], 0) == 1:
-      say(str_cat("ERR PICK stopped (above)", rep_tail()))
+    if go_above() == 1:
+      say(str_cat("ERR PICK stopped (above)", run_tail()))
     else:
       pr_end = get_actual_tcp_pose()
       if norm(pr_end[0] - pr_to[0]) > XY_TOL or norm(pr_end[1] - pr_to[1]) > XY_TOL or norm(pr_end[2] - hh[0]) > Z_TOL or orient_dev(pr_end, pr_to) > ORIENT_TOL:
-        say(str_cat("ERR PICK not_at_above_point", rep_tail()))
+        say(str_cat("ERR PICK not_at_above_point", run_tail()))
       else:
         pr_d = descend(pr_end[2], pr_to)
         if pr_d != "":
-          say(str_cat(str_cat("ERR PICK ", pr_d), rep_tail()))
+          say(str_cat(str_cat("ERR PICK ", pr_d), run_tail()))
         else:
           pr_end = get_actual_tcp_pose()
           if norm(pr_end[2] - pr_to[2]) > Z_TOL:
-            say(str_cat("ERR PICK not_at_grasp_height", rep_tail()))
+            say(str_cat("ERR PICK not_at_grasp_height", run_tail()))
           else:
             say("STEP Gripper closing")
             pr_g = gripper_run(True)
             if pr_g != "":
-              say(str_cat(str_cat("ERR PICK grip", pr_g), rep_tail()))
+              say(str_cat(str_cat("ERR PICK grip", pr_g), run_tail()))
             else:
               pr_pos = gp[0]
               pr_miss = pr_pos >= RQ_MISS_POS
@@ -1423,16 +1610,44 @@ def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg):
                 pick_deg[0] = pr_deg
                 pick_floor[0] = fl[0]
               end
-              pl[0] = 0
-              add_leg(with_z(pr_to, lift_z(pr_to[2])), V_MOVE, A_MOVE)
-              say("STEP Arm -> lifting")
-              if arm_run(pl[0], 0) == 1:
-                say(str_cat("ERR PICK stopped (lift)", rep_tail()))
-              elif pr_miss:
+              pr_many = (not pr_miss) and (pr_pos < pr_m)
+              pr_g = ""
+              if pr_many:                            # let go where they lie, before going up
                 say("STEP Gripper opening")
                 pr_g = gripper_run(False)
+                if pr_g == "":
+                  st[S_HELD] = 0
+                end
+              end
+              pl[0] = 0
+              add_leg(with_z(pr_to, lift_z(pr_to[2])), V_MOVE, A_MOVE)
+              if pr_g != "":
+                say(str_cat(str_cat("ERR PICK release", pr_g), run_tail()))
+              else:
+                say("STEP Arm -> lifting")
+              end
+              if pr_g != "":
+                sync()                               # the fingers did not open: the arm stays where it is (HOME or RELEASE next)
+              elif arm_run(pl[0], 0) == 1:
+                say(str_cat("ERR PICK stopped (lift)", run_tail()))
+              elif pr_miss or pr_many:
+                if pr_miss:
+                  say("STEP Gripper opening")
+                  pr_g = gripper_run(False)
+                end
+                pr_msg = str_cat(str_cat("MISS pos=", pr_pos), pr_info)
+                if pr_many:
+                  pr_msg = str_cat("ERR PICK caught_more pos=", pr_pos)
+                end
                 if pr_g != "":
-                  say(str_cat(str_cat("ERR PICK release", pr_g), rep_tail()))
+                  say(str_cat(str_cat("ERR PICK release", pr_g), run_tail()))
+                elif tz[0] == 1:
+                  pr_b = tray_back()
+                  if pr_b != "":
+                    say(str_cat(str_cat("ERR PICK ", pr_b), run_tail()))
+                  else:
+                    say(str_cat(pr_msg, run_tail()))
+                  end
                 else:
                   pl[0] = 0
                   add_back(pr_x, pr_y, hh[0], pr_deg)          # empty-handed: a turned gripper goes back to REF (no leg if it did not turn)
@@ -1440,13 +1655,21 @@ def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg):
                     say("STEP Arm -> turning back")
                   end
                   if pl[0] > 0 and arm_run(pl[0], 0) == 1:
-                    say(str_cat("ERR PICK stopped (turn back)", rep_tail()))
+                    say(str_cat("ERR PICK stopped (turn back)", run_tail()))
                   else:
-                    say(str_cat(str_cat(str_cat("MISS pos=", pr_pos), pr_info), rep_tail()))
+                    say(str_cat(pr_msg, run_tail()))
                   end
                 end
               else:
-                say(str_cat(str_cat(str_cat("OK PICK pos=", pr_pos), pr_info), rep_tail()))
+                pr_b = ""
+                if tz[0] == 1:
+                  pr_b = tray_back()
+                end
+                if pr_b != "":
+                  say(str_cat(str_cat("ERR PICK ", pr_b), run_tail()))
+                else:
+                  say(str_cat(str_cat(str_cat("OK PICK pos=", pr_pos), pr_info), run_tail()))
+                end
               end
             end
           end
@@ -1456,7 +1679,7 @@ def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg):
   end
 end
 
-# TDIP#x#y#a#: the empty test of the tray, the gripper turned a degrees (far in the tray it must be turned: see plan_above). Above (x, y), straight down to TRAY_DIP above the tray floor, straight up again. The fingers
+# TDIP#x#y#a#: the empty test of the tray, from TRAY and back to it, the gripper turned a degrees. Above (x, y), straight down to TRAY_DIP above the tray floor, straight up again. The fingers
 # stay as they are (open or closed: they must fit between the walls like that).
 def do_tray_dip(cmd):
   tray_begin()
@@ -1482,46 +1705,42 @@ def do_tray_dip(cmd):
       td_r = "rotation_too_big (at most 270 deg)"
     elif not tray_fits(td_x, td_y, td_d, td_g):
       td_r = "tray_wall (the fingers do not fit there)"
-    elif ref_dev(td_cur) > ORIENT_TOL:
-      td_r = "orientation_not_ref"
+    elif not at_tray():
+      td_r = "not_at_tray"
     elif mv_limit(td_cur, 0) != "":
       td_r = "start_z_outside_limits"
     else:
-      td_r = find_above(td_cur, td_x, td_y, 0, td_d)
-      if td_r == "" and hh[0] < TABLE_Z + TRAY_UP - 0.0001:
-        td_r = "tray_travel_height_unreachable"
-      end
-    end
-    if td_r == "":
-      td_r = mv_line(at_turn(td_x, td_y, hh[0], td_d), td_to, 1)
-    end
-    if td_r == "":
-      td_r = follow_path(td_cur, at_turn(td_x, td_y, hh[0], td_d), td_to)
+      td_r = tray_plan(td_x, td_y, td_d, td_to, 0.0, JP_R_OPEN, 0.0, JP_R_OPEN)
     end
     if td_r != "":
       say(str_cat(str_cat("ERR TDIP ", td_r), rep_tail()))
     else:
       st[S_ABOVE] = 0
       say(str_cat(str_cat(str_cat("STEP Arm -> above target z=", hh[0] * 1000.0), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
-      if arm_run(pl[0], 0) == 1:
-        say(str_cat("ERR TDIP stopped (above)", rep_tail()))
+      if go_above() == 1:
+        say(str_cat("ERR TDIP stopped (above)", run_tail()))
       else:
         td_end = get_actual_tcp_pose()
         if norm(td_end[0] - td_to[0]) > XY_TOL or norm(td_end[1] - td_to[1]) > XY_TOL or norm(td_end[2] - hh[0]) > Z_TOL or orient_dev(td_end, td_to) > ORIENT_TOL:
-          say(str_cat("ERR TDIP not_at_above_point", rep_tail()))
+          say(str_cat("ERR TDIP not_at_above_point", run_tail()))
         else:
           td_s = descend(td_end[2], td_to)
           if td_s != "":
-            say(str_cat(str_cat("ERR TDIP ", td_s), rep_tail()))
+            say(str_cat(str_cat("ERR TDIP ", td_s), run_tail()))
           else:
             sleep(3.0)                               # time to look and measure
             pl[0] = 0
             add_leg(with_z(td_to, hh[0]), V_SLOW, A_SLOW)
             say("STEP Arm -> lifting")
             if arm_run(pl[0], 0) == 1:
-              say(str_cat("ERR TDIP stopped (lift)", rep_tail()))
+              say(str_cat("ERR TDIP stopped (lift)", run_tail()))
             else:
-              say(str_cat(str_cat("OK TDIP z=", td_to[2] * 1000.0), rep_tail()))
+              td_s = tray_back()
+              if td_s != "":
+                say(str_cat(str_cat("ERR TDIP ", td_s), run_tail()))
+              else:
+                say(str_cat(str_cat("OK TDIP z=", td_to[2] * 1000.0), run_tail()))
+              end
             end
           end
         end
@@ -1531,6 +1750,7 @@ def do_tray_dip(cmd):
 end
 
 # PICK#x#y#dz#  or  PICK#x#y#dz#a#: every check (limits, reach of every leg, grasp and lift) BEFORE anything moves or opens.
+# PICK#x#y#dz#a#g#  or  PICK#x#y#dz#a#g#m#: in the TRAY, from the TRAY pose and back to it (g = the gripper position to open to).
 # a = the gripper's turn from REF in whole degrees, counter-clockwise seen from above, about the table normal through the TCP (0 / missing = none).
 def do_pick(cmd):
   cmd_begin(Z_PICK_MIN)
@@ -1538,13 +1758,17 @@ def do_pick(cmd):
   pk_cur = get_actual_tcp_pose()
   pk_n = 0
   pk_d = 0
-  pk_t = 0                                           # 1 = in the tray (5 numbers: the last is the gripper position to open to)
+  pk_t = 0                                           # 1 = in the tray (5 or 6 numbers: the 5th is the gripper position to open to)
   pk_g = RQ_OPEN
-  if parse_nums(cmd, 5, 5):
+  pk_m = 0                                           # the lowest gripper position accepted after closing (6 numbers), 0 = not checked
+  if parse_nums(cmd, 5, 6) or parse_nums(cmd, 5, 5):
     pk_n = 5
     pk_t = 1
     pk_d = arg[3]
     pk_g = arg[4]
+    if arg[6] == 6:
+      pk_m = arg[5]
+    end
     tray_begin()
     opn[0] = pk_g
   elif parse_nums(cmd, 5, 4):
@@ -1570,30 +1794,27 @@ def do_pick(cmd):
       pk_r = "rotation_disabled (ROTATE_OK is False in setup.script)"
     elif norm(pk_d) > ROT_MAX and (pk_t == 0 or norm(pk_d) > ROT_PUT_MAX):
       pk_r = "rotation_too_big (at most 180 deg)"
-    elif pk_t == 1 and (pk_g < 0 or pk_g >= RQ_MISS_POS):
+    elif pk_t == 1 and (pk_g < 0 or pk_g >= RQ_MISS_POS or pk_m < 0 or pk_m >= RQ_MISS_POS):
       pk_r = "bad_opening"
     elif pk_t == 1 and not tray_fits(pk_x, pk_y, pk_d, pk_g):
       pk_r = "tray_wall (the open fingers do not fit there)"
-    elif ref_dev(pk_cur) > ORIENT_TOL:
+    elif pk_t == 1 and not at_tray():
+      pk_r = "not_at_tray"
+    elif pk_t == 0 and ref_dev(pk_cur) > ORIENT_TOL:
       pk_r = "orientation_not_ref"
     elif mv_limit(p[pk_x, pk_y, Z_ABOVE, 0, 0, 0], 1) != "":
       pk_r = mv_limit(p[pk_x, pk_y, Z_ABOVE, 0, 0, 0], 1)
     elif mv_limit(pk_cur, 0) != "":
       pk_r = "start_z_outside_limits"
-    else:
+    elif pk_t == 0:
       pk_r = find_above(pk_cur, pk_x, pk_y, 0, pk_d)
-      if pk_r == "" and pk_t == 1:
-        if hh[0] < TABLE_Z + TRAY_UP - 0.0001:
-          pk_r = "tray_travel_height_unreachable"
-        else:
-          lz[0] = hh[0]                              # lift straight up all the way: the held object hangs below the fingers
-        end
-      end
     end
     pk_gz = TABLE_Z + fl[0] + pk_dz
     pk_to = at_turn(pk_x, pk_y, pk_gz, pk_d)
-    if pk_r == "":
-      pk_top = at_turn(pk_x, pk_y, hh[0], pk_d)
+    pk_top = at_turn(pk_x, pk_y, hh[0], pk_d)
+    if pk_r == "" and pk_t == 1:                     # out with open fingers, back with the tool hanging as far below them as it was gripped
+      pk_r = tray_plan(pk_x, pk_y, pk_d, pk_to, 0.0, JP_R_OPEN, pk_dz, JP_R_HELD)
+    elif pk_r == "":
       pk_r = mv_line(pk_top, pk_to, 1)
       if pk_r == "":
         pk_r = mv_line(pk_to, with_z(pk_to, pk_to[2] + DZ_LIFT), 1)
@@ -1602,22 +1823,24 @@ def do_pick(cmd):
         pk_r = str_cat("grasp_", pk_r)
       end
     end
-    if pk_r == "" and (pk_d != 0 or pk_t == 1):
+    if pk_r == "" and pk_t == 0 and pk_d != 0:
       pk_r = follow_path(pk_cur, pk_top, pk_to)          # the joints along the whole turned path: none beyond J_LIM, no change of configuration
-      if pk_r == "" and pk_t == 0:
+      if pk_r == "":
         pk_r = follow_back(with_z(pk_to, lift_z(pk_to[2])), pk_top, pk_x, pk_y, hh[0], pk_d)      # ... and back to REF if nothing is caught
       end
       if pk_r != "":
         pk_r = str_cat("turn_", pk_r)
       end
-      pk_note = str_cat(pk_note, str_cat(" rot=", pk_d))
+    end
+    if pk_d != 0 or pk_t == 1:
+      pk_note = str_cat(" rot=", pk_d)
     end
     if pk_r != "":
       say(str_cat("ERR PICK ", pk_r))
     else:
       st[S_ABOVE] = 0
       textmsg(str_cat("PICK x y dz (mm): ", arg))
-      pick_run(pk_x, pk_y, pk_to, str_cat(str_cat(str_cat(" z=", pk_to[2] * 1000.0), str_cat(" dz=", pk_dz * 1000.0)), pk_note), pk_d)
+      pick_run(pk_x, pk_y, pk_to, str_cat(str_cat(str_cat(" z=", pk_to[2] * 1000.0), str_cat(" dz=", pk_dz * 1000.0)), pk_note), pk_d, pk_m)
     end
   end
 end
@@ -1625,7 +1848,7 @@ end
 # PLACEAT#x#y#  or  PLACEAT#x#y#a#: put the held object down at (x, y) with the gripper turned a degrees (no a: the way it was picked,
 # pick_deg - so the object lies at the angle it had; another a sets its final angle): up / down and across as the arm stands now, a turn on the
 # spot if needed, a guarded descent to the height it was picked at, open, lift 50 mm - and after a turned put-down straight up to the above
-# height and back to REF. Every check (with a turn: the joints along the whole path) BEFORE anything moves.
+# height and back to REF. PLACEAT#x#y#a#g#: in the TRAY, from the TRAY pose and back to it, opening to g. Every check (with a turn: the joints along the whole path) BEFORE anything moves.
 def do_place_at(cmd):
   cmd_begin(Z_PICK_MIN)
   pc_r = arm_pre(1)
@@ -1669,14 +1892,16 @@ def do_place_at(cmd):
       pc_r = "bad_opening (it would not let go)"
     elif pc_t == 1 and not tray_fits(pc_x, pc_y, pc_d, pc_o):
       pc_r = "tray_wall (the open fingers do not fit there)"
-    elif ref_dev(pc_cur) > ORIENT_TOL:
+    elif pc_t == 1 and not at_tray():
+      pc_r = "not_at_tray"
+    elif pc_t == 0 and ref_dev(pc_cur) > ORIENT_TOL:
       if pick_deg[0] != 0 and orient_dev(pc_cur, at_turn(pc_x, pc_y, Z_ABOVE, pick_deg[0])) <= ORIENT_TOL:
         pc_f = pick_deg[0]
       else:
         pc_r = "orientation_not_ref"
       end
     end
-    if pc_r == "" and norm(pc_d - pc_f) > ROT_PUT_MAX:
+    if pc_r == "" and pc_t == 0 and norm(pc_d - pc_f) > ROT_PUT_MAX:
       pc_r = "rotation_too_big (from HOME first: more than 270 deg from how the arm stands now)"
     end
     if pc_r == "":
@@ -1684,15 +1909,8 @@ def do_place_at(cmd):
         pc_r = mv_limit(p[pc_x, pc_y, Z_ABOVE, 0, 0, 0], 1)
       elif mv_limit(pc_cur, 0) != "":
         pc_r = "start_z_outside_limits"
-      else:
+      elif pc_t == 0:
         pc_r = find_above(pc_cur, pc_x, pc_y, pc_f, pc_d)
-        if pc_r == "" and pc_t == 1:
-          if hh[0] < TABLE_Z + TRAY_UP - 0.0001:
-            pc_r = "tray_travel_height_unreachable"
-          else:
-            lz[0] = hh[0]
-          end
-        end
       end
     end
     pc_z = pick_at[2] - pick_floor[0] + fl[0]        # as high above ITS floor as it was picked above the one it came from ...
@@ -1701,7 +1919,9 @@ def do_place_at(cmd):
     end
     pc_to = at_turn(pc_x, pc_y, pc_z, pc_d)
     pc_top = at_turn(pc_x, pc_y, hh[0], pc_d)
-    if pc_r == "":
+    if pc_r == "" and pc_t == 1:                     # out with the tool hanging below the fingers, back empty
+      pc_r = tray_plan(pc_x, pc_y, pc_d, pc_to, pick_at[2] - pick_floor[0] - TABLE_Z, JP_R_HELD, 0.0, JP_R_OPEN)
+    elif pc_r == "":
       pc_r = mv_line(pc_top, pc_to, 1)
       if pc_r == "":
         pc_r = mv_line(pc_to, with_z(pc_to, pc_z + DZ_LIFT), 1)
@@ -1710,9 +1930,9 @@ def do_place_at(cmd):
         pc_r = str_cat("place_", pc_r)
       end
     end
-    if pc_r == "" and (pc_f != 0 or pc_d != 0 or pc_t == 1):
+    if pc_r == "" and pc_t == 0 and (pc_f != 0 or pc_d != 0):
       pc_r = follow_path(pc_cur, pc_top, pc_to)
-      if pc_r == "" and pc_d != 0 and pc_t == 0:
+      if pc_r == "" and pc_d != 0:
         pc_r = follow_back(with_z(pc_to, lift_z(pc_z)), pc_top, pc_x, pc_y, hh[0], pc_d)
       end
       if pc_r != "":
@@ -1725,21 +1945,21 @@ def do_place_at(cmd):
       st[S_ABOVE] = 0
       textmsg(str_cat("PLACEAT x y (mm): ", arg))
       say(str_cat(str_cat(str_cat("STEP Arm -> above target z=", hh[0] * 1000.0), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
-      if arm_run(pl[0], 0) == 1:
-        say(str_cat("ERR PLACEAT stopped (above)", rep_tail()))
+      if go_above() == 1:
+        say(str_cat("ERR PLACEAT stopped (above)", run_tail()))
       else:
         pc_end = get_actual_tcp_pose()
         if norm(pc_end[0] - pc_to[0]) > XY_TOL or norm(pc_end[1] - pc_to[1]) > XY_TOL or norm(pc_end[2] - hh[0]) > Z_TOL or orient_dev(pc_end, pc_to) > ORIENT_TOL:
-          say(str_cat("ERR PLACEAT not_at_above_point", rep_tail()))
+          say(str_cat("ERR PLACEAT not_at_above_point", run_tail()))
         else:
           pc_dr = descend(pc_end[2], pc_to)
           if pc_dr != "":
-            say(str_cat(str_cat("ERR PLACEAT ", pc_dr), rep_tail()))
+            say(str_cat(str_cat("ERR PLACEAT ", pc_dr), run_tail()))
           else:
             say("STEP Gripper opening")
             pc_g = gripper_run(False)
             if pc_g != "":
-              say(str_cat(str_cat("ERR PLACEAT release", pc_g), rep_tail()))
+              say(str_cat(str_cat("ERR PLACEAT release", pc_g), run_tail()))
             else:
               st[S_HELD] = 0
               pl[0] = 0
@@ -1747,13 +1967,21 @@ def do_place_at(cmd):
               add_back(pc_x, pc_y, hh[0], pc_d)
               say("STEP Arm -> lifting")
               if arm_run(pl[0], 0) == 1:
-                say(str_cat("ERR PLACEAT stopped (lift)", rep_tail()))
+                say(str_cat("ERR PLACEAT stopped (lift)", run_tail()))
               else:
+                pc_b = ""
+                if tz[0] == 1:
+                  pc_b = tray_back()
+                end
                 pc_note = ""
                 if pc_d != 0:
                   pc_note = str_cat(" rot=", pc_d)
                 end
-                say(str_cat(str_cat(str_cat("OK PLACEAT x=", arg[0]), str_cat(" y=", arg[1])), str_cat(str_cat(" z=", pc_z * 1000.0), str_cat(pc_note, rep_tail()))))
+                if pc_b != "":
+                  say(str_cat(str_cat("ERR PLACEAT ", pc_b), run_tail()))
+                else:
+                  say(str_cat(str_cat(str_cat("OK PLACEAT x=", arg[0]), str_cat(" y=", arg[1])), str_cat(str_cat(" z=", pc_z * 1000.0), str_cat(pc_note, run_tail()))))
+                end
               end
             end
           end

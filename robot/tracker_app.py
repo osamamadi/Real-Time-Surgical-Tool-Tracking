@@ -67,7 +67,7 @@ def connect_robot():
     return ask, s.close
 
 
-SCRIPTS_DIR = os.path.join(config.HERE, "versions", "v11")
+SCRIPTS_DIR = os.path.join(config.HERE, "versions", "v12")
 
 
 def version_of(text):
@@ -101,7 +101,7 @@ def compare_scripts():
 
 def may_replace(theirs, ours):
     """Never replaced without a typed yes: a script can be newer, or fixed, without this program knowing."""
-    print("\nThe robot's scripts are NOT the same as this PC's (versions/v11).")
+    print("\nThe robot's scripts are NOT the same as this PC's (versions/v12).")
     print("  on the robot: %s" % theirs)
     print("  on this PC  : %s" % ours)
     if looks_newer(theirs, ours):

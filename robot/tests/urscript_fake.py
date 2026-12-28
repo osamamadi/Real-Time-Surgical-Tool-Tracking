@@ -409,6 +409,8 @@ class ScriptRobot:
     def controlling(self):
         """Around every motion command. A second live thread is what the real robot answers with a runtime error: the program dies."""
         me = threading.current_thread()
+        if me is not self._main and getattr(me, "_target_name", "motion_thread") != "motion_thread":
+            self._crash("Another thread is already controlling the robot")      # lab rule: a stop / force thread never moves the arm
         with self._ctl_lock:
             other = self._ctl
             if other is not None and other is not me and other.is_alive() and not getattr(other, "killed", False):
@@ -493,6 +495,9 @@ class ScriptRobot:
                 pass
             except Halt:
                 pass
+            except Exception as e:                            # e.g. a type error in a side thread: the real program stops, it does not wait for ever
+                self.runtime_error, self.shutdown = "%s in a thread: %s" % (type(e).__name__, e), True
+                raise
         t = threading.Thread(target=body, daemon=True)
         t.killed = False
         t._target_name = getattr(fn, "__name__", "?")

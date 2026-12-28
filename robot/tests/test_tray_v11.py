@@ -16,8 +16,8 @@ CONST = {k: float(v) for k, v in re.findall(r"^global (TRAY_\w+)\s*=\s*(-?[\d.]+
 CENTRE = "%d#%d" % (-294, -94)
 
 
-def rig(*commands, at=200, **kw):
-    r = real_kinematics(Rig(list(commands), edit=ON, **kw))          # the UR3e's own joints along every path: limits and configuration
+def rig(*commands, at=200, version="v11", **kw):
+    r = real_kinematics(Rig(list(commands), edit=ON, version=version, **kw))          # the UR3e's own joints along every path: limits and configuration
     r.gripper.object_at = at
     return r
 
