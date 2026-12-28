@@ -3,10 +3,14 @@
 # joints). The old HOME (back to the Eyes camera pose) is replaced: Eyes is not connected, so it could only answer "no_camera_pose".
 # v9 pick: PICK#x#y#dz# (whole mm, dz = grasp height above TABLE_Z, must be 1..60, refused otherwise) and PLACEAT#x#y# (put the held object down there).
 # HOME does not need the gripper (it is the way out); MOVEABOVE, LOWER, PICK and PLACEAT do. Every command is logged (textmsg) before it is looked at. STOP is NOT a command of this loop: it has its own socket and thread
-# (setup.script), so it works while the arm moves. Orientation is always REF; the PC cannot send one.
+# (setup.script), so it works while the arm moves. The PC can only send a turn a about the table normal, never an orientation.
 # v7: v4 plus GRIP, RELEASE (Robotiq) and NUDGE#axis#mm# (axis x / y / z in the BASE frame, mm = -20..20, not 0).
 # NUDGE: one straight line, only from the camera pose or an earlier nudge of it (never more than 20 mm from it).
 # v10: LOCATE, WATCH, HOVER, PLACE and NUDGE are DISABLED (their moves could not be stopped); what follows about them is history.
+# v12: in the TRAY, from the TRAY pose (VIEW#3#) and back to it, never over HOME: PICK#x#y#dz#a#g# or PICK#x#y#dz#a#g#m#, PLACEAT#x#y#a#g#, TDIP#x#y#a#
+# (a = whole degrees from REF, g = the gripper position to open to, m = the lowest position accepted after closing, 0 = any).
+# v12: on the TABLE with a partly open gripper: PICKG#x#y#dz#a#g#m# and PLACEATG#x#y#a#g#; the replies say PICK and PLACEAT.
+# v12: a PICKG that holds something ends above its spot; VIEW#3# may start there (one checked joint move, no HOME between).
 # v10: VIEW#n# (n = 1..3) goes to a fixed camera view pose written in setup.script; only from HOME or another view pose.
 # v4: EXACT command match. Allowed: PING, LOCATE, WATCH, QUIT, HOME, HOVER#k#L<look># (k = 1..10, look = the
 # number of the latest LOCATE/WATCH of this run), PLACE#n# (n = 1..N_SLOTS; N_SLOTS = 0, so none yet).
@@ -48,10 +52,10 @@ while waiting:
   elif str_find(cmd, "TDIP#") == 0:
     do_tray_dip(cmd)
 
-  elif str_find(cmd, "PICK#") == 0:
+  elif str_find(cmd, "PICK#") == 0 or str_find(cmd, "PICKG#") == 0:
     do_pick(cmd)
 
-  elif str_find(cmd, "PLACEAT#") == 0:
+  elif str_find(cmd, "PLACEAT#") == 0 or str_find(cmd, "PLACEATG#") == 0:
     do_place_at(cmd)
 
   elif cmd == "GRIP":

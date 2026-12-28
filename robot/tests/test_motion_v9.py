@@ -24,13 +24,13 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray1"      # these tests run the newest script (v11)
+OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1"      # these tests run the newest script (v12)
 
 
 class Rig(ScriptRobot):
     """A v9 robot at the capture pose, with a heartbeat from a pretend PC (stop it with .silence())."""
 
-    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, version="v11", **kw):
+    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, version="v12", **kw):
         super().__init__(version=version, commands=commands, step_s=step_s, edit=edit, **kw)
         self.tcp = P(start_tcp)
         # real-looking joints: at the capture pose they ARE the capture joints (the fake maps joints to the TCP 1:1 plus this bias)
@@ -57,7 +57,7 @@ class Rig(ScriptRobot):
 
     def says(self):
         """the robot's OK / ERR lines, without the diagnostics tail (hb_max, HOME's final joints and error: tested on their own)"""
-        return [re.sub(r" (hb_max=\d+|q=[-\d.,e]+|err_deg=[-\d.e+]+)", "", s) for s in self.sent if s.startswith(("OK", "ERR", "MISS"))]
+        return [re.sub(r" (hb_max=\d+|w3=[-\d.,]+|q=[-\d.,e]+|err_deg=[-\d.e+]+)", "", s) for s in self.sent if s.startswith(("OK", "ERR", "MISS"))]
 
     def targets(self):
         return [m[2] for m in self.moves if m[0] == "movel"]

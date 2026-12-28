@@ -302,7 +302,7 @@ class Speeds(unittest.TestCase):
         for cmd in ("PICK#-300#100#10#", "PICK#-300#100#3#", "PLACEAT#-300#100#"):
             self.assertTrue(is_allowed(cmd, allow_motion=True), cmd)
             self.assertFalse(is_allowed(cmd), cmd)
-        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#5#6#", "PICK#1#2#3#1000#", "PICK#1#2#3#--4#", "PICK#1#2#3#4", "PICK", "PLACE", "PLACE#1#", "PLACEAT", "PLACEAT#1#",
+        for cmd in ("PICK#-300#100#", "PICK#-300#100#10", "PICK#-300#100#-3#", "PICK#1#2#3#4#5#6#7#", "PICK#1#2#3#1000#", "PICK#1#2#3#--4#", "PICK#1#2#3#4", "PICK", "PLACE", "PLACE#1#", "PLACEAT", "PLACEAT#1#",
                     "PLACEAT#1#2#3#4#5#", "PLACEAT#1#2#3", "PLACEAT#1#2#1000#", "pick#1#2#3#",
                     "PICK#-300#100#10#REF", "PICK#-300#100#1000#"):
             self.assertFalse(is_allowed(cmd, allow_motion=True), cmd)

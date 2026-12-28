@@ -409,6 +409,8 @@ class ScriptRobot:
     def controlling(self):
         """Around every motion command. A second live thread is what the real robot answers with a runtime error: the program dies."""
         me = threading.current_thread()
+        if me is not self._main and getattr(me, "_target_name", "motion_thread") != "motion_thread":
+            self._crash("Another thread is already controlling the robot")      # lab rule: a stop / force thread never moves the arm
         with self._ctl_lock:
             other = self._ctl
             if other is not None and other is not me and other.is_alive() and not getattr(other, "killed", False):
@@ -493,6 +495,9 @@ class ScriptRobot:
                 pass
             except Halt:
                 pass
+            except Exception as e:                            # e.g. a type error in a side thread: the real program stops, it does not wait for ever
+                self.runtime_error, self.shutdown = "%s in a thread: %s" % (type(e).__name__, e), True
+                raise
         t = threading.Thread(target=body, daemon=True)
         t.killed = False
         t._target_name = getattr(fn, "__name__", "?")
@@ -524,7 +529,7 @@ class ScriptRobot:
         self._main = threading.current_thread()
         g = {
             "P": P, "Halt": Halt, "sqrt": math.sqrt, "norm": abs, "sync": lambda: self._pause(), "sleep": self._pause, "d2r": math.radians, "cos": math.cos, "sin": math.sin,
-            "get_tcp_force": self.get_tcp_force, "zero_ftsensor": self.zero_ftsensor, "is_steady": lambda: True, "r2d": math.degrees,
+            "get_tcp_force": self.get_tcp_force, "zero_ftsensor": self.zero_ftsensor, "is_steady": lambda: True, "r2d": math.degrees, "floor": math.floor,
             "textmsg": lambda *a: None, "socket_open": self.socket_open, "socket_send_line": self.socket_send_line,
             "socket_read_string": self.socket_read_string, "socket_close": lambda name: None,
             "socket_get_var": self.socket_get_var, "socket_read_byte_list": self.socket_read_byte_list,

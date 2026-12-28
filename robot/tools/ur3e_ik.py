@@ -77,3 +77,56 @@ def reachable(tcp_pose, near=None, **kw):
     if near is None:
         return sols
     return sorted((turns(q, near) for q in sols), key=lambda q: np.linalg.norm(q - near))
+
+
+def closed_form(Tt):
+    """Every solution (up to 8, each joint in -pi..pi) for a FLANGE pose Tt (4x4), in closed form and checked by forward kinematics. [] = out of reach."""
+    from robot.tcp_offset import A, D
+    a2, a3, d4, d5, d6 = A[1], A[2], D[3], D[4], D[5]
+    out = []
+    c5 = Tt[:3, 3] - d6 * Tt[:3, 2]                                    # the centre of joint 5
+    r = math.hypot(c5[0], c5[1])
+    if r < d4:
+        return out
+    for s1 in (1.0, -1.0):
+        q1 = math.atan2(c5[1], c5[0]) + s1 * math.acos(d4 / r) + math.pi / 2
+        n = np.array([math.sin(q1), -math.cos(q1), 0.0])                 # the axis of joints 2, 3 and 4
+        k = (float(Tt[:3, 3] @ n) - d4) / d6
+        if abs(k) > 1.0:
+            continue
+        for s5 in (1.0, -1.0):
+            q5 = s5 * math.acos(k)
+            if abs(math.sin(q5)) < 1e-6:
+                continue
+            q6 = math.atan2(-float(Tt[:3, 1] @ n) / math.sin(q5), float(Tt[:3, 0] @ n) / math.sin(q5))
+            T1 = _link(0, q1)
+            T14 = np.linalg.inv(T1) @ Tt @ np.linalg.inv(_link(4, q5) @ _link(5, q6))
+            x, y = T14[0, 3], T14[1, 3]
+            c3 = (x * x + y * y - a2 * a2 - a3 * a3) / (2 * a2 * a3)
+            if abs(c3) > 1.0:
+                continue
+            for s3 in (1.0, -1.0):
+                q3 = s3 * math.acos(c3)
+                q2 = math.atan2(y, x) - math.atan2(a3 * math.sin(q3), a2 + a3 * math.cos(q3))
+                q4 = math.atan2(T14[1, 0], T14[0, 0]) - q2 - q3
+                q = np.array([(v + math.pi) % (2 * math.pi) - math.pi for v in (q1, q2, q3, q4, q5, q6)])
+                if np.allclose(flange_pose(q), Tt, atol=1e-6):
+                    out.append(q)
+    return out
+
+
+def _link(i, q):
+    from robot.tcp_offset import A, ALPHA, D
+    ct, st, ca, sa = math.cos(q), math.sin(q), math.cos(ALPHA[i]), math.sin(ALPHA[i])
+    return np.array([[ct, -st * ca, st * sa, A[i] * ct], [st, ct * ca, -ct * sa, A[i] * st], [0.0, sa, ca, D[i]], [0.0, 0.0, 0.0, 1.0]])
+
+
+def nearest(tcp_pose, near, tcp=TCP):
+    """The solution nearest `near` (joints 1-5 by whole turns to the nearest value, wrist 3 left in -pi..pi: the caller winds it), or None."""
+    best = None
+    for q in closed_form(tcp_to_flange(tcp_pose, tcp)):
+        d = (q - near + math.pi) % (2 * math.pi) - math.pi
+        c = float(np.linalg.norm(d))
+        if best is None or c < best[0]:
+            best = (c, np.concatenate([np.array(near)[:5] + d[:5], q[5:]]))
+    return None if best is None else best[1]
