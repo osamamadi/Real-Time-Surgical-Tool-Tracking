@@ -1367,7 +1367,7 @@ class ArmMove:
         with self.lock:
             if self.busy():
                 raise ArmError("the arm or the gripper is moving")
-            self.plan_ = None
+            self.plan_ = self.home_warning = None
             if self.dry_run:
                 self.dry_closed = word == "GRIP"
                 if word == "RELEASE":
