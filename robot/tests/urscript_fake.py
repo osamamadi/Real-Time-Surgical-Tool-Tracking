@@ -282,6 +282,7 @@ class ScriptRobot:
         self._ctl, self._ctl_lock, self.runtime_error = None, threading.Lock(), ""
         self._crit = threading.RLock()                       # enter_critical / exit_critical
         self._just_started = None                            # the motion thread the main program has just started
+        self._side_killed = False                            # the running motion thread was ended by another thread than its starter
         # the flange force sensor: force_fn(robot) = the true vertical force (N); zero_ftsensor() subtracts the reading at that moment
         self.force_fn, self.f_zero, self.zero_works, self.zeros, self._main = None, 0.0, True, 0, None
 
@@ -498,14 +499,21 @@ class ScriptRobot:
         self.threads.append(t)
         if t._target_name == "motion_thread":
             self._just_started = t
+            self._side_killed = False
         t.start()
         return len(self.threads) - 1
 
     def kill_thread(self, handle):
+        if getattr(self.threads[handle], "_target_name", "") == "motion_thread" and threading.current_thread() is not self._main:
+            self._side_killed = True
         self.killed_threads.append(handle)
         self.threads[handle].killed = True
 
     def stopl(self, a):
+        if threading.current_thread() is not self._main:     # lab, 28 Dec: refused in a side thread even after the moving thread was ended
+            self._crash("Another thread is already controlling the robot")
+        if self._side_killed:                                # never proven on the robot, so never allowed here: a motion thread ended by
+            self._crash("Another thread is already controlling the robot")   # a side thread, then stopped by the main program
         with self.controlling():
             self.stopls.append(a)
             self._stopped |= set(self._movers)

@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 
-from .urscript_fake import REPO, P, ScriptRobot, joints_of
+from .urscript_fake import Later, REPO, P, ScriptRobot, joints_of
 
 sys.path.insert(0, os.path.join(REPO, "robot"))
 sys.path.insert(0, REPO)
@@ -24,7 +24,7 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop"      # these tests run the newest script (v10)
+OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3"      # these tests run the newest script (v10)
 
 
 class Rig(ScriptRobot):
@@ -512,8 +512,9 @@ class Stop(unittest.TestCase):
         return stop
 
     def test_stop_during_a_move_stops_the_arm_kills_the_thread_and_answers_stopped(self):
-        r = Rig(["MOVEABOVE#-300#100#", None, "PING", "LOWER"], step_s=0.03)
-        r.commands[1] = self.inject_stop()
+        # STOP comes from the PC, on its own thread: the MAIN program must stay free, it is the one that stops the arm (v10)
+        r = Rig(["MOVEABOVE#-300#100#", None, Later("PING"), "LOWER"], step_s=0.03)
+        r.commands[1] = lambda robot: threading.Timer(0.06, lambda: robot.stop_in.put("STOP")).start()
         r.run()
         self.assertEqual(r.stop_out, ["STOPPED"])
         self.assertEqual(r.says(), ["ERR MOVEABOVE stopped", "OK PING " + OK_VERSION, "ERR LOWER not_at_an_above_point (MOVEABOVE first)"])

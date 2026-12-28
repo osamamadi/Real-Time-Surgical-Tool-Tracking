@@ -173,7 +173,7 @@ class Script(unittest.TestCase):
         with open(os.path.join(REPO, "robot", "versions", VERSION, name + ".script"), encoding="utf-8") as f:
             return [l.split("#")[0].rstrip() for l in f.read().splitlines()]
 
-    def test_every_motion_command_is_in_the_motion_thread_and_the_only_stopl_in_arm_halt(self):
+    def test_every_motion_command_is_in_the_motion_thread_and_the_only_stopl_in_the_main_program(self):
         found = []
         for name in ("setup", "wait_cmd"):
             inside = ""
@@ -182,7 +182,8 @@ class Script(unittest.TestCase):
                 inside = m.group(2) if m else inside
                 for cmd in re.findall(r"^\s*(movel|movej|movec|movep|servoj|speedl|speedj|stopl|stopj)\(", line):
                     found.append((name, inside if name == "setup" else "main", cmd))
-        self.assertEqual(sorted(found), [("setup", "arm_halt", "stopl"), ("setup", "motion_thread", "movej"), ("setup", "motion_thread", "movel")])
+        # the stop is made by arm_run, which the MAIN program runs; no side thread commands a stop
+        self.assertEqual(sorted(found), [("setup", "arm_run", "stopl"), ("setup", "motion_thread", "movej"), ("setup", "motion_thread", "movel")])
 
     def test_the_commands_that_moved_outside_the_motion_thread_are_disabled(self):
         for cmd in ("LOCATE", "WATCH", "HOVER#1#L1#", "PLACE#1#", "NUDGE#z#5#"):
@@ -191,6 +192,54 @@ class Script(unittest.TestCase):
             self.assertEqual(answers(r)[0], "ERR %s disabled_in_v10" % cmd)
             self.assertEqual(r.moves, [], cmd)
             self.assertTrue(answers(r)[-1].startswith("OK PING"), cmd)
+
+
+class TheRule(unittest.TestCase):
+    def test_a_stop_commanded_by_a_side_thread_kills_the_program(self):
+        """What both lab failures showed. A script that calls stopl from its stop thread must not pass these tests again."""
+        def side_thread_stop(file, text):
+            if file == "setup":
+                assert '  textmsg("STOP: ", why)' in text
+                text = text.replace('  textmsg("STOP: ", why)', '  stopl(A_STOP)\n  textmsg("STOP: ", why)')
+            return text
+        r = Rig([AWAY, "PING"], step_s=0.02, version=VERSION, edit=side_thread_stop)
+        Stopped().during(r, "movel", lambda: r.stop_in.put("STOP")).run()
+        self.assertEqual(r.runtime_error, CRASH)
+
+
+class MainProgramStops(Stopped):
+    def test_a_side_thread_ending_the_motion_thread_before_the_main_stop_kills_the_program(self):
+        def side_thread_kill(file, text):
+            if file == "setup":
+                assert '  textmsg("STOP: ", why)' in text
+                text = text.replace('  textmsg("STOP: ", why)', '  if st[S_RUN] == 1:\n    kill mv_hd\n  end\n  textmsg("STOP: ", why)')
+            return text
+        r = Rig([AWAY, "PING"], step_s=0.02, version=VERSION, edit=side_thread_kill)
+        self.during(r, "movel", lambda: r.stop_in.put("STOP")).run()
+        self.assertEqual(r.runtime_error, CRASH)
+
+    def test_stopped_is_answered_only_after_the_arm_has_stopped(self):
+        r = self.rig([AWAY, later_ping(), "PING"])
+        said = []
+        send = r.socket_send_line
+
+        def spy(text, name):
+            if name == "stop" and text == "STOPPED":
+                said.append((len(r.stopls), r.g["st"][r.g["S_RUN"]]))
+            return send(text, name)
+        r.socket_send_line = spy
+        self.during(r, "movel", self.stop(r)).run()
+        self.assertEqual(said, [(1, 0)])                                   # one stopl made, nothing running
+
+    def test_the_side_threads_only_set_flags(self):
+        with open(os.path.join(REPO, "robot", "versions", VERSION, "setup.script"), encoding="utf-8") as f:
+            text = f.read()
+        body = text[text.index("def arm_halt(why):"):text.index("thread stop_thread():")]
+        body = "\n".join(l.split("#")[0] for l in body.splitlines())
+        for word in ("kill", "stopl", "stopj", "movel", "movej"):
+            self.assertNotIn(word, body, word)
+        main = text[text.index("def arm_run(n, joint):"):text.index("# ------------------------------------------------------------------ gripper")]
+        self.assertRegex(main, r"kill mv_hd[^\n]*\n\s*stopl\(A_STOP\)")          # as PolyScope writes it: nothing in between
 
 
 class TheOldScript(unittest.TestCase):

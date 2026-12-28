@@ -12,7 +12,7 @@
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
 # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
 
-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop"
+global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -308,7 +308,8 @@ global S_USER = 7     # 1 = STOP (or a lost stop channel): nothing else may move
 global S_CONTACT = 8  # 1 = the force guard saw a contact
 global S_FARM = 9     # 1 = the force guard is armed (only while a guarded descent runs)
 global S_HELD = 10    # 1 = PICK grasped something and it has not been released
-global st      = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+global S_HALT = 11    # 1 = stop the arm: asked by a side thread, done by the MAIN program in arm_run
+global st      = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 global ab      = [0.0]                                  # the height (m) MOVEABOVE really used: LOWER starts from it
 global hh      = [0.0]                                  # the above height find_above() chose
 global zf      = [0.0]                                  # the lowest z this command may command (set by cmd_begin)
@@ -330,27 +331,20 @@ global fz_hd   = 0                                   # handle of the force threa
 global arg     = [0, 0, 0, 0, 0]                     # parsed numbers of a command; arg[4] = 1 = parsed ok
 
 # why == "contact": the force guard (the command may still retreat); anything else is a STOP: nothing more moves in this command.
-# The robot lets only ONE thread command the arm ("Runtime error: Another thread is already controlling the robot", lab 28 Dec 2026): the
-# moving thread is ended FIRST, then this one stops the arm. Only the caller that ended it stops the arm; when nothing moves, nobody does.
+# This runs in a SIDE thread (stop or force thread) and it ONLY SETS FLAGS: it neither ends the motion thread nor commands the arm. Both
+# were tried in the lab (28 Dec 2026) and ended in "Runtime error: Another thread is already controlling the robot". The MAIN program, which
+# started the motion thread and waits for it in arm_run, ends it and stops the arm - the way PolyScope's own "MoveL until" code does.
 def arm_halt(why):
-  ah_mine = False
-  enter_critical                                     # flags, check and kill in one piece: the motion thread cannot end in between
+  enter_critical
   if why != "contact":
     st[S_USER] = 1
   end
-  st[S_STOP] = 1                                     # first the flag: no further motion is issued
+  st[S_STOP] = 1                                     # the motion thread starts no further leg
   st[S_ABOVE] = 0
   if st[S_RUN] == 1:
-    kill mv_hd                                       # the motion thread can never command the arm again
-    st[S_RUN] = 0                                    # a second STOP / contact / lost heartbeat now finds nothing to stop
-    ah_mine = True
+    st[S_HALT] = 1                                   # asks arm_run to stop the arm
   end
   exit_critical
-  if ah_mine:
-    sync()                                           # one control cycle for the robot to release the ended thread's motion
-    stopl(A_STOP)                                    # kill alone may leave the arm moving. NOT inside a critical section
-    st[S_DONE] = 1                                   # only now may the main program command the arm again
-  end
   textmsg("STOP: ", why)
 end
 
@@ -361,6 +355,9 @@ thread stop_thread():
     if stc == "STOP":
       st[S_AGE] = 0
       arm_halt("STOP")
+      while st[S_RUN] == 1:                          # "STOPPED" means the arm has stopped: wait until the main program has done it
+        sync()
+      end
       socket_send_line("STOPPED", "stop")
       textmsg("STOPPED (reply sent)")
     elif stc == "HB":
@@ -374,7 +371,7 @@ thread stop_thread():
     if st[S_RUN] == 1 and st[S_AGE] > st[S_HBMAX]:
       st[S_HBMAX] = st[S_AGE]
     end
-    if st[S_AGE] > HB_MAX and st[S_RUN] == 1:
+    if st[S_AGE] > HB_MAX and st[S_RUN] == 1 and st[S_HALT] == 0:
       arm_halt("stop channel lost")                  # nobody can press STOP any more: do not keep moving
     end
     sync()                                           # a thread must give its time slice back (manual, Thread scheduling)
@@ -445,6 +442,7 @@ def arm_run(n, joint):
   if st[S_STOP] == 0 and st[S_USER] == 0:            # S_USER too: a STOP just before a contact retreat must not be forgotten
     ar_go = True
     st[S_DONE] = 0
+    st[S_HALT] = 0
     mv_hd = run motion_thread()
     st[S_RUN] = 1
   end
@@ -454,14 +452,22 @@ def arm_run(n, joint):
     return 1
   end
   while st[S_DONE] == 0:
-    bc = clean(socket_read_string("pc", prefix="<", suffix=">", timeout=0.1))
-    if bc == "PING":
-      say(str_cat("OK PING ", VERSION))
-    elif bc != "":
-      textmsg("cmd (busy): ", bc)
-      say(str_cat(str_cat("ERR ", bc), " busy"))
+    if st[S_HALT] == 1:
+      kill mv_hd                                     # these two lines as PolyScope writes them ("MoveL until"): the program that ran
+      stopl(A_STOP)                                  # the motion thread ends it and stops the arm, nothing in between
+      st[S_RUN] = 0
+      st[S_HALT] = 0
+      st[S_DONE] = 1                                 # only now may the command go on (a contact retreat) or the next one start
+    else:
+      bc = clean(socket_read_string("pc", prefix="<", suffix=">", timeout=0.05))      # short: a STOP must not wait long
+      if bc == "PING":
+        say(str_cat("OK PING ", VERSION))
+      elif bc != "":
+        textmsg("cmd (busy): ", bc)
+        say(str_cat(str_cat("ERR ", bc), " busy"))
+      end
+      sync()
     end
-    sync()
   end
   return st[S_STOP]
 end
