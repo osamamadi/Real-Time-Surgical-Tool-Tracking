@@ -283,8 +283,8 @@ global VIEW_Q1    = [-0.515047, -1.339889, 0.349066, -0.572992, -1.522974, 4.168
 global VIEW_Q2    = [-0.491659, -1.299921, 0.349066, -0.594285, -1.527861, 4.182682]   # 2 = B2 (-28.17 -74.48 20.00 -34.05 -87.54 239.65 deg)
 global VIEW_Q3    = [-0.519585, -1.467996, 0.523599, -0.65223, -1.526814, 4.1757]      # 3 = C  (-29.77 -84.11 30.00 -37.37 -87.48 239.25 deg)
 # v12: True = wrist 3 of ALL stored poses (HOME and the views) is ONE FULL TURN LESS (HOME 285.42 -> -74.58, TRAY 239.25 -> -120.75 deg): the same
-# poses for the camera, but far from wrist 3's limit both ways. ONLY after the cable was checked by hand. The first HOME then unwinds a full turn.
-global W3_BACK    = False
+# poses for the camera, but far from wrist 3's limit both ways. The cable was checked by hand by the user (28 Dec 2026: no pulling). The first HOME then unwinds a full turn.
+global W3_BACK    = True
 if W3_BACK:
   CAP_Q[5]   = CAP_Q[5] - 6.28318531
   VIEW_Q1[5] = VIEW_Q1[5] - 6.28318531

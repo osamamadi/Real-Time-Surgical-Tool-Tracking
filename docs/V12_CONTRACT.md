@@ -61,7 +61,7 @@ B codes against section 5 with a small stub inside its own tests (import finger_
 ## 7. Amendment 2 (asked for by the user): NO USELESS TURNING
 "Travel" = the real change of wrist 3 in degrees, from where the wrist is NOW, summed over every move. Never compare the turns `a` themselves.
 **Robot (A)**
-- One constant `global W3_BACK = False` (default OFF). True: wrist 3 of ALL stored poses (CAP_Q, VIEW_Q1..3) is one full turn less (HOME -74.58, TRAY -120.75 deg).
+- One constant `global W3_BACK`: ON since the user checked the cable by hand (28 Dec 2026). True: wrist 3 of ALL stored poses (CAP_Q, VIEW_Q1..3) is one full turn less (HOME -74.58, TRAY -120.75 deg).
   Applied in ONE place, right after those lists and outside the generated HAND_EYE block. J_LIM stays. Only the user switches it, after checking the cable by hand.
 - PICKG lifts straight up to its own above height (not 50 mm), so that it can leave from there. 3 / 4-number PICK unchanged.
 - `VIEW#3#` may also start where a PICKG that HOLDS something ended (a flag set by that pick, cleared by any other move, STOP or release, AND the arm still at that

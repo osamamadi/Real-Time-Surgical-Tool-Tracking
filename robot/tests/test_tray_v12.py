@@ -479,9 +479,9 @@ class NoUselessTurning(Tray):
 class SwitchedOn(unittest.TestCase):
     """W3_BACK has just been switched on, the arm still stands one turn further (+285 deg)."""
 
-    def test_off_as_shipped(self):
+    def test_on_as_shipped(self):
         with open(os.path.join(REPO, "robot", "versions", "v12", "setup.script"), encoding="utf-8") as f:
-            self.assertRegex(f.read(), r"(?m)^global W3_BACK    = False$")
+            self.assertRegex(f.read(), r"(?m)^global W3_BACK    = True$")
 
     def test_only_home_unwinds_it_everything_from_a_stored_pose_waits_for_that(self):
         up = lambda q: list(q[:5]) + [q[5] + 2 * math.pi]                       # noqa: E731   (KinRig takes one turn off)

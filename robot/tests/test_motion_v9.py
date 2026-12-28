@@ -30,8 +30,12 @@ OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open
 class Rig(ScriptRobot):
     """A v9 robot at the capture pose, with a heartbeat from a pretend PC (stop it with .silence())."""
 
-    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, version="v12", **kw):
-        super().__init__(version=version, commands=commands, step_s=step_s, edit=edit, **kw)
+    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, version="v12", back=False, **kw):
+        def turn(file, text):                                     # these tests stand at the calibration's own joints (+285 deg): W3_BACK off
+            if file == "setup" and not back:
+                text = text.replace("global W3_BACK    = True", "global W3_BACK    = False")
+            return edit(file, text) if edit else text
+        super().__init__(version=version, commands=commands, step_s=step_s, edit=turn, **kw)
         self.tcp = P(start_tcp)
         # real-looking joints: at the capture pose they ARE the capture joints (the fake maps joints to the TCP 1:1 plus this bias)
         self.joint_bias = [c - b for c, b in zip(CAP_Q, joints_of(self.flange()))]
