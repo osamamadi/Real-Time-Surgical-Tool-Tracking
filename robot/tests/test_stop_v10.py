@@ -12,7 +12,7 @@ import unittest
 from .test_motion_v9 import TABLE_Z, Rig
 from .urscript_fake import REPO
 
-VERSION = os.environ.get("STOP_TEST_VERSION", "v11")
+VERSION = os.environ.get("STOP_TEST_VERSION", "v12")
 CRASH = "Another thread is already controlling the robot"
 AWAY = "MOVEABOVE#-300#100#"                  # linear legs away from the capture pose; HOME from there is linear legs + one joint move
 
