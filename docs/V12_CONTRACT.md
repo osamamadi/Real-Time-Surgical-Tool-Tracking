@@ -28,6 +28,10 @@ value inside J_LIM nearest the current one; |change of wrist 3| <= W3_MAX. Sampl
 grasp height it was picked at, R = JP_R_HELD. Checked for the way out AND the way back (a PICK comes back holding) before anything moves. Then vertical
 down / up (lift to the height it came from) with the force guard, unchanged.
 
+Amendment 1 (agent A, measured): "nearest IK" alone puts the arm on its OTHER SHOULDER SIDE for 32 of 56 flipped spots. So: IK seed = the current joints with
+joint 6 PLUS rotvec(inv(R_now) * R_target)[2], brought inside +-J_LIM by whole turns. Then joints 1-5 to the whole turn nearest the current joints, wrist 3 as above.
+Refuse `unreachable (other arm side)` unless out(q) * out(current) > 0, out = 0.24355 * cos(q2) + 0.2132 * cos(q2 + q3), and q3 and q5 keep their signs.
+
 ## 4. Gripper opening: one mapping everywhere
 `mm(g) = TRAY_STROKE * (RQ_SHUT - g) / (RQ_SHUT - RQ_WIDE)`, clipped to 0..85. (v11 used 255 as shut: the fingers were really 5-8 mm narrower than drawn.)
 
