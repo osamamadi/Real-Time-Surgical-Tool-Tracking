@@ -8,6 +8,7 @@
     python -m or_dashboard.tools.view_test --send spacetest A       move; YOU press SPACE in the window (an expected stop)
     python -m or_dashboard.tools.view_test --send hbtest A          move, and stop the heartbeat early: the robot must stop by itself
     python -m or_dashboard.tools.view_test --send plan A            read only: the speed slider and how long the move should take
+    python -m or_dashboard.tools.view_test --send view on|off       at TRAY (= pose C): the "position the tray" page. No moves while open.
     python -m or_dashboard.tools.view_test --send capture NAME      10 still colour + depth pictures
     python -m or_dashboard.tools.view_test --send batch A,HOME,...  at most 12 moves, pictures at every view pose
     python -m or_dashboard.tools.view_test --send status | stop | quit
@@ -35,6 +36,12 @@ SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.ab
 OUT = os.path.join(paths.DATA_DIR, "reports", "tray_pose", "visits")
 CONTROL_PORT = 8095                     # 127.0.0.1 only
 POSES = ("HOME", "A", "B2", "C")        # VIEW#1# = A, VIEW#2# = B2, VIEW#3# = C
+TRAY = "C"                              # the pose chosen on 28 Dec 2026
+
+
+def pose_name(word):
+    word = str(word).upper()
+    return TRAY if word == "TRAY" else word
 NEAR_DEG, ARRIVED_DEG = 1.0, 0.1
 STALE_S = 1.0
 BATCH_MAX = 12
@@ -158,6 +165,7 @@ class Session:
         self.slider = slider
         self.space_armed, self.space_used = False, False
         self.muted = False                 # the heartbeat test only
+        self.viewer, self.view_setup = None, None            # the tray view; view_setup = (T_flange_cam, table_z)
         real_send = stop.send
         stop.send = lambda word, quiet=False: False if (word == "HB" and self.muted) else real_send(word, quiet=quiet)
 
@@ -188,7 +196,7 @@ class Session:
         q = self.now()
         return {"ok": True, "at": self.where(q), "joints_deg": None if q is None else [round(v, 3) for v in q], "locked": self.locked,
                 "robot_linked": self.link.conn is not None, "stop_channel": self.stop_ch.connected(), "script": self.link.version,
-                "moving": self.moving.locked(), "slider_percent": self.percent()}
+                "moving": self.moving.locked(), "slider_percent": self.percent(), "view_open": self.viewer is not None}
 
     def percent(self):
         s = self.slider()
@@ -196,7 +204,7 @@ class Session:
 
     def plan(self, to):
         """Read only: what a move to `to` would be."""
-        to, q = str(to).upper(), self.now()
+        to, q = pose_name(to), self.now()
         if to not in POSES or q is None:
             return {"ok": False, "error": "unknown pose or no joint reading"}
         s = self.slider()
@@ -224,7 +232,9 @@ class Session:
         return ""
 
     def move(self, to, stoptest=False, spacetest=False, hbtest=False):
-        to = str(to).upper()
+        to = pose_name(to)
+        if self.viewer is not None:
+            return {"ok": False, "error": "the tray view is open (a person is at the tray): close it first, --send view off"}
         if not self.moving.acquire(blocking=False):
             return {"ok": False, "error": "the arm is already moving"}
         try:
@@ -292,6 +302,48 @@ class Session:
                 planned.append(True)
                 act()
                 return
+
+    def view(self, word, port=None):
+        """Open or close the "position the tray" page. Only at TRAY, only while nothing moves; no move while it is open."""
+        from . import tray_view as TV
+        if word == "off":
+            viewer, self.viewer = self.viewer, None
+            if viewer is not None:
+                viewer.close()
+            return {"ok": True, "view_open": False}
+        if word != "on":
+            return {"ok": False, "error": "view on | off"}
+        if self.viewer is not None:
+            return {"ok": True, "view_open": True, "url": "http://127.0.0.1:%d/" % self.viewer.port}
+        if self.camera is None or self.sample is None or self.view_setup is None:
+            return {"ok": False, "error": "no camera or calibration in this session"}
+        if self.moving.locked():
+            return {"ok": False, "error": "the arm is moving"}
+        if self.where() != TRAY:
+            return {"ok": False, "error": "the tray view is only for the TRAY pose (the arm is at %s)" % self.where()}
+        T_fc, table_z = self.view_setup
+
+        def source():
+            f, s = self.camera.newest(), self.sample()
+            if f is None or s is None:
+                return None
+            T = V.flange_matrix(s["tcp"], s["offset"]) @ T_fc
+            return f.color, TV.analyze(f.color, f.depth_mm, T, f.intr, table_z)
+
+        self.viewer = TV.ViewServer(source, TV.PORT if port is None else port)
+        return {"ok": True, "view_open": True, "url": "http://127.0.0.1:%d/" % self.viewer.port}
+
+    def tray_info(self):
+        """What the view says right now (for the chat), or None."""
+        from . import tray_view as TV
+        if self.viewer is None:
+            return None
+        got = self.viewer.source()
+        if got is None:
+            return None
+        info = got[1]
+        return {"ok": True, "tray_ok": info["ok"], "margins_mm": info.get("margins"), "cut": info.get("cut"), "tilt_deg": info.get("tilt_deg"),
+                "advice": TV.advice(info)}
 
     def capture(self, name, n=10):
         if self.camera is None:
@@ -371,6 +423,14 @@ def serve(session, port=CONTROL_PORT, quit_evt=None):
                     out = session.move(args[0], stoptest=what == "stoptest", spacetest=what == "spacetest", hbtest=what == "hbtest")
                 elif what == "plan":
                     out = session.plan(args[0])
+                elif what == "view":
+                    if args[0] == "info":
+                        out = session.tray_info() or {"ok": False, "error": "the view is not open"}
+                    else:
+                        out = session.view(args[0])
+                        if out.get("url"):
+                            import webbrowser
+                            webbrowser.open(out["url"])
                 elif what == "capture":
                     out = session.capture(args[0])
                 elif what == "batch":
@@ -432,6 +492,9 @@ def live(robot_ip):
 
     session = Session(link.start(), stop.start(), joints, poses(), camera=cam, log=say, sample=pose.latest_sample,
                       slider=lambda: read_slider(robot_ip))
+    with open(os.path.join(paths.CALIB_DIR, "hand_eye.json"), encoding="utf-8") as f:
+        doc = json.load(f)
+    session.view_setup = (V.flange_cam(doc), float(doc["table_z_mm"]))
     quit_evt = threading.Event()
     srv = serve(session, quit_evt=quit_evt)
     print("\n  view_test session, LIVE. SPACE = STOP. Press Play on test.urp now. Keep this window in front while the arm moves.\n")
@@ -452,6 +515,7 @@ def live(robot_ip):
         if session.moving.locked():
             session.stop("the tool is closing")
             time.sleep(0.5)
+        session.view("off")
         srv.close()
         link.close()
         stop.close()
