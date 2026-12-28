@@ -31,10 +31,9 @@ class KinRig(Rig):
         def change(file, text):
             text = shipped(file, text)
             if back and file == "setup":
-                assert "global W3_BACK    = False" in text
-                text = text.replace("global W3_BACK    = False", "global W3_BACK    = True")
+                assert "global W3_BACK    = True" in text                    # as shipped
             return edit(file, text) if edit else text
-        super().__init__(list(commands), version=version, edit=change, **kw)
+        super().__init__(list(commands), version=version, edit=change, back=back, **kw)
         q = list(q[:5]) + [q[5] - 2 * math.pi] if back else q
         self.harsh, self.trace, self.jv = harsh, [], []
         self.gripper.object_at = at
