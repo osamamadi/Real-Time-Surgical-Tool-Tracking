@@ -274,6 +274,43 @@ class TheThreeStopTests(Lab):
         self.assertAlmostEqual(plan["about_seconds"], 10 * plan["seconds_at_100"], delta=0.6)
 
 
+class FirstHomeFromThePath(Lab):
+    def put(self, deg):
+        q = [math.radians(v) for v in deg]
+        with self.robot._klock:
+            self.robot.q, self.robot.tcp = q, self.robot.get_forward_kin(q)
+            self.robot._q_for = list(self.robot.tcp)
+
+    def between(self, name, part):
+        return [h + part * (p - h) for h, p in zip(POSES["HOME"], POSES[name])]
+
+    def test_the_first_move_may_be_home_from_anywhere_on_a_home_path(self):
+        for name, part in (("A", 0.515), ("B2", 0.2), ("C", 0.9)):
+            s = self.lab()
+            self.put(self.between(name, part))
+            res = s.move("HOME")
+            self.assertTrue(res["ok"], (name, res))
+            self.at("HOME")
+
+    def test_where_the_lab_stop_tests_left_the_arm_counts(self):
+        self.assertTrue(VT.on_home_path([-50.388, -84.479, 30.469, -34.977, -87.139, 261.414], POSES))
+
+    def test_off_the_path_view_moves_and_later_moves_stay_refused(self):
+        s = self.lab()
+        q = self.between("A", 0.5)
+        q[0] += 2.5
+        self.put(q)
+        self.assertIn("not at HOME or a view pose", s.move("HOME")["error"])
+        self.put(self.between("A", 0.5))
+        for name in ("A", "B2", "C"):
+            self.assertIn("not at HOME or a view pose", s.move(name)["error"])
+        self.assertIn("not_at_home_or_a_view_pose", self.raw("VIEW#1#")[1])
+        self.assertEqual(self.robot.joint_moves, [])
+        self.assertTrue(s.move("HOME")["ok"])
+        self.put(self.between("B2", 0.5))                         # not the first move any more
+        self.assertIn("unexpected joint value", s.move("HOME")["error"])
+
+
 class OldScript(Lab):
     version = "v9"
 

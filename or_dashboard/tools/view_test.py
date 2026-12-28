@@ -135,6 +135,16 @@ def near(q, p, tol):
     return q is not None and max(abs(a - b) for a, b in zip(q, p)) <= tol
 
 
+def on_home_path(q, pose_table, tol=NEAR_DEG):
+    """True when q lies on the joint path HOME <-> A, B2 or C (every joint within tol of one point of it): where a stopped move leaves the
+    arm (movej runs all joints together)."""
+    if q is None:
+        return False
+    home = np.array(pose_table["HOME"])
+    steps = np.linspace(0.0, 1.0, 2001)[:, None]
+    return any(float(np.abs(home + steps * (np.array(pose_table[n]) - home) - np.array(q)).max(axis=1).min()) <= tol for n in POSES[1:])
+
+
 class Session:
     """One lab session. link: RobotLink, stop: StopChannel, joints(): (six joints in deg, age in s) or None, camera: newest frames."""
 
@@ -208,7 +218,8 @@ class Session:
         if self.expect is not None and not near(q, self.expect, NEAR_DEG):
             self.lock("unexpected joint value: %s" % [round(v, 2) for v in q])
             return self.locked
-        if self.where(q) is None and not (to == "HOME" and self.after_stoptest):
+        first_home = to == "HOME" and self.expect is None and on_home_path(q, self.poses)      # the session's first move only
+        if self.where(q) is None and not (to == "HOME" and self.after_stoptest) and not first_home:
             return "the arm is not at HOME or a view pose: %s" % [round(v, 2) for v in q]
         return ""
 
