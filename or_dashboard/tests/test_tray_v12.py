@@ -456,6 +456,16 @@ class ShortestWay(Base):
         self.assertEqual(self.link.sent, [])
 
 
+class TravelTable(unittest.TestCase):
+    def test_v12_never_turns_the_wrist_more_than_v11_and_w3_back_never_makes_it_worse(self):
+        from or_dashboard.tools import wrist_travel as W
+        for reverse in (False, True):
+            for angle, old, off, on in W.rows(reverse)[2]:
+                self.assertLess(off["total"], old["total"], (angle, reverse))
+                self.assertLessEqual(on["total"], off["total"] + 0.2, (angle, reverse))
+                self.assertEqual((off["note"], on["note"]), ("", ""))
+
+
 class HomeWarning(Base):
     """A HOME that turns wrist 3 a whole turn is announced first; the SERVER sends nothing before the countdown is over."""
 

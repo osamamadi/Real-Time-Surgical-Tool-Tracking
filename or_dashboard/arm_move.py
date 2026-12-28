@@ -793,6 +793,8 @@ class ArmMove:
             failed = None
             for ways in tried:                                       # (more than one only for the round box: the smallest turn that fits)
                 bad = refused
+                if failed and lay(ways[0])[2]:                        # (no room there either: the arm's path does not matter)
+                    continue
                 if not bad:
                     turn_to, path, travel, bad, sentence = self._put_way(tray, q_path, lim, table_z, kind, (x_mm, y_mm), ways, second, arm_turn, dz_, held, ocfg, f, turn)
                 fit, hull, room, room_sentence = lay(turn_to)
@@ -838,7 +840,10 @@ class ArmMove:
             if kind == "place" and turn_to != held.get("rot", 0):
                 command += "%d#" % turn_to                     # without it the robot puts down the way it picked
         along = any("ALONG" in w for w in warnings)
-        draw = self._draw(kind, lim, intr, T, u, v, cfg, jaw_axis=cfg["jaw_axis"], turn=turn_to, orient=orient, ring=ring, held=held,
+        shown = turn_to
+        if kind == "pick" and way is None or way is not None and way["deg"] is None:      # refused: the fingers as they were tried
+            shown = int(round(TR.wrap180(_deg_of(jaw if turned_jaw is None else turned_jaw) - O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], 0))))
+        draw = self._draw(kind, lim, intr, T, u, v, cfg, jaw_axis=cfg["jaw_axis"], turn=shown, orient=orient, ring=ring, held=held,
                           along=along, refused=bool(refused))
         if unverified and kind == "pick":
             draw["turn"] = "jaw axis not verified"
