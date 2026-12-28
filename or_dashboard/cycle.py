@@ -128,7 +128,8 @@ def found_at(dets, cls, xy_mm, T, intr, z):
 
 
 # ------------------------------------------------------------------------------------------------ one cycle
-_STEP_TEXT = {"pick": "Picking %s...", "home": "Going home...", "verify_pick": "Checking the grasp...", "place": "Placing %s...",
+_STEP_TEXT = {"pick": "Picking %s...", "home": "Going home...", "tray": "Going to the tray...", "dip": "Testing the descent...",
+              "verify_tray_pick": "Checking the grasp...", "verify_tray_place": "Checking the tray...", "verify_pick": "Checking the grasp...", "place": "Placing %s...",
               "verify_place": "Checking the destination..."}
 
 
@@ -225,6 +226,37 @@ class Cycle:
     def _place(self, job):
         p = job["place"]
         return self._send("PLACEAT", p["command"], p["info"])
+
+    def _tray(self, job):
+        return self._send("VIEW", "VIEW#3#", {})
+
+    def _dip(self, job):
+        command, info = job["dip"]
+        return self._send("TDIP", command, info)
+
+    def _verify_tray_pick(self, job):
+        if self.arm.dry_run:
+            return True, "would pick the %s from the tray" % P.tool(job["name"]), P.OK
+        pos = self.arm.gripper_view().get("pos")
+        if pos is not None and pos >= CLOSED_EMPTY:
+            return False, "The gripper is empty - the %s slipped out" % P.tool(job["name"]), P.BAD
+        dets = self._fresh_tools()
+        if dets is None:
+            return False, "Could not check the grasp - no picture from the tray", P.BAD
+        if still_there(dets, job["name"], job["pick_pixel"]):
+            return False, "Grasp not confirmed - the %s is still in the tray" % P.tool(job["name"]), P.BAD
+        return True, "Holding %s - click a free spot" % P.tool(job["name"]), P.OK
+
+    def _verify_tray_place(self, job):
+        if self.arm.dry_run:
+            return True, "would place the %s in the tray" % P.tool(job["name"]), P.OK
+        p, v = job["place"], job["view"]
+        dets = self._fresh_tools()
+        if dets is None:
+            return False, "Put down, but not checked - no picture from the tray", P.WARN
+        if found_at(dets, job["name"], (p["x_mm"], p["y_mm"]), v["T"], v["intr"], v["table_z_mm"]) is None:
+            return False, "Put down, but not seen there - check the tray", P.WARN
+        return True, "Placed %s in the tray" % P.tool(job["name"]), P.OK
 
     # ---- checks by eye, from HOME
     def _fresh_tools(self):

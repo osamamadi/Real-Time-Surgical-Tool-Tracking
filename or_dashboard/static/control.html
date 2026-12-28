@@ -55,6 +55,10 @@
           <button type="button" class="arm-btn" id="arm-tray" disabled>Tray</button>
           <label class="arm-dz">Grasp height <input type="number" id="arm-dz" min="1" max="60" step="1" value="" placeholder="auto" inputmode="numeric"> mm</label>
         </div>
+        <div class="arm-row" id="arm-confirm" hidden>
+          <button type="button" class="arm-btn" id="arm-flip">Flip 180</button>
+          <button type="button" class="arm-btn" id="arm-putdown">Place here</button>
+        </div>
         <p class="dz-note" id="dz-note" role="status"></p>
       </section>
       <section class="rot" id="rot" hidden aria-label="Tool orientation and turn">

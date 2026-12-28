@@ -11,6 +11,7 @@ import re
 import cv2
 import numpy as np
 
+from . import grasp as G
 from . import paths
 from .camera.pose_gate import joint_diff
 from .tools import tray_view as TV
@@ -18,8 +19,8 @@ from .tools import tray_view as TV
 COMMAND = "VIEW#3#"
 AT_DEG = 0.1                 # as HOME's pose gate
 NEAR_DEG = 1.0               # the robot's own VIEW starts only within this of HOME or a view pose
-GUARD_MM = 30.0              # no pick / place / move-above target within this of the tray's outer corners (tray picking is not built yet)
-SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v10", "setup.script")
+GUARD_MM = 30.0              # no TABLE target within this of the tray's outer corners (inside it: only from the TRAY view, with the tray rules)
+SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v11", "setup.script")
 POSITION = os.path.join(paths.CALIB_DIR, "tray_position.json")
 
 
@@ -57,3 +58,168 @@ def inside_picture_tray(color, point):
     """True when the pixel lies inside the tray's outline in this picture (no outline found: False)."""
     cnt = TV.tray_outline(color)
     return cnt is not None and cv2.pointPolygonTest(cnt, (float(point[0]), float(point[1])), False) >= 0
+
+
+# -- picking and placing INSIDE the tray (robot script v11). All lengths in mm, base frame.
+NEIGHBOUR_MM = 2.0          # room kept to another tool
+PICK_ROOM_MM = 16.0         # the fingers open this much wider than the tool for a pick (8 mm each side) ...
+PUT_ROOM_MM = 14.0          # ... and this much wider than it was held, to let go
+MIN_OPEN_MM = 25.0
+
+
+def area(script=SCRIPT):
+    """The tray floor area and finger sizes, as the robot script has them (the robot checks them again), or None."""
+    try:
+        with open(script, encoding="utf-8") as f:
+            c = dict(re.findall(r"^global (TRAY_\w+|FINGER_\w)\s*=\s*(-?[\d.]+)", f.read(), re.M))
+        k = {n: 1000.0 * float(c[n]) for n in ("TRAY_X_LO", "TRAY_X_HI", "TRAY_Y_LO", "TRAY_Y_HI", "TRAY_FLOOR", "TRAY_STROKE", "FINGER_T", "FINGER_W")}
+    except (OSError, KeyError, ValueError):
+        return None
+    return {"x_lo": k["TRAY_X_LO"], "x_hi": k["TRAY_X_HI"], "y_lo": k["TRAY_Y_LO"], "y_hi": k["TRAY_Y_HI"],
+            "floor": k["TRAY_FLOOR"], "stroke": k["TRAY_STROKE"], "finger_t": k["FINGER_T"], "finger_w": k["FINGER_W"]}
+
+
+def opening(width_mm, room_mm, a):
+    """-> (gripper position 0..255, the opening in mm it gives) for a tool `width_mm` wide."""
+    mm = min(a["stroke"], max(MIN_OPEN_MM, (40.0 if width_mm is None else width_mm) + room_mm))
+    g = int(round(255.0 * (1.0 - mm / a["stroke"])))
+    return g, a["stroke"] * (255 - g) / 255.0
+
+
+def open_at(pos, a):
+    """The opening in mm at gripper position `pos`."""
+    return a["stroke"] * (255 - max(0, min(255, pos))) / 255.0
+
+
+def pads(c, jaw_deg, opening_mm, a):
+    """The two fingertips, opened to opening_mm, seen from above: two 4-corner polygons."""
+    d = np.array([math.cos(math.radians(jaw_deg)), math.sin(math.radians(jaw_deg))])
+    n = np.array([-d[1], d[0]])
+    out = []
+    for s in (-1.0, 1.0):
+        near_, far = s * opening_mm / 2.0, s * (opening_mm / 2.0 + a["finger_t"])
+        out.append([np.array(c) + p * d + q * n for p, q in ((near_, -a["finger_w"] / 2), (far, -a["finger_w"] / 2), (far, a["finger_w"] / 2), (near_, a["finger_w"] / 2))])
+    return out
+
+
+def inside_area(polys, a):
+    return all(a["x_lo"] <= p[0] <= a["x_hi"] and a["y_lo"] <= p[1] <= a["y_hi"] for q in polys for p in q)
+
+
+def shape_of(mask, T, intr, z_mm, u, v):
+    """The outline of a tool (its convex hull) on the plane z_mm, relative to the point under pixel (u, v): where it will hang from."""
+    ys, xs = mask.nonzero()
+    step = max(1, len(xs) // 1500)
+    pts = G.table_points(xs[::step], ys[::step], T, intr, z_mm)[:, :2] - G.table_points(u, v, T, intr, z_mm)[0][:2]
+    hull = cv2.convexHull(np.float32(pts)).reshape(-1, 2)
+    return [[round(float(x), 1), round(float(y), 1)] for x, y in hull]
+
+
+def turned(shape, xy, deg):
+    """That outline at xy, turned `deg` counter-clockwise seen from above."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [np.array([xy[0] + c * x - s * y, xy[1] + s * x + c * y]) for x, y in shape]
+
+
+def pixels(poly, T, intr, z_mm):
+    return [[round(float(v), 1) for v in G.pixel_of([p[0], p[1], z_mm], T, intr)] for p in poly]
+
+
+def hit(polys, dets, T, intr, z_mm):
+    """The class of the first detected tool that one of the polygons would touch, or None."""
+    for d in dets:
+        mask = getattr(d, "mask", None)
+        if mask is None:
+            continue
+        zone = np.zeros(mask.shape, np.uint8)
+        for q in polys:
+            cv2.fillPoly(zone, [np.int32(np.round(pixels(q, T, intr, z_mm)))], 1)
+        a_ = G.table_points(0, 0, T, intr, z_mm)[0]
+        b_ = G.table_points(20, 0, T, intr, z_mm)[0]
+        grow = max(1, int(round(NEIGHBOUR_MM * 20.0 / max(1e-6, float(np.linalg.norm(b_[:2] - a_[:2]))))))
+        near_ = cv2.dilate(mask.astype(np.uint8), np.ones((2 * grow + 1, 2 * grow + 1), np.uint8))
+        if np.any(near_ & zone):
+            return d.class_name
+    return None
+
+
+# -- putting down STRAIGHT: up-down in the picture, handles / rings at the bottom, tips at the top
+FINGERS = {"stroke": 85.0, "finger_t": 10.0, "finger_w": 22.0}      # when the robot script cannot be read
+EDGE_ROOM_MM = 5.0                                                  # table picks / put-downs: the open fingers stay this far off the tray
+
+
+def wrap180(deg):
+    d = (deg + 180.0) % 360.0 - 180.0
+    return 180.0 if d == -180.0 else d
+
+
+def _deg(v):
+    return math.degrees(math.atan2(v[1], v[0]))
+
+
+def heading_deg(name, mask, T, intr, z_mm, ring=None, tweezers=None):
+    """The direction from the handle / ring end to the tip (base frame, deg), or None (the round box, or no tool shape)."""
+    if name == "round box":
+        return None
+
+    def between(a, b):
+        p = G.table_points([a[0], b[0]], [a[1], b[1]], T, intr, z_mm)[:, :2]
+        return _deg(p[1] - p[0])
+    dbg = (ring or {}).get("debug") or {}
+    if dbg.get("ring_end") and dbg.get("blade_end"):
+        return between(dbg["ring_end"], dbg["blade_end"])
+    tw = tweezers or {}
+    if tw.get("ends_known") and tw.get("joined_px") and tw.get("tip_px"):
+        return between(tw["joined_px"], tw["tip_px"])
+    ys, xs = mask.nonzero()
+    if len(xs) < 10:
+        return None
+    step = max(1, len(xs) // 3000)
+    pts = G.table_points(xs[::step], ys[::step], T, intr, z_mm)[:, :2]
+    pts = pts - pts.mean(0)
+    axes = np.linalg.svd(pts, full_matrices=False)[2]
+    s, n = pts @ axes[0], pts @ axes[1]
+    length = s.max() - s.min()
+    ends = [s < s.min() + 0.3 * length, s > s.max() - 0.3 * length]
+    if name == "tweezers":                                  # the joined end (the handle) is the NARROW one: the tips are apart
+        handle = 0 if np.ptp(n[ends[0]]) < np.ptp(n[ends[1]]) else 1
+    else:                                                   # rings, a knife's grip: the end with more tool in it
+        handle = 0 if ends[0].sum() > ends[1].sum() else 1
+    return _deg(axes[0] if handle == 0 else -axes[0])
+
+
+def up_deg(T, intr, z_mm, tray_angle=None):
+    """"Up in the picture" as a base direction; in the tray: along its short side (the saved angle), the way that points up."""
+    a, b = G.table_points([320.0, 320.0], [300.0, 180.0], T, intr, z_mm)[:, :2]
+    up = _deg(b - a)
+    if tray_angle is None:
+        return up
+    return min((90.0 + tray_angle, -90.0 + tray_angle), key=lambda c: abs(wrap180(c - up)))
+
+
+def lies_deg(jaw_ref, pick_turn, heading):
+    """Gripped, the tool lines up with the finger pads: across the closing direction. -> which way its tip then points."""
+    both = [jaw_ref + pick_turn + 90.0, jaw_ref + pick_turn - 90.0]
+    return both[0] if heading is None else min(both, key=lambda c: abs(wrap180(c - heading)))
+
+
+def angle_of_tray(path=POSITION):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return float(json.load(f)["angle_deg"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0.0
+
+
+def near_outline(polys, corners, mm=EDGE_ROOM_MM):
+    """True when a finger outline comes within `mm` of the tray's outer edge (or is over it)."""
+    if corners is None:
+        return False
+    cnt = corners.reshape(-1, 1, 2)
+    for q in polys:
+        for a, b in zip(q, q[1:] + q[:1]):
+            for t in np.linspace(0.0, 1.0, int(np.linalg.norm(b - a) / 2.0) + 2):
+                p = a + (b - a) * t
+                if cv2.pointPolygonTest(cnt, (float(p[0]), float(p[1])), True) > -mm:
+                    return True
+    return False

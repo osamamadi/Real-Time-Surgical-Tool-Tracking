@@ -43,10 +43,10 @@ class Button(Base):
             self.arm.tray()
         self.assertEqual(self.link.sent, [])
 
-    def test_no_click_does_anything_at_the_tray(self):
+    def test_without_the_click_sequences_nothing_happens_at_the_tray(self):
         self.at(tray.joints_deg())
         self.assertTrue(self.arm.at_tray() and self.arm.state()["at_tray"])
-        with self.assertRaisesRegex(AM.ArmError, "TRAY pose"):
+        with self.assertRaisesRegex(AM.ArmError, "no tray area"):
             self.arm.plan(320, 300)
         self.assertEqual(self.link.sent, [])
 

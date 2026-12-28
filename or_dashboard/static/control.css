@@ -181,3 +181,5 @@ body { overflow: auto; }
 #over .pad.want { fill: none; stroke: #ff4fd8; stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 #over .twjoin { fill: #7dff6a; stroke: #000; stroke-width: 1; } #over .twtip { fill: #ff6a6a; stroke: #000; stroke-width: 1; }
 #over .twgrasp { fill: none; stroke: #7dff6a; stroke-width: 3; vector-effect: non-scaling-stroke; }
+
+#over .held { fill: rgba(255, 210, 60, .22); stroke: #ffd23c; stroke-width: 2; vector-effect: non-scaling-stroke; }          /* the held tool as it would lie */

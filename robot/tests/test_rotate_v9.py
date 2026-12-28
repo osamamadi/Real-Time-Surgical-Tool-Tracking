@@ -283,7 +283,7 @@ class Refusals(unittest.TestCase):
     def test_a_turn_over_180_or_a_malformed_angle_is_refused(self):
         self.refused("PICK#-300#100#10#181#", "ERR PICK rotation_too_big")
         self.refused("PICK#-300#100#10#-181#", "ERR PICK rotation_too_big")
-        for bad in ("PICK#-300#100#10#9#8#", "PICK#-300#100#10#90", "PICK#-300#100#10#x#", "PICK#-300#100#10#12345#"):
+        for bad in ("PICK#-300#100#10#9#8#7#", "PICK#-300#100#10#90", "PICK#-300#100#10#x#", "PICK#-300#100#10#12345#"):
             self.refused(bad, "ERR PICK bad_arguments")
 
     def test_a_pose_the_arm_cannot_reach_turned_is_refused_before_anything_moves(self):

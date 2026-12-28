@@ -154,7 +154,7 @@ def _target(ref_R, deg, xyz_m, K):
 
 
 def wrist_path(q_start, ref_rotvec, xy_mm, table_z_mm, dz_mm, deg, j_limit_deg=DEFAULTS["j_limit_deg"], heights=H_ABOVE_MM,
-               deg_from=0.0, back=False):
+               deg_from=0.0, back=False, turn_first=False):
     """Follow the path the robot takes (from the arm's LIVE start joints: up / down at its x y, across at the above height, turn on the spot,
     down to the grasp, lift - and, `back`, up and turned back to REF) with the IK, sample by sample. deg_from: the turn the arm stands in now
     (0, or that of a held tool). dz_mm None: only above the spot (no descent). -> {"ok", "why", "q6_start_deg", "q6_end_deg", "travel_deg"
@@ -178,6 +178,9 @@ def wrist_path(q_start, ref_rotvec, xy_mm, table_z_mm, dz_mm, deg, j_limit_deg=D
                 (deg_from, np.array([here[0], here[1], ph]), deg_from, above, 8)]                              # across
         if deg != deg_from:
             legs.append((deg_from, above, deg, above, max(3, int(math.ceil(abs(deg - deg_from) / 10.0)))))    # turn on the spot
+        if turn_first:                                                     # the tray: turned at the start, then across turned
+            here_h = np.array([here[0], here[1], ph])
+            legs = [legs[0], (deg_from, here_h, deg, here_h, max(3, int(math.ceil(abs(deg - deg_from) / 10.0)))), (deg, here_h, deg, above, 8)]
         if dz_mm is not None:
             gz = (table_z_mm + dz_mm) / 1000.0
             grasp, lifted = np.array([x, y, gz]), np.array([x, y, gz + LIFT_MM / 1000.0])

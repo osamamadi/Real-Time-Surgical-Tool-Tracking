@@ -167,7 +167,7 @@
     [[-15, 0, -5, 0], [5, 0, 15, 0], [0, -15, 0, -5], [0, 5, 0, 15]].forEach(function (d) {
       shape(svg, "line", { x1: u + d[0], y1: v + d[1], x2: u + d[2], y2: v + d[3] }, "target");
     });
-    if (!planInfo) return;                                 // the countdown sits beside the target, so fingertips and contacts stay visible
+    if (!planInfo || planInfo.confirm) return;             // the countdown sits beside the target, so fingertips and contacts stay visible
     var x = u > 580 ? u - 34 : u + 34, y = v < 50 ? v + 34 : v - 34;
     var left = Math.max(1, Math.ceil(p.countdown_s - (performance.now() - planInfo.t0) / 1000));
     shape(svg, "circle", { cx: x, cy: y, r: 17 }, "badge");
@@ -216,6 +216,7 @@
       if (tw.tip) shape(svg, "polygon", { points: (tw.tip[0] - 6) + "," + (tw.tip[1] + 5) + " " + (tw.tip[0] + 6) + "," + (tw.tip[1] + 5) + " " + tw.tip[0] + "," + (tw.tip[1] - 7) }, "twtip");
       if (tw.grasp) shape(svg, "circle", { cx: tw.grasp[0], cy: tw.grasp[1], r: 4 }, "twgrasp");
     }
+    if (d.held) shape(svg, "polygon", { points: d.held.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "held");
     (d.pads || []).forEach(function (q) { shape(svg, "polygon", { points: q.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "pad"); });
     if (d.axis) line(svg, d.axis, "axis");
     if (d.jaw) line(svg, d.jaw, "jawline" + (d.jaw_warn ? " warn" : ""));
@@ -242,11 +243,20 @@
     var xy = pictureXY(e);
     if (!xy) return;
     var badDz = dzBad(); if (badDz) { drawDz(null); setStatus({ text: badDz, kind: "warn" }); return; }          // nothing is sent with a bad height
+    askPlan(xy, 0);
+  });
+  var lastXY = null, turnBy = 0;                           // the spot and the Turn buttons' angle, for a put-down in the tray
+  function askPlan(xy, turn) {
+    lastXY = xy; turnBy = turn; planInfo = null;
     armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" });
-    armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value }).then(function (r) {
+    armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value, turn: turn }).then(function (r) {
       armBusy = false;
       cutNote = (r.ok && r.plan && r.plan.cut_note) || "";
       answered(r);
+      if (r.ok && r.plan && r.plan.confirm) {              // in the tray: shown, and nothing starts until its button is pressed
+        planInfo = { plan: r.plan, t0: performance.now(), confirm: true };
+        redraw(); return;
+      }
       if (!r.ok || !r.plan || !r.plan.allowed) {
         planInfo = null;
         if (r.ok && r.plan) { refused = { plan: r.plan, until: performance.now() + 3000 }; setTimeout(redraw, 3100); }
@@ -256,6 +266,12 @@
       countTimer = setInterval(armTick, 100);
       armTick();
     });
+  }
+  $("arm-flip").addEventListener("click", function () { if (lastXY) askPlan(lastXY, turnBy ? 0 : 180); });
+  $("arm-putdown").addEventListener("click", function () {
+    if (!planInfo || !planInfo.confirm || !planInfo.plan.allowed) return;
+    var p = planInfo.plan; planInfo = null; armBusy = true; redraw();
+    armPost("/api/arm/go", { token: p.token }).then(function (r) { armBusy = false; answered(r); redraw(); });
   });
   function armTick() {
     if (!planInfo) { stopCount(); return; }
@@ -308,7 +324,14 @@
     $("arm-dz").disabled = busy;                              // no height change while the arm moves; the camera stays visible
     $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
-    $("arm-tray").disabled = busy || !A.enabled || A.holding || A.at_tray || (!A.dry_run && !A.ready);
+    $("arm-tray").disabled = busy || !A.enabled || A.at_tray || (!A.dry_run && !A.ready);
+    var ask = planInfo && planInfo.confirm ? planInfo.plan : null;
+    $("arm-confirm").hidden = !ask;
+    if (ask) {
+      $("arm-putdown").textContent = ask.kind === "place" ? "Place here" : "Go down here (empty)";
+      $("arm-putdown").disabled = busy || !ask.allowed;
+      $("arm-flip").hidden = ask.kind !== "place" || ask.name === "round box";
+    }
     if (A.reach_key && A.reach_key !== reach.key) loadReach(A.reach_key);
   }
 

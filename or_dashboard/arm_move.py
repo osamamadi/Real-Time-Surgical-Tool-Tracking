@@ -56,6 +56,8 @@ STOP_PORT = 50008
 COUNTDOWN_S = 2.0                # the target is shown this long (STOP cancels) before anything is sent
 PLAN_TTL_S = 30.0                # a plan nobody confirmed is forgotten after this
 FRESH_S = 2.0                    # camera alive = the newest still picture is younger than this
+TRAY_HEIGHTS_MM = (92.0, 87.0, 82.0)     # above the tray floor (8 mm): the travel height stays 90 mm or more above the table
+ROT_PUT_MAX = 270                # as the robot script: the largest turn a put-down may ask for
 NO_REPLY_S = 5.0                 # the robot says nothing at all after a command (not even STEP): the page goes back to idle and STOP is sent
 MOVE_SILENCE_S = 30.0            # a move may take as long as it takes (low speed slider); the robot must not be silent longer than this
 HB_EVERY_S = 0.25                # heartbeat on the stop channel: the robot stops a move when it goes silent
@@ -347,6 +349,8 @@ class ArmMove:
             why.append("the robot script is %s: click-to-move needs script v9 (deploy it first)" % (script or "unknown"))
         elif word in ("PICK", "PLACEAT") and NEEDS_PICK not in script:
             why.append("the robot script is %s: PICK needs the new v9 script (deploy it first)" % (script or "unknown"))
+        elif word == "TDIP" and "-tray" not in script:
+            why.append("the robot script is %s: the tray needs the new script (deploy it first)" % (script or "unknown"))
         elif word == "PLACEAT" and NEEDS_PUT not in script:
             why.append("the robot script is %s: putting down needs the new v9 script (deploy it first)" % (script or "unknown"))
         elif low and NEEDS_DZ1 not in script:
@@ -401,6 +405,8 @@ class ArmMove:
         """What the page says about the view: moving? one short warning?"""
         st = self.cam.status()
         out = {"moving": not st["still"], "have_pose": st["have_pose"], "warning": "" if st["have_pose"] else "no robot position"}
+        if st["have_pose"] and st["still"] and self.at_tray():
+            return out
         if st["have_pose"] and st["still"] and not st.get("at_pose", True):
             out["warning"] = "not at HOME - press Home to pick"
             return out
@@ -506,7 +512,7 @@ class ArmMove:
         dx, dy = V.turned_view_correction(V.tool_turn_deg(frame.flange, off, lim["ref_rotvec"]), self.tcp_err_mm)
         return [xy_mm[0] + dx, xy_mm[1] + dy]
 
-    def plan(self, u, v, source="click", dz_mm=None):
+    def plan(self, u, v, source="click", dz_mm=None, turn=0):
         """What a click means: PICK (on a tool), PLACEAT (empty spot while holding) or MOVEABOVE (empty spot). Sends nothing."""
         with self.lock:
             self.plan_ = None
@@ -515,8 +521,12 @@ class ArmMove:
             lim, err = self.limits()
             if lim is None:
                 self._refuse("Not calibrated - see the log", err, P.BAD)
-            if self.at_tray():
-                self._refuse("At the tray: picking here is not ready yet - press Home", "a click at the TRAY pose")
+            tray = self.at_tray()
+            area = TR.area() if tray else None
+            if tray:
+                if area is None or not self.sequences:
+                    self._refuse("The tray is not set up - see the log", "no tray area in robot/versions/v11/setup.script", P.BAD)
+                lim = dict(lim, table_z_mm=lim["table_z_mm"] + area["floor"])      # everything below is measured from the tray floor
             f, T = self._view(lim)
             intr = dict(f.intr)
             w, h = int(intr.get("width") or 640), int(intr.get("height") or 480)
@@ -527,10 +537,14 @@ class ArmMove:
         if det is not None and self.holding():
             self._refuse("Hand is full", "a tool was clicked while holding one")
         kind = "pick" if det is not None else ("place" if self.holding() else "move")
-        word = {"pick": "PICK", "place": "PLACEAT", "move": "MOVEABOVE"}[kind]
+        word = {"pick": "PICK", "place": "PLACEAT", "move": "TDIP" if tray else "MOVEABOVE"}[kind]
         held = dict(self._held()) if kind == "place" else {}
         self._ready_or_refuse(word, bool(held.get("rot")))
-        arm_turn = self._pose_or_refuse(lim, f, held.get("rot", 0))
+        if tray and not self.has_tray():
+            self._refuse("The robot needs the new script - redeploy", "the robot script has no tray rules", P.BAD)
+        # in the tray the arm moves from HOME, not from where this picture was taken
+        q_path = [math.radians(float(x)) for x in self.capture["joints_deg"]] if tray else self._joints(f)
+        arm_turn = 0 if tray else self._pose_or_refuse(lim, f, held.get("rot", 0))
         cfg, cfg_err = G.settings(self.grasp_path)
         ocfg, ocfg_err = O.settings(self.orient_path)
         try:
@@ -621,19 +635,22 @@ class ArmMove:
         base = self._view_correction(lim, f, base[:2])
         x_mm, y_mm = int(round(base[0])), int(round(base[1]))
         code = R.lookup(self.reach_map(), x_mm, y_mm)
-        if not refused and TR.in_tray(x_mm, y_mm, TR.footprint(os.path.join(os.path.dirname(self.path), "tray_position.json"))):
-            refused, sentence = "x %d, y %d mm is on the tray" % (x_mm, y_mm), "That is in the tray - tray picking is not ready yet"
-        if not refused:
+        if not tray and not refused and TR.in_tray(x_mm, y_mm, TR.footprint(os.path.join(os.path.dirname(self.path), "tray_position.json")), 0.0):
+            refused, sentence = "x %d, y %d mm is on the tray" % (x_mm, y_mm), "That is the tray - press Tray and click there"
+        if not tray and not refused:
             refused = check_xy(x_mm, y_mm, lim)
             sentence = "Outside the work area" if refused else ""
-        if not refused and code == 0 and not arm_turn:          # the map is for the reference orientation (a turned put-down: the path check)
+        if not tray and not refused and code == 0 and not arm_turn:          # the map is for the reference orientation (a turned put-down: the path check)
             refused, sentence = "x %d, y %d mm is out of reach (reach map)" % (x_mm, y_mm), "Out of reach"
 
         # ---- the gripper's turn, then the FINAL position + orientation checked along the whole path from the arm's live joints
         orient = None
         if kind == "pick" and not refused:
             orient = O.plan(shape, T, intr, lim["table_z_mm"], lim["ref_rotvec"], cfg["jaw_axis"], cfg["opening_mm"], (x_mm, y_mm), extra["dz_mm"],
-                            self._joints(f), ocfg, ax)
+                            q_path, ocfg, ax)
+            if tray and orient["rotate"] and orient["reliable"]:     # the tray's path (turn first, then across) is checked below
+                turn_ = int(orient.get("theta0_deg") or 0)
+                orient = dict(orient, rot_deg=turn_, applied=turn_ != 0, refused="", note="")
             if orient["applied"]:
                 warnings[:] = [w for w in warnings if "ALONG" not in w]           # the jaws will be turned across it
             elif orient["rotate"] and not orient["reliable"]:
@@ -650,11 +667,68 @@ class ArmMove:
         rot = orient["rot_deg"] if (orient and orient["applied"]) else 0
         rotation = RG.report(orient, rotate_file, cfg["jaw_axis_verified"], RG.robot_rotate_ok_in_source()) if kind == "pick" else None
         turn_to = held.get("rot", 0) if kind == "place" else rot
+        if tray and kind == "place":                             # the Turn buttons: from the way it was picked
+            turn_to = int((held.get("rot", 0) + int(turn) + 180) % 360 - 180)
+        straight = kind == "place" and bool(ocfg["rotate"])          # put down straight, however it lay when it was picked
+        other_end = set()                                             # the turns that leave the handles at the other end
+        if straight:
+            jaw_ref = O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], 0)
+            picked = held.get("rot", 0)
+            heading = held.get("heading_deg")
+            lies = TR.lies_deg(jaw_ref, picked, heading)
+            if name == "round box":
+                first, second = [picked, picked + 180, picked + 90, picked - 90], []          # nothing to straighten
+            else:
+                tray_angle = TR.angle_of_tray(os.path.join(os.path.dirname(self.path), "tray_position.json")) if tray else None
+                seen = T if tray else lim["T"]                          # on the table: up-down as in the HOME picture
+                want = int(round(TR.wrap180(TR.up_deg(seen, intr, lim["table_z_mm"], tray_angle) - lies + picked)))
+                first, second = [want], [int(TR.wrap180(want + 180))]
+                if int(turn):                                         # Flip 180: handles at the top
+                    first, second = second, first
         if not refused:
-            refused, sentence = self._path_check(lim, f, ocfg, kind, (x_mm, y_mm), arm_turn, turn_to,
-                                                 extra.get("dz_mm") if kind == "pick" else max(held.get("dz") or 0, GH.PUT_MIN_MM) if kind == "place" else None)
+            turns = [turn_to]
+            if straight:
+                spread = lambda ws: [w + k for w in ws for k in (0, -360, 360) if abs(w + k) <= ROT_PUT_MAX]   # noqa: E731
+                other_end = set(spread(second)) - set(spread(first))
+                turns = spread(first) + [x for x in spread(second) if x in other_end]
+            elif tray:                                                     # the same jaw line can be reached by other turns
+                wanted = [0, -180] if kind == "move" else [turn_to]
+                if kind == "pick" or kind == "place":
+                    wanted += [w + 180 for w in wanted]
+                turns = [w + k for w in wanted for k in (0, -360, 360) if abs(w + k) <= ROT_PUT_MAX]
+            for turn_to in turns:
+                dz_ = extra.get("dz_mm") if kind == "pick" else max(held.get("dz") or 0, GH.PUT_MIN_MM) if kind == "place" else None
+                refused, sentence = self._path_check(lim, f, ocfg, kind, (x_mm, y_mm), arm_turn, turn_to, dz_, q_path, tray)
+                if not refused:
+                    break
+            if tray and kind == "pick" and not refused:
+                rot = turn_to
+            if straight and not refused and turn_to in other_end:
+                extra["cut_note"] = "The wrist cannot turn that far here: handles at the %s" % ("BOTTOM" if int(turn) else "TOP")
+            if straight and not refused and turn_to:
+                self._ready_or_refuse(word, True)
+        if not tray and kind != "move" and not refused:          # the OPEN fingers beside the tray, turned as they will be
+            sizes = TR.area() or TR.FINGERS
+            pads_ = TR.pads((x_mm, y_mm), O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], turn_to if kind == "place" else rot), sizes["stroke"], sizes)
+            if TR.near_outline(pads_, TR.footprint(os.path.join(os.path.dirname(self.path), "tray_position.json"))):
+                refused, sentence = "the open fingers would come within 5 mm of the tray", "Too close to the tray for the fingers"
+        hull = None                                                # the held tool exactly as it will lie
+        if kind == "place" and held.get("shape"):
+            turned_by = turn_to - held.get("rot", 0)
+            if straight and held.get("heading_deg") is not None:
+                turned_by += lies - held["heading_deg"]
+            hull = TR.turned(held["shape"], (x_mm, y_mm), turned_by)
+        if kind == "pick":                                       # how it will hang from the fingers (for the put-down preview)
+            extra["shape"] = TR.shape_of(GP.largest_blob(det.mask), T, intr, lim["table_z_mm"], u, v)
+            extra["heading_deg"] = TR.heading_deg(name, GP.largest_blob(det.mask), T, intr, lim["table_z_mm"], ring, extra.get("tweezers"))
+        fit = {}
+        if tray:
+            fit = self._tray_fit(kind, area, lim, intr, T, (x_mm, y_mm), turn_to, extra, held, cfg, det, dets, hull)
+            extra["g"] = fit["g"]
+            if not refused and fit["refused"]:
+                refused, sentence = fit["refused"], fit["sentence"]
         place = None
-        if not refused and kind == "pick" and self.sequences:
+        if not tray and not refused and kind == "pick" and self.sequences:
             place, refused, sentence = self._destination(lim, f, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, extra["dz_mm"], warnings)
         if not refused and kind == "pick" and (rot or (place and place["turn"])):
             self._ready_or_refuse(word, True)
@@ -662,6 +736,12 @@ class ArmMove:
         command = command_xy(x_mm, y_mm, word) if kind != "pick" else "PICK#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"])
         if rot:
             command += "%d#" % rot                             # PICK#x#y#dz#a#: the robot refuses a != 0 unless ROTATE_OK in its script
+        if kind == "place" and turn_to != held.get("rot", 0):
+            command += "%d#" % turn_to                         # without it the robot puts down the way it picked
+        if tray:
+            command = ("PICK#%d#%d#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"], rot, fit["g"]) if kind == "pick" else
+                       "PLACEAT#%d#%d#%d#%d#" % (x_mm, y_mm, turn_to, fit["g"]) if kind == "place" else
+                       "TDIP#%d#%d#%d#" % (x_mm, y_mm, turn_to))
         along = any("ALONG" in w for w in warnings)
         draw = self._draw(kind, lim, intr, T, u, v, cfg, jaw_axis=cfg["jaw_axis"], turn=turn_to, orient=orient, ring=ring, held=held,
                           along=along, refused=bool(refused))
@@ -669,6 +749,10 @@ class ArmMove:
             draw["turn"] = "jaw axis not verified"
         if rotation and orient and orient.get("fingers_px") and not orient["applied"] and orient["reliable"]:
             draw["pads_desired"] = orient["fingers_px"]                # where the pads WOULD be with the turn; "pads" are where they will really be
+        if tray:                                                 # the fingers (and the held tool) as they will be, also when refused
+            draw["pads"], draw["held"] = fit["pads_px"], fit["held_px"]
+        elif hull is not None:
+            draw["held"] = TR.pixels(hull, T, intr, lim["table_z_mm"])
         tw_ = extra.get("tweezers")
         if tw_ and tw_.get("ok"):
             draw["tweezers"] = {"joined": tw_["joined_px"], "tip": tw_["tip_px"], "grasp": tw_["grasp_px"]}
@@ -676,12 +760,17 @@ class ArmMove:
             draw["dest"] = place["pixel"]
             draw["dest_axis"] = place["axis_px"]
         now = self.clock()
+        confirm = bool((tray and kind != "pick") or straight)    # nothing starts by itself: a button says go
+        wait_s = 0.0 if confirm else self.countdown_s
+        label = P.countdown(kind, name, along)
+        if confirm:
+            label = extra.get("cut_note") or ("Press Place here to put it down" if kind == "place" else "Empty test: press Go down here")
         with self.lock:
-            plan = dict(extra, token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
-                        x_mm=x_mm, y_mm=y_mm, depth=facts, command=command, name=name, label=P.countdown(kind, name, along),
+            plan = dict(extra, tray=tray, confirm=confirm, token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
+                        x_mm=x_mm, y_mm=y_mm, depth=facts, command=command, name=name, label=label,
                         jaw_axis=cfg["jaw_axis"], jaw_px=draw["jaw"], place=place,
                         orient=orient, rotation=rotation, rot_deg=rot, turn_deg=turn_to, draw=draw, view={"T": T, "intr": intr, "table_z_mm": lim["table_z_mm"]},
-                        created=now, not_before=now + self.countdown_s, expires=now + PLAN_TTL_S, countdown_s=self.countdown_s,
+                        created=now, not_before=now + wait_s, expires=now + (4 * PLAN_TTL_S if confirm else PLAN_TTL_S), countdown_s=wait_s,
                         allowed=not refused, refused=refused, reach={2: "ok", 1: "lower", 0: "no"}.get(code), warnings=warnings)
             self._event("plan", kind=kind, cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
                         command=command, allowed=not refused, refused=refused, reach=plan["reach"], warnings=warnings, depth=facts,
@@ -758,15 +847,45 @@ class ArmMove:
         q = getattr(frame, "q", None)
         return None if q is None or len(q) != 6 else list(q)
 
-    def _path_check(self, lim, frame, ocfg, kind, xy_mm, turn_from, turn_to, dz_mm):
+    def _tray_fit(self, kind, a, lim, intr, T, xy, turn, extra, held, cfg, det, dets, hull):
+        """In the tray: how far the fingers open, and whether they (and a held tool) stay off the walls and the other tools."""
+        z = lim["table_z_mm"]
+        if kind == "pick":
+            g, opened = TR.opening(extra.get("width_mm"), TR.PICK_ROOM_MM, a)
+        elif kind == "place":
+            g, opened = TR.opening(held.get("width_mm"), TR.PUT_ROOM_MM, a)
+        else:
+            grip = self.gripper_view().get("pos")
+            g = 0 if grip is None else int(grip)
+            opened = TR.open_at(g, a)
+        polys = TR.pads(xy, O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], turn), opened, a)
+        others = [d for d in dets if d is not det]
+        refused = sentence = ""
+        if not TR.inside_area(polys, a):
+            refused, sentence = "the fingers would not stay inside the tray floor", "The fingers would hit the tray wall"
+        elif hull is not None and not TR.inside_area([hull], a):
+            refused, sentence = "the held tool would lie over the wall", "The tool would not fit there - too near the wall"
+        else:
+            other = TR.hit(polys, others, T, intr, z)
+            if other:
+                refused, sentence = "the fingers would touch the " + other, "The fingers would hit the %s" % P.tool(other)
+            elif hull is not None:
+                other = TR.hit([hull], others, T, intr, z)
+                if other:
+                    refused, sentence = "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
+        return {"g": g, "refused": refused, "sentence": sentence, "pads_px": [TR.pixels(q, T, intr, z) for q in polys],
+                "held_px": None if hull is None else TR.pixels(hull, T, intr, z)}
+
+    def _path_check(self, lim, frame, ocfg, kind, xy_mm, turn_from, turn_to, dz_mm, q_from=None, tray=False):
         """The FINAL grasp / put-down position with its final orientation, along the whole path the robot takes, from the LIVE joints
         (offline UR3e kinematics; the robot checks again with its own). -> ("", "") or (detail, sentence)."""
-        q = self._joints(frame)
+        q = self._joints(frame) if q_from is None else q_from
         if q is None:
             return "no joint positions with this picture: the path cannot be checked", "No robot position - targets need the robot"
         turning = bool(turn_from or turn_to)
-        r = O.wrist_path(q, lim["ref_rotvec"], xy_mm, lim["table_z_mm"], dz_mm, turn_to, ocfg["j_limit_deg"] if turning else 360.0,
-                         deg_from=turn_from, back=turning and kind != "move")
+        more = dict(turn_first=True, heights=TRAY_HEIGHTS_MM) if tray else {}
+        r = O.wrist_path(q, lim["ref_rotvec"], xy_mm, lim["table_z_mm"], dz_mm, turn_to, ocfg["j_limit_deg"] if turning or tray else 360.0,
+                         deg_from=turn_from, back=turning and kind != "move" and not tray, **more)
         if r["ok"]:
             return "", ""
         return r["why"], "Can't turn the gripper there - move the tool" if turning else "Out of reach"
@@ -853,7 +972,7 @@ class ArmMove:
             f, _T = self._view(lim)                            # the arm must be still ...
             if V.pose_differs(f.flange, p["flange"], 1.0, 0.2):  # ... and where the target was picked from
                 self._refuse("The arm moved - click again", "the arm moved between the click and the send")
-            bad = check_xy(p["x_mm"], p["y_mm"], lim)
+            bad = "" if p.get("tray") else check_xy(p["x_mm"], p["y_mm"], lim)     # the tray: its own area, checked in plan() and on the robot
             if bad:
                 self._refuse("Outside the work area", bad)
             for dz_ in (p.get("dz_mm"), (p.get("place") or {}).get("dz_mm")):        # defence in depth: a plan with a height outside 1 ... 60 is never sent
@@ -861,23 +980,36 @@ class ArmMove:
                     self._refuse("Grasp height must be %d to %d mm" % (DZ_MIN_MM, DZ_MAX_MM), "grasp height %s is outside %d ... %d" % (dz_, DZ_MIN_MM, DZ_MAX_MM))
             if not self.dry_run and p["kind"] == "pick" and GP.handles(p.get("class")) and not G.settings(self.grasp_path)[0]["jaw_axis_verified"]:
                 self._refuse("Jaw axis not checked yet - can't pick a ring tool", "live ring-tool pick refused: jaw_axis_verified is false in grasp.json")
-            word = {"pick": "PICK", "place": "PLACEAT", "move": "MOVEABOVE"}[p["kind"]]
-            info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg")}
+            word = {"pick": "PICK", "place": "PLACEAT", "move": "TDIP" if p.get("tray") else "MOVEABOVE"}[p["kind"]]
+            info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg", "shape", "heading_deg")}
             o = p.get("orient") or {}
             info.update(tool_deg=o.get("tool_deg") if o.get("reliable") else None, length_mm=o.get("length_mm"))
-            if not self.sequences or p["kind"] == "move":
+            if not self.sequences or (p["kind"] == "move" and not p.get("tray")):
                 return self._start(word, p["command"], info)
             return self._cycle(p, info, stops)
 
     def _cycle(self, p, info, stops):
         """Fixed mode: a click runs a whole cycle that ends at HOME (cycle.py). Called with the lock held."""
-        why = self.not_ready("PLACEAT" if p["kind"] == "place" else "PICK", bool(info.get("turn_deg")), self._low(info)) if not self.dry_run else []
+        why = self.not_ready("PLACEAT" if p["kind"] == "place" else "TDIP" if p["kind"] == "move" else "PICK", bool(info.get("turn_deg")),
+                             self._low(info)) if not self.dry_run else []
         if why:
             self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
-        if p["kind"] == "pick":
+        if p.get("tray"):                                       # from TRAY: home first, work, home, back to TRAY, look
+            if not self.has_tray():
+                self._refuse("The robot needs the new script - redeploy", "the robot script has no tray rules", P.BAD)
+            if p["kind"] == "pick":
+                steps, job = ["home", "pick", "home", "tray", "verify_tray_pick"], {"pick": (p["command"], info), "place": None, "pick_pixel": p["pixel"]}
+            elif p["kind"] == "place":
+                steps = ["home", "place", "home", "tray", "verify_tray_place"]
+                job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
+            else:
+                steps, job = ["home", "dip", "home", "tray"], {"pick": None, "place": None, "dip": (p["command"], info)}
+        elif p["kind"] == "pick":
             place = p.get("place")
             steps = ["pick", "home", "verify_pick"] + (["place", "home", "verify_place"] if place else [])
             job = {"pick": (p["command"], info), "place": place, "pick_pixel": p["pixel"]}
+            if not place and self.has_tray():
+                steps.append("tray")                            # then to the tray, holding it: click there to put it down
         else:                                                   # holding: the person clicked where it goes
             steps = ["place", "home", "verify_place"]
             job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
@@ -893,18 +1025,21 @@ class ArmMove:
             self.plan_ = None
             return self._start("HOME", "HOME", {})
 
-    # -- the tray: a second view pose (robot script v10, VIEW#3#). Nothing is picked or placed in it yet.
+    # -- the tray: a second view pose (VIEW#3#); a click there picks / places inside the tray (robot script v11)
     def joints_now(self):
         """The six joints in degrees (None without a fresh robot position)."""
         s = getattr(self.cam, "current_sample", lambda: None)()
         return None if s is None or "q" not in s else [math.degrees(v) for v in s["q"]]
 
+    def has_tray(self):
+        """True when the robot's script has the tray rules (a dry run: yes)."""
+        return self.dry_run or (self.robot is not None and "-tray" in (self.robot.state().get("script") or ""))
+
     def at_tray(self):
         return TR.near(self.joints_now(), TR.joints_deg(), TR.AT_DEG)
 
     def tray(self):
-        """The Tray button: to the TRAY view pose, from HOME (or TRAY). The robot makes the same checks as for HOME and refuses while the
-        gripper holds something."""
+        """The Tray button: to the TRAY view pose, from HOME (or TRAY), empty or holding. The robot makes the same checks as for HOME."""
         with self.lock:
             if self.busy():
                 raise ArmError("the arm or the gripper is moving")
@@ -913,8 +1048,8 @@ class ArmMove:
                 q = self.joints_now()
                 if q is not None and not (TR.near(q, self.capture.get("joints_deg"), TR.NEAR_DEG) or TR.near(q, TR.joints_deg(), TR.NEAR_DEG)):
                     self._refuse("Press Home first", "Tray starts only from HOME or TRAY")
-                if self.holding():
-                    self._refuse("Empty the gripper first", "Tray is refused while holding")
+                if self.holding() and not self.has_tray():
+                    self._refuse("The robot needs the new script - redeploy", "this robot script refuses Tray while holding", P.BAD)
             return self._start("VIEW", TR.COMMAND, {})
 
     def gripper(self, word):
@@ -991,7 +1126,8 @@ class ArmMove:
         if self.dry_run:
             if word == "PICK":
                 self.dry_held, self.held_name, self.dry_closed = True, info.get("class"), True
-                self.dry_info = {"rot": info.get("rot_deg") or 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm")}
+                self.dry_info = {"rot": info.get("rot_deg") or 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm"),
+                                 "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg")}
             elif word == "PLACEAT":
                 self.dry_held, self.dry_closed, self.dry_info = False, False, {}
             self.last = {"cmd": word, "command": cmd, "ok": True, "dry_run": True, "reply": "DRY RUN: would send %s (nothing was sent)" % cmd,
@@ -1045,7 +1181,8 @@ class ArmMove:
             if word == "PICK" and self.held:
                 self.held_name = info.get("class")
                 rot = m(r"\brot=(-?\d+)", reply)                      # the robot's own word for how it is turned
-                self.held_info = {"rot": int(rot) if rot else 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm")}
+                self.held_info = {"rot": int(rot) if rot else 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm"),
+                                  "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg")}
             elif not self.held:
                 self.held_info = {}
             self._gripper_reading(reply)
@@ -1143,7 +1280,7 @@ class ArmMove:
         if not st["have_pose"]:
             return line("No robot position", P.BAD)
         if st["still"] and self.at_tray():
-            return line("At the tray", P.OK)
+            return line("Holding %s - click a free spot in the tray" % P.tool(self.held_name) if self.holding() else "At the tray - click a tool", P.OK)
         if st["still"] and not st.get("at_pose", True):
             return line("Holding %s - press Home" % P.tool(self.held_name) if self.holding() else "Not at HOME - press Home", P.WARN)
         if self.holding():
@@ -1187,7 +1324,7 @@ class ArmMove:
             return h._json(dict(d, status=self.status()), code)
         try:
             if act == "plan":
-                p = self.plan(float(body["u"]), float(body["v"]), str(body.get("source") or "click")[:20], body.get("dz"))
+                p = self.plan(float(body["u"]), float(body["v"]), str(body.get("source") or "click")[:20], body.get("dz"), int(body.get("turn") or 0))
                 return answer({"ok": True, "plan": p})
             if act == "gripper":
                 r = self.gripper(str(body.get("word")))

@@ -16,6 +16,8 @@ import numpy as np                                               # noqa: E402
 
 from or_dashboard import arm_move as AM                          # noqa: E402
 from or_dashboard import grasp as G                              # noqa: E402
+from or_dashboard import grasp_orientation as O                  # noqa: E402
+from or_dashboard import tray as TR                              # noqa: E402
 from or_dashboard import grasp_height as GH                      # noqa: E402
 from or_dashboard import plain as PL                             # noqa: E402
 from or_dashboard import viewpose as V                           # noqa: E402
@@ -230,14 +232,18 @@ class FullCycle(Lab):
         self.wait_still()
 
         q = self.click_spot(EMPTY)                                                            # ---- PUT DOWN, seen by the TURNED wrist
-        self.assertEqual((q["kind"], q["turn_deg"], q["draw"]["turn"]), ("place", rot, "turn %+d deg" % rot))
+        put = q["turn_deg"]                                                                   # put down STRAIGHT, not as picked:
+        lim, _err = self.arm.limits()                                                         # across the jaws = up-down in HOME's picture
+        off = O.jaw_angle_deg(lim["ref_rotvec"], "x", put) + 90.0 - TR.up_deg(lim["T"], self.cam.newest().intr, lim["table_z_mm"])
+        self.assertLess(abs((off + 90.0) % 180.0 - 90.0), 1.0, (put, off))
+        self.assertEqual((q["kind"], q["draw"]["turn"]), ("place", "turn %+d deg" % put))
         self.assertTrue(abs(q["x_mm"] - EMPTY[0]) <= 2 and abs(q["y_mm"] - EMPTY[1]) <= 2, (q["x_mm"], q["y_mm"]))
         self.assertEqual(len(q["draw"]["pads"]), 2)
         self.assertIsNotNone(q["draw"]["axis"])                                               # how the scissors will lie
         legs = self.run_plan(q)
         down = min(legs, key=lambda m: m[2][2])[2]
         self.assertTrue(np.allclose(down[:2], [q["x_mm"] / 1000.0, q["y_mm"] / 1000.0], atol=1e-6))
-        self.assertAlmostEqual(turn_of(down), rot, delta=0.5)                                 # put down turned as picked
+        self.assertAlmostEqual(turn_of(down), put, delta=0.5)                                 # put down straight
         self.assertAlmostEqual(turn_of(self.robot.tcp), 0.0, delta=0.5)                       # ... then back to REF, above the spot
         self.assertAlmostEqual(self.robot.tcp[2], (TABLE_Z + 100) / 1000.0, delta=0.002)
         self.assertEqual((self.status(), self.arm.holding(), self.arm.state()["held_turn"]), ("Placed", False, 0))
@@ -256,10 +262,10 @@ class FullCycle(Lab):
         self.assertTrue(np.allclose(self.robot.joints(), CAP_Q, atol=math.radians(0.02)), self.robot.joints())
         self.assertEqual(self.status(), "At home")
         self.wait_still()
-        s = self.click_spot(EMPTY)                                                            # ---- from HOME: turn to the pick's angle again
-        held = self.arm.state()["held_turn"]
+        s = self.click_spot(EMPTY)                                                            # ---- from HOME: straight again
+        put = s["turn_deg"]
         legs = self.run_plan(s)
-        self.assertAlmostEqual(turn_of(min(legs, key=lambda m: m[2][2])[2]), held, delta=0.5)
+        self.assertAlmostEqual(turn_of(min(legs, key=lambda m: m[2][2])[2]), put, delta=0.5)
         self.assertEqual(self.status(), "Placed")
 
     def test_the_shipped_switches_turn_nothing_and_dry_run_sends_nothing(self):
