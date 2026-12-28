@@ -3,6 +3,8 @@
     PICK -> HOME -> check it left the table -> PLACEAT its destination -> HOME -> check it arrived there
 
 Without a destination for that tool: PICK -> HOME -> check, then the person clicks where to put it (PLACEAT -> HOME -> check).
+Script v12, when the arm can go there in one move: PICK -> check the grip by the finger width -> TRAY, no HOME. The table is then looked at the next
+time the arm stands at HOME ("pending"): a wrong result is a clear warning then.
 In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
 Every motion goes through ArmMove (all its checks, STOP, dry run). Any reply that is not OK, any failed check and STOP end the cycle:
 nothing is retried and nothing more moves. The next instrument is detected again from HOME.
@@ -15,6 +17,7 @@ For autonomous sorting later: order_jobs() and AutoSorter run the same cycle too
 """
 import json
 import math
+import re
 import threading
 import time
 
@@ -190,7 +193,7 @@ def found_at(dets, cls, xy_mm, T, intr, z):
 
 
 # ------------------------------------------------------------------------------------------------ one cycle
-_STEP_TEXT = {"pick": "Picking %s...", "home": "Going home...", "tray": "Going to the tray...", "dip": "Testing the descent...",
+_STEP_TEXT = {"pick": "Picking %s...", "home": "Going home...", "tray": "Going to the tray...", "dip": "Testing the descent...", "check_grip": "Checking the grasp...", "check_table": "Checking the table...",
               "verify_tray_pick": "Checking the grasp...", "verify_tray_place": "Checking the tray...", "verify_pick": "Checking the grasp...", "place": "Placing %s...",
               "verify_place": "Checking the destination..."}
 
@@ -280,23 +283,82 @@ class Cycle:
         if (last.get("miss") or "caught_more" in last.get("reply", "")) and not self.aborted():
             if not job.get("tray"):                             # nothing is held: back to HOME, then stop here (in the tray it stands at TRAY)
                 self.step = "home"
-                self._send("HOME", "HOME", {})
+                self._home(job)
             return False, "Missed - nothing in the gripper" if last.get("miss") else "Caught more than one", P.WARN
+        return self._touched(job, ok, text, kind)
+
+    def _touched(self, job, ok, text, kind):
+        """After a contact in the tray the arm stays just above it, NOT at TRAY."""
+        if not ok and not self.aborted() and job.get("tray") and "contact" in (self.arm.last or {}).get("reply", ""):
+            return False, "Touched something in the tray - press Home", P.BAD
         return ok, text, kind
 
+    def _check_grip(self, job):
+        """Script v12, on the way straight to TRAY: is something, and only one thing, between the fingers? By their width; the picture of the
+        table is kept for the next time at HOME."""
+        if self.arm.dry_run:
+            return True, "", P.OK
+        found = re.search(r"\bpos=(\d+)", (self.arm.last or {}).get("reply", ""))
+        pos, m = int(found.group(1)) if found else self.arm.gripper_view().get("pos"), job["pick"][1].get("m") or 0
+        if pos is None:
+            return False, "Could not check the grasp - press Home", P.BAD
+        if pos >= CLOSED_EMPTY:
+            return False, "The gripper is empty - press Home", P.BAD
+        if pos < m:
+            return False, "Caught more than one - press Home", P.BAD
+        if self.arm.pending:
+            self.arm._event("table_not_checked", cls=self.arm.pending["name"])
+        self.arm.pending = {"name": job["name"], "pick_pixel": job["pick_pixel"], "view": job["view"], "held": self.arm.held_info, "placed": False}
+        return True, "", P.OK
+
+    def forget(self, pixel):
+        """A tool picked from the table on purpose: an older table picture that is still to be checked must not miss it."""
+        old = self.arm.pending
+        if old and old["view"].get("before"):
+            u, v = int(round(pixel[0])), int(round(pixel[1]))
+            keep = [b for b in old["view"]["before"] if b["clicked"] or not (0 <= v < b["mask"].shape[0] and 0 <= u < b["mask"].shape[1] and b["mask"][v, u])]
+            old["view"] = dict(old["view"], before=keep)
+
+    def _check_table(self, job):
+        """At HOME: the look at the table that was put off when a pick went straight to TRAY."""
+        old, arm = self.arm.pending, self.arm
+        if not old or arm.dry_run:
+            return True, "", P.OK
+        own = arm.holding() and arm.held_info is old["held"]
+        if arm.holding() and not own:
+            return True, "", P.OK                                   # another tool hangs in the picture: next time
+        r = self._look(dict(old, view=old["view"] if own else dict(old["view"], hides=None)))
+        if r is None:
+            return False, "Could not check the table - no picture from HOME", P.WARN
+        arm.pending = None
+        clicked, gone = r
+        if clicked and not old["placed"]:
+            return False, "Check the table - the %s is still there" % P.tool(old["name"]), P.BAD
+        if gone:
+            return False, "Check the tray - the %s is missing from the table too" % P.tool(gone[0]), P.BAD
+        return True, "", P.OK
+
     def _home(self, job):
+        turn = None if job.get("warned") or self.arm.dry_run else self.arm.home_turn()
+        if turn is not None and abs(turn) > 180.0:                  # never by surprise: the Home button warns first (plan and go refuse such a job already)
+            return False, "Press Home first", P.WARN
         return self._send("HOME", "HOME", {})
 
     def _place(self, job):
         p = job["place"]
-        return self._send("PLACEAT", p["command"], p["info"])
+        if not job.get("tray") and self.arm.pending:
+            self.arm.pending["placed"] = True                       # back on the table: the older picture may show it again
+        return self._touched(job, *self._send("PLACEAT", p["command"], p["info"]))
 
     def _tray(self, job):
-        return self._send("VIEW", "VIEW#3#", {})
+        ok, text, kind = self._send("VIEW", "VIEW#3#", {})
+        if not ok and job.get("straight") and not self.aborted():     # refused after all: it stays where it is, holding
+            return False, "Holding - press Home", P.BAD
+        return ok, text, kind
 
     def _dip(self, job):
         command, info = job["dip"]
-        return self._send("TDIP", command, info)
+        return self._touched(job, *self._send("TDIP", command, info))
 
     def _verify_tray_pick(self, job):
         if self.arm.dry_run:
@@ -331,27 +393,33 @@ class Cycle:
             time.sleep(0.05)
         return None
 
-    def _only_that_one(self, job, view, where):
-        """Is the clicked tool gone, and ONLY that one? -> None if so, else (False, sentence, kind)."""
+    def _look(self, job):
+        """The tools now against those before the pick. -> (the clicked one still lies there, [the classes of the OTHERS that are gone]), None = no picture.
+        Another tool counts as gone only when every look within GONE_LOOK_S misses it."""
         before, gone, seen, end = job["view"].get("before"), None, None, time.time() + GONE_LOOK_S
         while True:
             dets = self._fresh_tools()
             if dets is None:
-                return False, "Could not check the grasp - no picture from %s" % view, P.BAD
-            if not before:                                      # (nothing to compare with)
-                if still_there(dets, job["name"], job["pick_pixel"]):
-                    return False, "Grasp not confirmed - the %s is still %s" % (P.tool(job["name"]), where), P.BAD
                 return None
+            if not before:                                      # (nothing to compare with)
+                return still_there(dets, job["name"], job["pick_pixel"]), []
             seen = compare(before, dets, job["view"], job["pick_pixel"])
-            if seen["clicked"]:
-                return False, "Grasp not confirmed - the %s is still %s" % (P.tool(job["name"]), where), P.BAD
             gone = set(seen["gone"]) if gone is None else gone & set(seen["gone"])
-            if not gone or time.time() >= end or self.aborted():
+            if seen["clicked"] or not gone or time.time() >= end or self.aborted():
                 break
             time.sleep(0.1)
         names = lambda ix: [before[i]["class"] for i in sorted(ix)]                                     # noqa: E731
-        self.arm._event("only_that_one", ok=not gone, gone=names(gone), not_judged=names(seen["unseen"]), nudged=seen["nudged"])
-        if gone:
+        self.arm._event("only_that_one", ok=not gone and not seen["clicked"], still_there=seen["clicked"], gone=names(gone), not_judged=names(seen["unseen"]), nudged=seen["nudged"])
+        return seen["clicked"], names(gone)
+
+    def _only_that_one(self, job, view, where):
+        """Is the clicked tool gone, and ONLY that one? -> None if so, else (False, sentence, kind)."""
+        r = self._look(job)
+        if r is None:
+            return False, "Could not check the grasp - no picture from %s" % view, P.BAD
+        if r[0]:
+            return False, "Grasp not confirmed - the %s is still %s" % (P.tool(job["name"]), where), P.BAD
+        if r[1]:
             return False, "Caught more than one - check the gripper", P.BAD
         return None
 
@@ -380,6 +448,9 @@ class Cycle:
             ax = O.tool_axis(d.mask, v["T"], v["intr"], v["table_z_mm"])
             if ax["reliable"] and abs(O.wrap90(ax["angle_deg"] - p["axis_deg"])) > AXIS_TOL_DEG:
                 return False, "Put down at an angle - check the %s" % P.tool(job["name"]), P.WARN
+        late = self._check_table(job)                               # (an older pick that went straight to TRAY)
+        if not late[0]:
+            return late
         return True, "%s %s" % ("Sorted" if p.get("sorted") else "Placed", P.tool(job["name"])), P.OK
 
 

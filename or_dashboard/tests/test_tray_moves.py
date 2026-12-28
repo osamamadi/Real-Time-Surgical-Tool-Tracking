@@ -15,7 +15,7 @@ from or_dashboard import viewpose as V
 from or_dashboard.tests.test_arm_move import Base, CAPTURE_FULL, INTR, T_CAP, TCP_AT_CAPTURE, TCP_OFFSET, FakeLink, wait_until
 
 TCP_AT_TRAY = [-0.30669, -0.00458, 0.27825, 0.03086, -3.10027, 0.03153]
-TRAY_SCRIPT = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1"
+TRAY_SCRIPT = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1"
 AREA = tray.area()
 CENTRE_MM = ((AREA["x_lo"] + AREA["x_hi"]) / 2.0, (AREA["y_lo"] + AREA["y_hi"]) / 2.0)
 
@@ -31,10 +31,14 @@ class Lab(Base):
         with open(os.path.join(self.tmp, "orientation.json"), "w", encoding="utf-8") as f:
             json.dump({"rotate": True}, f)
         self.arm = self.make_arm(tools=lambda: self.dets, fresh_tools=lambda: [], sequences=True, classes=("stick", "round box"), grasp_path=grasp)
-        self.go_to(tray.joints_deg(), TCP_AT_TRAY)
+        self.go_to(self.arm.tray_deg(), TCP_AT_TRAY)
 
     def go_to(self, q_deg, tcp):
+        """The arm stands there, wrist 3 wound as the script stores its poses (W3_BACK)."""
+        if self.arm.home_deg()[5] < 0 < q_deg[5]:
+            q_deg = list(q_deg[:5]) + [q_deg[5] - 360.0]
         self.cam.tcp = list(tcp)
+        self.cam.q = [math.radians(v) for v in q_deg]
         self.cam.current_sample = lambda: {"q": [math.radians(v) for v in q_deg], "t": time.time()}
 
     def pixel(self, x, y):
@@ -140,7 +144,8 @@ class Table(Lab):
         p = self.arm.plan(320, 240)
         self.assertTrue(p["allowed"], p["refused"])
         self.assertRegex(p["command"], r"^PICKG#-?\d+#-?\d+#\d+#%d#%d#%d#$" % (p["rot_deg"], p["g"], p["m"]))
-        self.assertEqual(self.run_cycle(p), [p["command"], "HOME", "VIEW#3#"])
+        self.link.motion = lambda cmd, *a, **k: (self.link.sent.append(cmd), (True, "OK PICK pos=220 held=1" if cmd.startswith("PICKG") else "OK VIEW 3"))[1]
+        self.assertEqual(self.run_cycle(p), [p["command"], "VIEW#3#"])
 
     def bar(self):
         m = np.zeros((480, 640), bool)

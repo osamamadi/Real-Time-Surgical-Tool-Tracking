@@ -315,6 +315,8 @@ class ArmMove:
         self.sequences, self.crop_of, self.classes = bool(sequences), crop_of, tuple(classes)
         self.destinations_path = destinations_path or os.path.join(os.path.dirname(hand_eye_path), "destinations.json")
         self._fresh = fresh_tools
+        self.pending = None                               # a table pick that went straight to TRAY: its table picture, still to be looked at from HOME
+        self.home_warning = None                          # HOME would turn wrist 3 a whole turn: said first, sent only after the countdown
         self.stops = 0                            # STOP presses: a cycle never sends another command after one
         self.cycle = CY.Cycle(self)
         self.held, self.dry_held = False, False   # an object is in the jaws (robot's word) / pretend, in --dry-run
@@ -594,7 +596,8 @@ class ArmMove:
                 self._refuse("No robot position - targets need the robot", "no joint positions at the tray", P.BAD)
             now_turn = int(round(TP.turn_deg(q_path, lim["ref_rotvec"])))
         arm_turn = 0 if tray else self._pose_or_refuse(lim, f, held.get("rot", 0))
-        if self.sequences and TR.turn_off(None if q_path is None else [math.degrees(v) for v in q_path], TR.joints_deg() if tray else self.home_deg()):
+        if self.sequences and (self._turn_off_now(tray) or TR.turn_off(None if q_path is None else [math.degrees(v) for v in q_path],
+                                                                       self.tray_deg() if tray else self.home_deg())):
             self._refuse("Press Home first", "wrist 3 stands a whole turn away from the stored pose (W3_BACK was switched): HOME winds it back")
         cfg, cfg_err = G.settings(self.grasp_path)
         ocfg, ocfg_err = O.settings(self.orient_path)
@@ -883,7 +886,20 @@ class ArmMove:
     def home_deg(self):
         """HOME's joints (deg) as the robot really goes to them (W3_BACK: wrist 3 one turn less)."""
         q = self.capture.get("joints_deg")
-        return None if not q or len(q) != 6 else TR.wound(q)
+        return None if not q or len(q) != 6 else TR.wound(q, self._back())
+
+    def tray_deg(self):
+        """TRAY's joints (deg), the same way."""
+        return TR.joints_deg(back=self._back())
+
+    def _back(self):
+        """W3_BACK of the script the robot really runs: only one with -short1 has it."""
+        return self._script_has(NEEDS_SHORT) and TR.w3_back()
+
+    def home_turn(self):
+        """How far HOME would turn wrist 3 from where it is now (deg, whole turns counted); None: not known."""
+        q, home = self.joints_now(), self.home_deg()
+        return None if q is None or home is None else home[5] - q[5]
 
     def _pick_way(self, tray, q, lim, table_z, xy_mm, dz_mm, theta, name, heading, ocfg, cfg):
         """Which way round to grab, chosen TOGETHER with the put-down that follows (docs/V12_CONTRACT.md, section 7). The fingers are the same after
@@ -902,7 +918,7 @@ class ArmMove:
         elif not ocfg["rotate"]:
             cands = [theta]
         j_limit = min(ocfg["j_limit_deg"], math.degrees(c["J_LIM"]))
-        q_tray = q if tray else [math.radians(v) for v in TR.joints_deg() or ()]
+        q_tray = q if tray else [math.radians(v) for v in self.tray_deg() or ()]
         home = self.home_deg()
         to_tray = bool(q_tray) and (tray or self.sequences) and TR.area() is not None and home is not None
         put_dz, jaw_ref, up = max(dz_mm, GH.PUT_MIN_MM), O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], 0), None
@@ -928,6 +944,10 @@ class ArmMove:
                     w3 = math.degrees(p["q_above"][5])
                     r["via"] = "tray" if way["ok"] and self._script_has(NEEDS_SHORT) else "home"
                     r["why_home"] = way["why"]
+                    if r["via"] == "home" and abs(w3 - home[5]) > 180.0:           # HOME would wind the wrist more than half a turn: not by surprise
+                        bad = bad or dict(none, deg=None, why="HOME would turn wrist 3 by %.0f deg after a pick turned %+d deg" % (home[5] - w3, t),
+                                          sentence="Can't turn the gripper there - move the tool")
+                        continue
                     r["travel"]["carry"] = round(abs(way["w3_turn_deg"]) if r["via"] == "tray" else abs(w3 - home[5]) + abs(home[5] - math.degrees(q_tray[5])), 1)
             put_ok = True
             if to_tray:                                            # the put-down it will need (its spot is not known yet: the middle of the tray)
@@ -940,6 +960,10 @@ class ArmMove:
             r["travel"]["total"] = round(sum(r["travel"].values()), 1)
             out.append(((r["via"] == "home", not put_ok, r["travel"]["total"]), dict(r, deg=t, why="", sentence="")))
         return min(out, key=lambda k: k[0])[1] if out else bad
+
+    def _turn_off_now(self, tray=False):
+        """Wrist 3 stands a whole turn away from the stored HOME / TRAY: no job may start (its HOME steps would make that turn by surprise)."""
+        return TR.turn_off(self.joints_now(), self.tray_deg() if tray else self.home_deg())
 
     def _tray_up(self, lim, q_tray):
         """The base direction that is up in the picture at TRAY, along the tray's short side."""
@@ -1029,7 +1053,8 @@ class ArmMove:
         if R.lookup(self.reach_map(), x, y) == 0 and not any(turns):
             return None, "destination x %d, y %d mm is out of reach (reach map)" % (x, y), "The destination is out of reach"
         for turn in turns:                                  # the first way round the arm can do, wrist limits included
-            r = O.wrist_path(self._joints(frame), lim["ref_rotvec"], (x, y), z, dz, turn, ocfg["j_limit_deg"] if turn else 360.0, back=bool(turn))
+            r = O.wrist_path(self._joints(frame), lim["ref_rotvec"], (x, y), z, dz, turn, ocfg["j_limit_deg"] if turn else 360.0, back=bool(turn),
+                             tcp_err_mm=self.tcp_err_mm)
             if r["ok"]:
                 break
         if not r["ok"]:
@@ -1200,9 +1225,13 @@ class ArmMove:
             if not self.dry_run and p["kind"] == "pick" and GP.handles(p.get("class")) and not G.settings(self.grasp_path)[0]["jaw_axis_verified"]:
                 self._refuse("Jaw axis not checked yet - can't pick a ring tool", "live ring-tool pick refused: jaw_axis_verified is false in grasp.json")
             word = {"pick": "PICK", "place": "PLACEAT", "move": "TDIP" if p.get("tray") else "MOVEABOVE"}[p["kind"]]
-            info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg", "shape", "heading_deg", "g")}
+            info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg", "shape", "heading_deg", "g", "m")}
             o = p.get("orient") or {}
             info.update(tool_deg=o.get("tool_deg") if o.get("reliable") else None, length_mm=o.get("length_mm"))
+            w = p.get("travel") or {}
+            info["wrist_planned_deg"] = None if not w else w.get("total") if p["kind"] != "pick" else round(w["pick"] + (w["carry"] if p.get("tray") else 0.0), 1)
+            if self.sequences and self._turn_off_now(p.get("tray")):
+                self._refuse("Press Home first", "wrist 3 stands a whole turn away from the stored pose: only HOME winds it back, after its warning")
             if not self.sequences or (p["kind"] == "move" and not p.get("tray")):
                 return self._start(word, p["command"], info)
             return self._cycle(p, info, stops)
@@ -1225,10 +1254,14 @@ class ArmMove:
                 steps, job = ["dip"], {"pick": None, "place": None, "dip": (p["command"], info)}
         elif p["kind"] == "pick":
             place = p.get("place")
+            straight = not place and p.get("via") == "tray" and self._script_has(NEEDS_SHORT)
             steps = ["pick", "home", "verify_pick"] + (["place", "home", "verify_place"] if place else [])
-            job = {"pick": (p["command"], info), "place": place, "pick_pixel": p["pixel"]}
-            if not place and self.can_carry():
+            job = {"pick": (p["command"], info), "place": place, "pick_pixel": p["pixel"], "straight": straight}
+            if straight:                                        # from above the tool straight to TRAY; the table is looked at the next time at HOME
+                steps = ["pick", "check_grip", "tray"]
+            elif not place and self.can_carry():
                 steps.append("tray")                            # then to the tray, holding it: click there to put it down
+            self.cycle.forget(p["pixel"])                       # (this one is taken on purpose: an older table picture must not miss it)
         else:                                                   # holding: the person clicked where it goes
             steps = ["place", "home", "verify_place"]
             job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
@@ -1242,6 +1275,9 @@ class ArmMove:
             if self.busy():
                 raise ArmError("the arm or the gripper is moving")
             self.plan_ = None
+            if self.pending and self.sequences and not self.dry_run and not self.not_ready("HOME"):
+                self.cycle.start({"steps": ["home", "check_table"], "name": self.pending["name"], "pick": None, "place": None, "view": {}}, self.stops)
+                return {"sent": True, "dry_run": False, "command": "HOME", "cycle": ["home", "check_table"]}
             return self._start("HOME", "HOME", {})
 
     # -- the tray: a second view pose (VIEW#3#); a click there picks / places inside the tray (robot script v12)
@@ -1266,7 +1302,7 @@ class ArmMove:
         return bool(self.holding() and self.held_name != "round box" and (self.at_tray() or O.settings(self.orient_path)[0]["rotate"]))
 
     def at_tray(self):
-        return TR.near(self.joints_now(), TR.joints_deg(), TR.AT_DEG)
+        return TR.near(self.joints_now(), self.tray_deg(), TR.AT_DEG)
 
     def tray(self):
         """The Tray button: to the TRAY view pose, from HOME (or TRAY), empty or holding. The robot makes the same checks as for HOME."""
@@ -1276,7 +1312,9 @@ class ArmMove:
             self.plan_ = None
             if not self.dry_run:
                 q = self.joints_now()
-                if q is not None and not (TR.near(q, self.capture.get("joints_deg"), TR.NEAR_DEG) or TR.near(q, TR.joints_deg(), TR.NEAR_DEG)):
+                if self.sequences and TR.near(q, self.capture.get("joints_deg"), TR.NEAR_DEG) and TR.turn_off(q, self.home_deg()):
+                    self._refuse("Press Home first", "wrist 3 stands a whole turn away from the stored HOME (W3_BACK was switched)")
+                if q is not None and not (TR.near(q, self.capture.get("joints_deg"), TR.NEAR_DEG) or TR.near(q, self.tray_deg(), TR.NEAR_DEG)):
                     self._refuse("Press Home first", "Tray starts only from HOME or TRAY")
                 if self.holding() and not self.can_carry():
                     self._refuse("The robot needs the new script - redeploy", "this robot script refuses Tray while holding", P.BAD)
@@ -1325,7 +1363,7 @@ class ArmMove:
     def _final_joints(self, word, reply):
         """HOME, VIEW and the tray commands say where they ended (` q=j1,...,j6` in degrees): compare HOME with capture_pose.json, the others with
         the TRAY pose."""
-        want, key = (self.capture["joints_deg"], "off_capture_deg") if word == "HOME" else (TR.joints_deg(), "off_tray_deg")
+        want, key = (self.capture["joints_deg"], "off_capture_deg") if word == "HOME" else (self.tray_deg(), "off_tray_deg")
         m = re.search(r"\bq=(-?[\d.]+(?:e-?\d+)?(?:,-?[\d.]+(?:e-?\d+)?){5})", reply or "")
         try:
             q = [float(v) for v in m.group(1).split(",")]
@@ -1428,6 +1466,12 @@ class ArmMove:
                              "time": C.now_iso(), "z_mm": float(z) if z else None, "no_reply": no_reply, **joints, **info}
                 self._say(*P.reply(word, reply, name))
                 self._event("reply", command=cmd, ok=bool(ok), reply=reply, robot_side=robot_side, pc_side=pc_side, **joints)
+                w3 = m(r"\bw3=(-?[\d.]+,-?[\d.]+,-?[\d.]+)", reply)
+                if w3:                                                     # wrist 3 at the start, at the spot, at the end: what it really turned
+                    a, b, c = (float(v) for v in w3.split(","))
+                    done = round(abs(b - a) + abs(c - b), 1)
+                    self._event("wrist", command=cmd, w3_deg=[a, b, c], measured_deg=done, planned_deg=info.get("wrist_planned_deg"))
+                    self.log("arm: %s: wrist 3 %.1f -> %.1f -> %.1f deg, %.0f deg of turning (planned %s)" % (word, a, b, c, done, info.get("wrist_planned_deg")))
                 if joints:
                     self.log("arm: %s ended at q = %s deg; off %s by %.3f deg at most (%s; /calib allows 0.1)"
                              % (word, ", ".join("%.3f" % v for v in joints["final_q_deg"]), "capture_pose.json" if "off_capture_deg" in joints else "the TRAY pose",

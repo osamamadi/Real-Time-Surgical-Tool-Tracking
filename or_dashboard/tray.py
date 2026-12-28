@@ -24,15 +24,15 @@ SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v12", "setup.script")
 POSITION = os.path.join(paths.CALIB_DIR, "tray_position.json")
 
 
-def joints_deg(script=SCRIPT):
-    """The TRAY pose's six joints, or None."""
+def joints_deg(script=SCRIPT, back=None):
+    """The TRAY pose's six joints, or None. back: wrist 3 one full turn less (None: as W3_BACK in the script file says)."""
     try:
         with open(script, encoding="utf-8") as f:
             m = re.search(r"^global VIEW_Q3\s*=\s*\[([^\]]*)\]", f.read(), re.M)
         q = [math.degrees(float(v)) for v in m.group(1).split(",")]
     except (OSError, AttributeError, ValueError):
         return None
-    return wound(q, script) if len(q) == 6 else None
+    return wound(q, w3_back(script) if back is None else back) if len(q) == 6 else None
 
 
 def w3_back(script=SCRIPT):
@@ -44,9 +44,9 @@ def w3_back(script=SCRIPT):
         return False
 
 
-def wound(q_deg, script=SCRIPT):
+def wound(q_deg, back):
     """A stored pose's joints (deg) as the robot really goes to them. The pictures and the pose checks do not care, the wrist's travel does."""
-    return list(q_deg[:5]) + [q_deg[5] - 360.0] if w3_back(script) else list(q_deg)
+    return list(q_deg[:5]) + [q_deg[5] - 360.0] if back else list(q_deg)
 
 
 def turn_off(q_deg, pose_deg):
