@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 PORT = 8096                     # 127.0.0.1 only
-MARGIN_MM = 20.0                # free room wanted on every side
+MARGIN_MM = 10.0                # free room wanted on every side (20 could never be met: the tray is too wide for that, 28 Dec)
 STRIP_PX = 97                   # no depth left of this column at the TRAY pose (measured 28 Dec 2026)
 RIM_ABOVE_TABLE_MM = 58.0       # measured; used when the rim gives no depth
 GREEN, RED, YELLOW, WHITE = (0, 220, 0), (40, 40, 255), (0, 230, 255), (255, 255, 255)
