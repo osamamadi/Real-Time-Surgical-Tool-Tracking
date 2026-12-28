@@ -456,6 +456,83 @@ class ShortestWay(Base):
         self.assertEqual(self.link.sent, [])
 
 
+class HomeWarning(Base):
+    """A HOME that turns wrist 3 a whole turn is announced first; the SERVER sends nothing before the countdown is over."""
+
+    def setUp(self):
+        super().setUp()
+        self.keep, AM.HOME_WARN_S = AM.HOME_WARN_S, 0.3
+        self.addCleanup(setattr, AM, "HOME_WARN_S", self.keep)
+
+    def stand(self, w3):
+        q = [math.radians(v) for v in list(CAPTURE_FULL["joints_deg"][:5]) + [w3]]
+        self.go_to(CAPTURE_FULL["joints_deg"], TCP_AT_CAPTURE)
+        self.cam.q = q
+        self.cam.current_sample = lambda: {"q": q, "t": time.time()}
+
+    def idle(self):
+        self.assertTrue(wait_until(lambda: not self.arm.busy(), 10))
+
+    def test_the_warning_comes_first_and_home_only_after_it(self):
+        home = self.arm.home_deg()[5]
+        for off in (360.0, -360.0):                                           # a turn off, either way
+            self.link.sent.clear()
+            self.stand(home + off)
+            w = self.arm.home()
+            self.assertEqual((w["sent"], w["warning"]["turn_deg"], w["warning"]["seconds"]), (False, -off, 22))
+            self.assertEqual(w["warning"]["text"], "Wrist 3 will make one full turn (about 22 s). Watch the cables, keep STOP ready.")
+            self.assertTrue(P.clean(w["warning"]["text"]))
+            with self.assertRaises(ArmError):                                  # too early
+                self.arm.home(w["warning"]["token"])
+            again = self.arm.home()                                            # a second click / a reloaded page: warned again, from the start
+            self.assertFalse(again["sent"])
+            time.sleep(0.35)
+            with self.assertRaises(ArmError):
+                self.arm.home(w["warning"]["token"])                            # the old one is worth nothing
+            self.assertEqual(self.link.sent, [])
+            w = self.arm.home()["warning"]
+            time.sleep(0.35)
+            self.link.hold = True
+            self.assertTrue(self.arm.home(w["token"])["sent"])
+            self.assertIn("full turn", self.arm.status()["text"])              # ... and while it turns
+            self.link.release.set()
+            self.idle()
+            self.link.hold = False
+            self.link.release.clear()
+            self.assertEqual(self.link.sent, ["HOME"])
+
+    def test_stop_or_cancel_in_the_countdown_sends_nothing(self):
+        for stop in (self.arm.stop, self.arm.cancel):
+            self.stand(self.arm.home_deg()[5] + 360.0)
+            w = self.arm.home()["warning"]
+            stop()
+            time.sleep(0.35)
+            with self.assertRaises(ArmError):
+                self.arm.home(w["token"])
+            self.assertNotIn("HOME", self.link.sent)
+
+    def test_an_ordinary_home_starts_at_once(self):
+        self.stand(self.arm.home_deg()[5])
+        self.assertTrue(self.arm.home()["sent"])
+        self.idle()
+        self.go_to(self.arm.tray_deg(), TCP_AT_TRAY)
+        self.assertTrue(self.arm.home()["sent"])
+        self.idle()
+        self.assertEqual(self.link.sent, ["HOME", "HOME"])
+
+    def test_the_older_script_has_its_own_home(self):
+        self.link.script = V11
+        self.stand(CAPTURE_FULL["joints_deg"][5])
+        self.assertTrue(self.arm.home()["sent"])
+        self.idle()
+
+    def test_no_job_makes_that_turn_by_surprise(self):
+        self.stand(self.arm.home_deg()[5] + 360.0)
+        r = self.arm.cycle._home({})
+        self.assertEqual((r[0], r[1]), (False, "Press Home first"))
+        self.assertEqual(self.link.sent, [])
+
+
 class AgainstTheScript(unittest.TestCase):
     """tray_path.py and the real v12 script text on the fake robot give the same verdict, both ways round, W3_BACK off and on."""
 

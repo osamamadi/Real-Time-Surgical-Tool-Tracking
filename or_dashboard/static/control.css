@@ -142,7 +142,10 @@ body { overflow: auto; }
   font-weight: 700; cursor: pointer; }
 .arm-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--muted); }
 .arm-btn:disabled { opacity: .4; cursor: not-allowed; }
-.arm-row[hidden] { display: none; }
+.arm-row[hidden], .home-warn[hidden] { display: none; }
+.home-warn { display: flex; align-items: center; gap: 14px; margin: 10px 0; padding: 14px 16px; border-radius: 10px; background: var(--orange); color: #1b1200; }
+.home-warn p { margin: 0; flex: 1; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.home-warn-left { font-size: 40px; font-weight: 700; min-width: 1ch; text-align: center; font-variant-numeric: tabular-nums; }
 .arm-toggle[aria-pressed="true"], .arm-toggle[aria-pressed="true"]:hover:not(:disabled) { background: var(--orange); color: #1b1200; }
 .arm-hint { color: var(--muted); font-size: 13px; }
 .arm-grip-state { color: var(--muted); font-size: 15px; font-weight: 700; }

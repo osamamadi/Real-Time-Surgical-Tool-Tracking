@@ -279,6 +279,37 @@
     if (flipBusy() || !A.can_flip) return;
     flipOn = !flipOn; drawFlip();
   });
+  /* ---------- HOME with a full turn of wrist 3: the server sends nothing until the warning's countdown is over ---------- */
+  var homeWarn = null;                                     // {w: the server's warning, t0}
+  function dropHomeWarn() { if (homeWarn) { homeWarn = null; stopCount(); } $("home-warn").hidden = true; }
+  function homeTick() {
+    if (!homeWarn) { stopCount(); return; }
+    var left = homeWarn.w.countdown_s - (performance.now() - homeWarn.t0) / 1000;
+    $("home-warn-left").textContent = String(Math.max(0, Math.ceil(left)));
+    if (left > 0) return;
+    var token = homeWarn.w.token;
+    dropHomeWarn(); armBusy = true;
+    armPost("/api/arm/home", { token: token }).then(function (r) { armBusy = false; answered(r); redraw(); });
+  }
+  function askHome() {
+    var asked = stopCalls;
+    planInfo = null; cutNote = ""; stopCount(); armBusy = true; redraw();
+    armPost("/api/arm/home", {}).then(function (r) {
+      armBusy = false;
+      if (r.warning && asked !== stopCalls) { armPost("/api/arm/cancel", {}); redraw(); return; }
+      answered(r);
+      if (r.warning) {
+        homeWarn = { w: r.warning, t0: performance.now() };
+        $("home-warn-text").textContent = r.warning.text; $("home-warn").hidden = false;
+        countTimer = setInterval(homeTick, 100); homeTick();
+      }
+      redraw();
+    });
+  }
+  $("home-warn-cancel").addEventListener("click", function () {
+    dropHomeWarn();
+    armPost("/api/arm/cancel", {}).then(function (r) { answered(r); redraw(); });
+  });
   function armTick() {
     if (!planInfo) { stopCount(); return; }
     var p = planInfo.plan;
@@ -293,7 +324,7 @@
     });
   }
   function armStop() {
-    stopCalls++; stopCount(); planInfo = null; refused = null; redraw();
+    stopCalls++; stopCount(); dropHomeWarn(); planInfo = null; refused = null; redraw();
     armPost("/api/arm/stop", {}).then(function (r) { answered(r, "STOP not sent - use the e-stop on the tablet"); });
   }
   $("arm-stop").addEventListener("click", armStop);
@@ -307,10 +338,7 @@
     setStatus({ text: word === "GRIP" ? "Closing..." : "Opening...", kind: "busy" });
     armPost("/api/arm/gripper", { word: word }).then(function (r) { answered(r); });
   });
-  $("arm-home").addEventListener("click", function () {
-    planInfo = null; cutNote = ""; stopCount(); redraw();
-    armPost("/api/arm/home", {}).then(function (r) { answered(r); });
-  });
+  $("arm-home").addEventListener("click", askHome);
   $("arm-tray").addEventListener("click", function () {
     planInfo = null; cutNote = ""; stopCount(); redraw();
     armPost("/api/arm/tray", {}).then(function (r) { answered(r); });

@@ -342,7 +342,7 @@ class Cycle:
         turn = None if job.get("warned") or self.arm.dry_run else self.arm.home_turn()
         if turn is not None and abs(turn) > 180.0:                  # never by surprise: the Home button warns first (plan and go refuse such a job already)
             return False, "Press Home first", P.WARN
-        return self._send("HOME", "HOME", {})
+        return self._send("HOME", "HOME", {"full_turn": True} if job.get("warned") else {})
 
     def _place(self, job):
         p = job["place"]

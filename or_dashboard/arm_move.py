@@ -59,6 +59,7 @@ STOP_PORT = 50008
 COUNTDOWN_S = 2.0                # the target is shown this long (STOP cancels) before anything is sent
 TURN_STEP_DEG, TURN_MAX_DEG = 5, 90      # the round box: how the fingers are turned when there is no room the way they stand
 OVER_HOME = "Too far out to go straight to the tray - goes over Home"
+HOME_WARN_S = 5.0                # the countdown before a HOME that turns wrist 3 a whole turn
 PLAN_TTL_S = 30.0                # a plan nobody confirmed is forgotten after this
 FRESH_S = 2.0                    # camera alive = the newest still picture is younger than this
 ROT_PICK_MAX = 180               # as the robot script: the largest turn a pick may ask for
@@ -557,7 +558,7 @@ class ArmMove:
         stops = self.stops
         turn = 180 if int(turn) else 0
         with self.lock:
-            self.plan_ = None
+            self.plan_ = self.home_warning = None
             if self.busy():
                 raise ArmError("the arm or the gripper is moving: STOP it or wait")
             lim, err = self.limits()
@@ -893,7 +894,10 @@ class ArmMove:
         return TR.joints_deg(back=self._back())
 
     def _back(self):
-        """W3_BACK of the script the robot really runs: only one with -short1 has it."""
+        """W3_BACK of the script the robot really runs: only one with -short1 has it. (A dry run sends nothing: the turn the arm stands in.)"""
+        if self.dry_run:
+            q = self.joints_now()
+            return TR.w3_back() and (q is None or q[5] < 90.0)
         return self._script_has(NEEDS_SHORT) and TR.w3_back()
 
     def home_turn(self):
@@ -1186,8 +1190,8 @@ class ArmMove:
 
     def cancel(self):
         with self.lock:
-            had = self.plan_ is not None
-            self.plan_ = None
+            had = self.plan_ is not None or self.home_warning is not None
+            self.plan_ = self.home_warning = None
             if had:
                 self._event("cancel")
             return had
@@ -1270,15 +1274,46 @@ class ArmMove:
         self.cycle.start(job, stops)
         return {"sent": not self.dry_run, "dry_run": self.dry_run, "command": p["command"], "cycle": steps}
 
-    def home(self):
+    def home(self, token=None):
+        """HOME. If it would turn wrist 3 by more than 180 deg (the first HOME after W3_BACK was switched), nothing is sent yet: the answer is a
+        warning with a token, and only a second call with that token, after its countdown, sends HOME. STOP and cancel throw it away."""
+        stops = self.stops
         with self.lock:
             if self.busy():
                 raise ArmError("the arm or the gripper is moving")
             self.plan_ = None
+            warned, self.home_warning = self.home_warning, None
+            turn = None if self.dry_run else self.home_turn()
+            far = turn is not None and abs(turn) > 180.0
+            if token is not None or far:
+                why = [] if self.dry_run else self.not_ready("HOME")
+                if why:
+                    self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
+            if token is not None:
+                now = self.clock()
+                if warned is None or not secrets.compare_digest(str(token), warned["token"]) or now > warned["expires"]:
+                    self._refuse("Press Home again", "no such HOME warning (stopped, replaced or expired)")
+                if now < warned["not_before"]:
+                    self.home_warning = warned
+                    raise ArmError("the %.0f s countdown is not over yet" % HOME_WARN_S)
+            elif far:
+                rad = math.radians(abs(turn))
+                v, a = script_value("JV_HOME", 0.3, TR.SCRIPT), script_value("JA_HOME", 0.3, TR.SCRIPT)
+                seconds = int(round(rad / v + v / a))
+                text = "Wrist 3 will make %s (about %d s). Watch the cables, keep STOP ready." % ("one full turn" if abs(turn) > 300.0 else "a turn of %d degrees" % round(abs(turn)), seconds)
+                self.home_warning = {"token": secrets.token_hex(8), "text": text, "countdown_s": HOME_WARN_S, "seconds": seconds, "turn_deg": round(turn, 1),
+                                     "not_before": self.clock() + HOME_WARN_S, "expires": self.clock() + PLAN_TTL_S}
+                self._event("home_warning", turn_deg=round(turn, 1), seconds=seconds)
+                if self.stops != stops:
+                    self.home_warning = None
+                    raise ArmError("stopped")
+                return {"sent": False, "dry_run": False, "warning": dict(self.home_warning)}
+            if self.stops != stops:
+                raise ArmError("stopped")
             if self.pending and self.sequences and not self.dry_run and not self.not_ready("HOME"):
-                self.cycle.start({"steps": ["home", "check_table"], "name": self.pending["name"], "pick": None, "place": None, "view": {}}, self.stops)
+                self.cycle.start({"steps": ["home", "check_table"], "warned": far, "name": self.pending["name"], "pick": None, "place": None, "view": {}}, self.stops)
                 return {"sent": True, "dry_run": False, "command": "HOME", "cycle": ["home", "check_table"]}
-            return self._start("HOME", "HOME", {})
+            return self._start("HOME", "HOME", {"full_turn": True} if far else {})
 
     # -- the tray: a second view pose (VIEW#3#); a click there picks / places inside the tray (robot script v12)
     def joints_now(self):
@@ -1309,7 +1344,7 @@ class ArmMove:
         with self.lock:
             if self.busy():
                 raise ArmError("the arm or the gripper is moving")
-            self.plan_ = None
+            self.plan_ = self.home_warning = None
             if not self.dry_run:
                 q = self.joints_now()
                 if self.sequences and TR.near(q, self.capture.get("joints_deg"), TR.NEAR_DEG) and TR.turn_off(q, self.home_deg()):
@@ -1408,7 +1443,7 @@ class ArmMove:
         why = self.not_ready(word, bool(info.get("turn_deg")), self._low(info))
         if why:
             self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
-        self.moving = {"cmd": word, "command": cmd, "name": name, "since": self.clock(), "started": False}      # "started" only when the robot says STEP
+        self.moving = {"cmd": word, "command": cmd, "name": name, "full_turn": bool(info.get("full_turn")), "since": self.clock(), "started": False}      # "started" only when the robot says STEP
         self.msg = None
         mark = self.stop_ch.mark() if self.stop_ch is not None else None
         self._event("send", command=cmd, stop_channel=None if self.stop_ch is None else self.stop_ch.connected())
@@ -1489,7 +1524,7 @@ class ArmMove:
 
     # -- STOP: its own channel, never blocked by anything
     def stop(self, why="button"):
-        self.plan_ = None                                # (no lock: STOP must never wait for a move that holds it)
+        self.plan_ = self.home_warning = None            # (no lock: STOP must never wait for a move that holds it)
         if why == "button":
             self.stops += 1
         sent = self.stop_ch.send("STOP") if self.stop_ch is not None else False
@@ -1539,14 +1574,17 @@ class ArmMove:
         """The ONE status line, in plain words. -> {"text", "kind": "ok" | "busy" | "warn" | "bad"}"""
         def line(text, kind):
             return {"text": ("Dry run - " + text) if self.dry_run else text, "kind": kind}
-        mv, p = self.moving, self.plan_
+        mv, p, now = self.moving, self.plan_, self.clock()
+        if mv and mv.get("full_turn"):
+            return line("Going home - wrist 3 is making a full turn, watch the cables", P.BUSY)
+        if self.home_warning and now < self.home_warning["expires"]:
+            return line("Wrist 3 is about to make a full turn", P.WARN)
         if self.cycle.running():
             return line(self.cycle.status_text(), P.BUSY)
         if mv:
             return line(P.doing(mv["cmd"], mv.get("name")), P.BUSY)
         if self.gripping:
             return line(P.doing(self.gripping), P.BUSY)
-        now = self.clock()
         if p and now < p["not_before"] + 3.0:
             return line(p["label"], P.BUSY)
         if self.msg and now - self.msg[2] < (MSG_OK_S if self.msg[1] == P.OK else MSG_BAD_S):
@@ -1616,7 +1654,7 @@ class ArmMove:
             if act == "cancel":
                 return answer({"ok": True, "cancelled": self.cancel()})
             if act == "home":
-                return answer(dict(ok=True, **self.home()))
+                return answer(dict(ok=True, **self.home(body.get("token"))))
             if act == "tray":
                 return answer(dict(ok=True, **self.tray()))
             if act == "stop":
