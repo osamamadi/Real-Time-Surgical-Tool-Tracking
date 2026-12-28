@@ -79,6 +79,12 @@ class WorldGripper(FakeGripper):
         tcp = list(self.robot.tcp)
         return np.array(tcp[:2]) * 1000.0 + (_rz2(turn_of(tcp)) @ np.array(self.tip_err_m)) * 1000.0
 
+    def stops_at(self, tool):
+        """The position the fingers stop at on this tool (robot script v12 looks at it: "caught more than one")."""
+        if not self.robot.by_width:
+            return 153
+        return int(230 - 227 * (BARS[tool.cls][1] if tool.cls in BARS else 9.0) / 85.0)
+
     def set(self, line):
         words = line.split()
         v = {words[i]: int(words[i + 1]) for i in range(1, len(words), 2)}
@@ -94,12 +100,12 @@ class WorldGripper(FakeGripper):
             if best is None:
                 self.object_at = None
             else:
-                self.object_at = 153
+                self.object_at = self.stops_at(best[1])
                 if not self.slippery:
                     t = best[1]
                     self.held = (t, np.array(t.xy) - jaw, turn_of(self.robot.tcp))
                     self.camera.tools = [x for x in self.camera.tools if x is not t]
-        if self.camera is not None and v.get("POS") == 0 and self.held is not None:
+        if self.camera is not None and v.get("POS", 255) < 225 and self.held is not None:        # (v12 opens only partly)
             t, offset, turn = self.held
             delta = turn_of(self.robot.tcp) - turn
             xy = self.jaw() + _rz2(delta) @ offset
@@ -113,13 +119,15 @@ class KinematicRobot(Rig):
     """The v9 script on nominal UR3e kinematics: joints, forward and inverse kinematics are the real robot's (to about 1-2 mm), a movel is a
     straight line with the orientation turned the shortest way, and the two PC connections are real sockets."""
 
-    def __init__(self, pc_port, stop_port, step_s=0.0, edit=None, start_tcp=CAPTURE_TCP, at_capture_joints=False, version="v10"):
-        """at_capture_joints: stand at exactly CAP_Q (the TCP is then where the nominal kinematics put it, about 1 mm from start_tcp)."""
-        super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port, version=version)
+    def __init__(self, pc_port, stop_port, step_s=0.0, edit=None, start_tcp=CAPTURE_TCP, at_capture_joints=False, version="v10", back=False):
+        """at_capture_joints: stand at exactly CAP_Q (the TCP is then where the nominal kinematics put it, about 1 mm from start_tcp).
+        back: W3_BACK as v12 ships it, and the arm stands there too (wrist 3 one turn less)."""
+        super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port, version=version, back=back)
+        self.by_width = version == "v12"
         self._klock = threading.RLock()
         self.gripper = WorldGripper(self)
         if at_capture_joints:
-            self.q = list(CAP_Q)
+            self.q = list(CAP_Q[:5]) + [CAP_Q[5] - (2 * math.pi if back else 0.0)]
             self.tcp = self.get_forward_kin(CAP_Q)
         else:
             self.q = list(K.solve(self._flange_of(P(start_tcp)), np.array(CAP_Q))[0])
@@ -139,6 +147,11 @@ class KinematicRobot(Rig):
         return pose_to_matrix(list(pose)) @ np.linalg.inv(self._off())
 
     def _ik(self, pose, qnear):
+        if self.by_width:                            # v12: all solutions, the nearest one (the iterative solver may end anywhere after a half turn)
+            q = K.nearest(list(pose), np.array(qnear, float), list(self.offset) + [0.0, 0.0, 0.0])
+            if q is None:
+                return list(qnear), False
+            return [float(a + 2 * math.pi * round((b - a) / (2 * math.pi))) for a, b in zip(q, qnear)], True
         q, ok = K.solve(self._flange_of(pose), np.array(qnear, float))
         return list(q), ok
 

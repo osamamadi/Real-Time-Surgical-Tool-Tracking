@@ -72,7 +72,7 @@ class Lab(unittest.TestCase):
         self.addCleanup(no_err.stop)
 
     def lab(self, tools, rotate_pc=False, rotate_robot=False, tcp_err_m=(0.0, 0.0), step_s=0.004, dry_run=False, jaw_axis=None, pc_tcp_err=None,
-            fixed=False, destinations=None, world=False):
+            fixed=False, destinations=None, world=False, version="v10", back=False, tray=None):
         """fixed: the default capture-pose mode (still gate at CAP_Q, cycles ending at HOME). world: the gripper moves the tools."""
         tmp = tempfile.mkdtemp()
         b = np.array([tcp_err_m[0] * 1000.0, tcp_err_m[1] * 1000.0, 0.0])
@@ -94,7 +94,7 @@ class Lab(unittest.TestCase):
         edit = F.ON if rotate_robot else None
         if tcp_err_m != (0.0, 0.0):
             edit = F.tcp_error_edit(tcp_err_m, edit)
-        robot = F.KinematicRobot(pc_port, stop_port, step_s=step_s, edit=edit, at_capture_joints=fixed)
+        robot = F.KinematicRobot(pc_port, stop_port, step_s=step_s, edit=edit, at_capture_joints=fixed, version=version, back=back)
         capture = CAPTURE_FULL
         if fixed:                       # the capture TCP pose is where the fake arm really stands at CAP_Q (no nominal-model mismatch)
             capture = dict(CAPTURE_FULL, tcp_pose=[float(v) for v in robot.tcp])
@@ -104,6 +104,9 @@ class Lab(unittest.TestCase):
         if destinations is not None:
             with open(os.path.join(tmp, "destinations.json"), "w", encoding="utf-8") as f:
                 json.dump(destinations, f)
+        if tray is not None:                                     # the tray's place (tray_position.json)
+            with open(os.path.join(tmp, "tray_position.json"), "w", encoding="utf-8") as f:
+                json.dump(tray, f)
         robot.start()
         rtde = F.FakeRtde(robot)
         rtde.start()
@@ -112,7 +115,7 @@ class Lab(unittest.TestCase):
         cam = F.SceneCamera(robot, true_fc, INTR, TABLE_Z, list(tools))
         if world:
             robot.gripper.camera, robot.gripper.table_z, robot.gripper.tip_err_m = cam, TABLE_Z, tcp_err_m
-        gate = StillGate(cam, pose, capture_q_deg=capture["joints_deg"] if fixed else None).start()
+        gate = StillGate(cam, pose, capture_q_deg=capture["joints_deg"] if fixed else None, **({} if tray is None else {"also_q_deg": [TR.joints_deg()]})).start()
 
         def fresh():                                           # like the dashboard: a detection of a still picture from HOME
             st = gate.status()
