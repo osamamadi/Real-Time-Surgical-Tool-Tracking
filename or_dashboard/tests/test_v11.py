@@ -4,6 +4,7 @@ import re
 import sys
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
@@ -96,8 +97,8 @@ class Gates(unittest.TestCase):
     def test_already_across_needs_no_turn(self):
         self.assertEqual(RG.report(self.orient(theta0_deg=0, rot_deg=0), False, False, False)["state"], "not_needed")
 
-    def test_the_repo_script_still_has_rotate_ok_false(self):
-        self.assertIs(RG.robot_rotate_ok_in_source(), False)
+    def test_the_repo_script_has_rotate_ok_true(self):
+        self.assertIs(RG.robot_rotate_ok_in_source(), True)
 
 
 class Height(unittest.TestCase):
@@ -106,7 +107,7 @@ class Height(unittest.TestCase):
             d = GH.resolve(dz)
             self.assertTrue(d["valid"], dz)
             self.assertEqual(d["requested"], int(dz))
-            self.assertEqual(bool(d["ambiguity"]), int(dz) < 3)
+            self.assertEqual(d["ambiguity"], "")
         for dz in (-1, 0, 61, 2.5, "x", float("nan"), float("inf")):
             d = GH.resolve(dz)
             self.assertFalse(d["valid"], dz)
@@ -127,7 +128,7 @@ class Height(unittest.TestCase):
         self.assertEqual((MC.PICK_DZ_MIN_MM, MC.PICK_DZ_MAX_MM, MC.PICK_DZ_DEFAULT_MM), (1, 60, 3))
         self.assertEqual((GH.MIN_MM, GH.MAX_MM, GH.DEFAULT_MM, AM.DZ_MIN_MM), (1, 60, 3, 1))
         html = open(os.path.join(STATIC, "control.html"), encoding="utf-8").read()
-        self.assertIn('min="1" max="60" step="1" value="3"', html)
+        self.assertIn('min="1" max="60" step="1" value="" placeholder="auto"', html)
         js = open(os.path.join(STATIC, "control.js"), encoding="utf-8").read()
         self.assertNotIn("|| 3;", js)
         self.assertNotIn("[3, 60]", js)
@@ -145,11 +146,24 @@ class HeightInThePlanner(Flow):
                 p = arm.plan(300, 150, dz_mm=dz)
                 self.assertEqual(p["dz_mm"], dz)
                 self.assertTrue(p["command"].endswith("#%d#" % dz))
-                self.assertEqual(bool(p["dz_report"]["ambiguity"]), dz < 3)
-                self.assertEqual(any("grasp height %d mm" % dz in w for w in p["warnings"]), dz < 3)
+                self.assertEqual(p["dz_report"]["ambiguity"], "")
+                self.assertFalse(any("grasp height" in w for w in p["warnings"]))
             for bad in (0, -1, 61):
                 with self.assertRaisesRegex(AM.ArmError, "from 1 to 60"):
                     arm.plan(300, 150, dz_mm=bad)
+
+    def test_an_empty_height_field_gives_each_tool_its_own_height(self):
+        real = {"scissors": 1, "scissors_small": 1, "scissors_large": 1, "stick": 1, "tweezers": 2, "round box": 2}
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gh_fresh", GH.__file__, submodule_search_locations=None)
+        fresh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fresh)
+        self.assertEqual(fresh.CLASS_MM, real)
+        with mock.patch.dict(GH.CLASS_MM, real):
+            for name, mm in list(real.items()) + [("something else", 3)]:
+                self.assertEqual(GH.for_class(name), mm, name)
+            self.assertEqual(self.arm.plan(300, 150, dz_mm="")["dz_mm"], 1)              # the test tool is "scissors"
+            self.assertEqual(self.arm.plan(300, 150, dz_mm=7)["dz_mm"], 7)               # a typed number wins
 
     def test_a_live_send_below_3_mm_needs_the_script_with_the_1_mm_floor(self):
         self.link.script = PICK_SCRIPT                                   # the v10 script: clamps 1 / 2 up to 3

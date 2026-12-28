@@ -18,6 +18,8 @@ import os
 import threading
 import time
 
+from . import pick_order as PO
+from . import plain as P
 from .detector import ClassNamesError, count_tools, list_weights
 from .thresholds import Thresholds
 
@@ -295,7 +297,27 @@ class ControlApp:
                 "view": view,
                 "overlay": ov, "updating": ov["stale"] or ov["cleared"],
                 "thresholds": self.thresholds.to_json(), "motion": False, "calibration": self.calibration(),
-                "arm_move": arm}
+                "take_first": self.take_first(), "arm_move": arm}
+
+    def take_first(self):
+        """The tool to take first (the highest one, pick_order.py), or None. Advice only; recomputed once per detection."""
+        arm = self.arm_move
+        if arm is None or self.loop is None or not hasattr(self.loop, "detections") or not hasattr(arm.cam, "status"):
+            return None
+        if not arm.cam.status().get("still"):
+            return None
+        seq = self.loop.detections()[1]
+        key, last = getattr(self, "_first", (None, None))
+        if key == seq:
+            return last
+        view, frame, tools = arm.capture_view(), arm.cam.newest(), self.shown_tools()
+        got = None
+        if view is not None and frame is not None and tools:
+            got = PO.first(tools, getattr(frame, "depth_mm", None), view["T"], view["intr"], view["table_z_mm"], last)
+        if got is not None:
+            got["name"] = P.tool(got["class"])
+        self._first = (seq, got)
+        return got
 
     # ------------------------------------------------------------------ pictures
     def jpeg(self, quality=80):

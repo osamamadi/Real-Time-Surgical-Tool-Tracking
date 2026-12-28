@@ -37,7 +37,7 @@ global MAX_R      = 0.40       # never farther than this from the robot base (ho
 global RQ_PORT        = 63352    # the Robotiq URCap's driver on this robot
 global RQ_OPEN        = 0
 global RQ_CLOSED      = 255
-global GRIP_FORCE     = 0        # 0 = the lowest force
+global GRIP_FORCE     = 60       # 0 = lowest, 255 = highest. 0 stopped early at 1 mm height (fingertips dragging on the table), 28 Dec 2026
 global GRIP_SPEED     = 128      # 0..255, moderate
 global GRIP_STROKE_MM = 0        # opening of the model in mm (e.g. 50 or 85); 0 = unknown, no mm in the reply
 global GRIP_POLLS     = 250      # x 0.02 s = give the fingers 5 s to stop moving
@@ -251,6 +251,7 @@ global DZ_PATH   = 0.050      # HOME's joint move must stay at least this far ab
 global DZ_ABOVE_MIN = 0.080   # MOVEABOVE tries DZ_ABOVE, then 5 mm lower each time, down to this (never lower) if a height is out of reach
 global DZ_STEP   = 0.005
 global DZ_PICK_MIN = 0.001    # PICK: the grasp height above TABLE_Z must be at least this (lab measurement 22 Dec 2026: 1 mm ok, 0 mm not) ...
+global DZ_PUT_MIN = 0.003     # PLACEAT never puts down lower than TABLE_Z + this (lower touched the table and stopped the arm, 28 Dec 2026)
 global DZ_PICK_MAX = 0.060    # ... and at most this. Anything else is REFUSED (ERR PICK dz_out_of_range), never clamped. Same numbers as robot/motion_constants.py.
 global DZ_LIFT   = 0.050      # lift after a grasp / after a release
 global DZ_RETREAT = 0.020     # straight back up after a force contact
@@ -261,11 +262,11 @@ global RQ_MISS_POS = 225      # a gripper closed this far holds nothing
 global XY_TOL    = 0.003      # m, "arrived" and "at the above point"
 global Z_TOL     = 0.005      # m
 global ORIENT_TOL = 0.05      # rad (about 3 deg): the arm must already stand in REF orientation (it never turns by itself)
-global ROTATE_OK = False      # PICK#x#y#dz#a# with a != 0 turns the gripper by a degrees ONLY when this is True. The active TCP x / y is NOT measured: a turn about
-                              # it moves the real fingertips if x = 25 is wrong (2 * error at 180 deg). Leave False until the TCP is measured (see docs).
-global TCP_ERR_X = 0.0        # m, base x: (the real jaw centre) minus (the TCP point), in the REF orientation. 0 = NOT measured. A turn about the TCP moves the real
-global TCP_ERR_Y = 0.0        # jaw centre by (I - Rz) * err; with it set (tablet test, docs/ORIENTATION.md) a turned PICK / PLACEAT moves the TCP so the jaw centre stays
-                              # put. The PC reads these two numbers from this file too (views from a turned wrist): measure, set them here, redeploy.
+global ROTATE_OK = True       # PICK#x#y#dz#a# with a != 0 turns the gripper by a degrees. ON since 28 Dec 2026, asked for by the user.
+global TCP_ERR_X = 0.0009     # m, base x: (the real jaw centre) minus (the TCP point), in the REF orientation. A turn about the TCP moves the real jaw centre by
+global TCP_ERR_Y = -0.025     # (I - Rz) * err; the turned PICK / PLACEAT moves the TCP so the jaw centre stays put. ESTIMATE, NOT MEASURED: the installation's own "TCP"
+                              # entry has no sideways offset, so the fingers are taken to be on the wrist 3 axis and the active TCP 25 mm off it along tool x.
+                              # Check with a turned PICK at 40 mm height: the fingers must close centred over the tool. The PC reads these from this file too.
 global ROT_MAX   = 180        # whole degrees: the largest turn from REF a PICK may ask for
 global ROT_PUT_MAX = 270      # ... and a PLACEAT: the long way round (e.g. +268 instead of -92) keeps wrist 3 inside J_LIM when a ring tool
                               # must end up pointing a set way. Before ROTATE_OK: check the camera cable over that wrist range.
@@ -1074,13 +1075,8 @@ def do_home():
   ho_h = Z_ABOVE
   ho_qa = get_actual_joint_positions()
   pl[0] = 0
-  if ho_r == "":
-    if ho_cur[2] > Z_TOP:
-      ho_r = "above_z_limit"
-    end
-  end
-  if ho_r == "":
-    ho_done = False                                  # lower than the above height: straight up first (keeps its orientation).
+  if ho_r == "":                                     # no height limit here: from above Z_TOP HOME goes down with the joint move
+    ho_done = False                                 # lower than the above height: straight up first (keeps its orientation).
     while not ho_done:                               # If that height is out of reach, try 5 mm lower, never lower than where the arm is.
       pl[0] = 0
       if ho_cur[2] >= ho_h - 0.002:
@@ -1354,7 +1350,10 @@ def do_place_at(cmd):
         pc_r = find_above(pc_cur, pc_x, pc_y, pc_f, pc_d)
       end
     end
-    pc_z = pick_at[2]                                # the height the object was picked at
+    pc_z = pick_at[2]                                # the height the object was picked at ...
+    if pc_z < TABLE_Z + DZ_PUT_MIN:
+      pc_z = TABLE_Z + DZ_PUT_MIN                    # ... but never lower than this
+    end
     pc_to = at_turn(pc_x, pc_y, pc_z, pc_d)
     pc_top = at_turn(pc_x, pc_y, hh[0], pc_d)
     if pc_r == "":

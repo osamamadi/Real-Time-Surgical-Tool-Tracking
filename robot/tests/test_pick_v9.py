@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.join(REPO, "robot"))
 sys.path.insert(0, REPO)
 from robot.robot_guard import is_allowed                                  # noqa: E402
 
-OPEN = "SET POS 0 SPE 128 FOR 0 GTO 1"
-CLOSE = "SET POS 255 SPE 128 FOR 0 GTO 1"
+OPEN = "SET POS 0 SPE 128 FOR 60 GTO 1"
+CLOSE = "SET POS 255 SPE 128 FOR 60 GTO 1"
 Z_GRASP = TABLE_Z + 0.010                                                 # the default dz = 10 mm
 Z_LIFTED = Z_GRASP + 0.050
 
@@ -28,6 +28,14 @@ def pick_rig(*commands, at=153, **kw):
 
 def pts(moves):
     return [[round(v, 5) for v in m[2][:3]] for m in moves if m[0] == "movel"]
+
+
+class PutDownHeight(unittest.TestCase):
+    def test_a_put_down_never_goes_lower_than_3_mm_above_the_table(self):
+        for picked, placed in ((1, 3), (2, 3), (3, 3), (10, 10)):
+            r = pick_rig("PICK#-300#100#%d#" % picked, "PLACEAT#-250#150#")
+            r.run()
+            self.assertEqual(r.says()[1], "OK PLACEAT x=-250 y=150 z=%.2f held=0" % (-14.14 + placed), picked)
 
 
 class Pick(unittest.TestCase):

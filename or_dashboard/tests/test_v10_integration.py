@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
@@ -15,6 +16,7 @@ import numpy as np                                               # noqa: E402
 
 from or_dashboard import arm_move as AM                          # noqa: E402
 from or_dashboard import grasp as G                              # noqa: E402
+from or_dashboard import grasp_height as GH                      # noqa: E402
 from or_dashboard import plain as PL                             # noqa: E402
 from or_dashboard import viewpose as V                           # noqa: E402
 from or_dashboard.camera.rtde_pose import RtdePose               # noqa: E402
@@ -58,6 +60,14 @@ def tweezers(deg=60.0, at=TWEEZERS_AT):
 
 class Lab(unittest.TestCase):
     """One fake lab per test. rotate_pc / rotate_robot: the two switches; tcp_err_m: a fingertip error the hand-eye calibration absorbed."""
+
+    def setUp(self):
+        per_tool = mock.patch.dict(GH.CLASS_MM, clear=True)      # flow tests: every tool gets the 3 mm default here
+        per_tool.start()
+        self.addCleanup(per_tool.stop)
+        no_err = mock.patch.object(AM, "tcp_error_m", lambda: (0.0, 0.0))     # the fake robot has no TCP error unless a test sets one
+        no_err.start()
+        self.addCleanup(no_err.stop)
 
     def lab(self, tools, rotate_pc=False, rotate_robot=False, tcp_err_m=(0.0, 0.0), step_s=0.004, dry_run=False, jaw_axis=None, pc_tcp_err=None,
             fixed=False, destinations=None, world=False):

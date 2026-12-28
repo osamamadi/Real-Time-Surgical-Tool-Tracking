@@ -175,6 +175,21 @@ class Flow(Base):
         want = T[:3, :3] @ np.array([(u - 320) / 600 * 450, (v - 240) / 600 * 450, 450]) + T[:3, 3]
         self.assertEqual((p["x_mm"], p["y_mm"]), (int(round(want[0])), int(round(want[1]))))
 
+    def test_a_tool_cut_off_at_the_edge_is_picked_with_a_note(self):
+        self.tools = [det(bar(60, 150, 120, 12))]                                  # runs into the left border
+        p = self.arm.plan(60, 150)
+        self.assertEqual((p["allowed"], p["refused"]), (True, ""))
+        self.assertIn("not fully in the picture", p["cut_note"])
+        self.assertIn(p["cut_note"], p["warnings"])
+
+    def test_cut_off_scissors_without_visible_rings_fall_back_to_the_ordinary_grasp_point(self):
+        with open(self.arm.grasp_path, "w", encoding="utf-8") as fh:
+            json.dump({"jaw_axis_verified": True}, fh)
+        self.tools = [det(bar(60, 150, 120, 12), "scissors_large")]
+        p = self.arm.plan(60, 150)
+        self.assertEqual((p["allowed"], p["refused"]), (True, ""))
+        self.assertIn("not fully in the picture", p["cut_note"])
+
     def test_without_a_believable_depth_the_target_is_on_the_table_plane(self):
         for depth in (0, 200):                                                      # no depth (too close) / nonsense (240 mm above the table)
             self.cam.depth = np.full((480, 640), depth, np.uint16)

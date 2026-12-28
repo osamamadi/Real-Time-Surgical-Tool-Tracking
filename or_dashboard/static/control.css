@@ -84,6 +84,9 @@ body { overflow: auto; }
 #over .axis { stroke: #ffd400; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; fill: none; }    /* the tool's long axis */
 #over .pad { fill: rgba(46, 230, 46, .28); stroke: #2ee62e; stroke-width: 2; vector-effect: non-scaling-stroke; }          /* fingertips */
 #over .contact { fill: #ffe600; stroke: #000; stroke-width: 1; }                                                            /* expected contacts */
+#over .firstdot { fill: #1b1b1b; stroke: #ffb020; stroke-width: 3; vector-effect: non-scaling-stroke; }
+#over .firstnum { fill: #fff; font: 800 17px system-ui, sans-serif; text-anchor: middle; }
+#over .firstlab { fill: #ffb020; font: 800 13px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; }
 #over .turnlab { fill: #fff; font: 800 15px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 3px; }
 #over .target { fill: none; stroke: #ff5b3b; stroke-width: 2; vector-effect: non-scaling-stroke; }
 #over .badge { fill: rgba(0, 0, 0, .7); stroke: #ffb020; stroke-width: 2; vector-effect: non-scaling-stroke; }

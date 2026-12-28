@@ -66,9 +66,9 @@ def turn_legs(moves):
 
 
 class Shipped(unittest.TestCase):
-    def test_rotate_ok_is_false_as_shipped_and_nothing_turns_a_pick_without_it(self):
+    def test_rotate_ok_is_on_as_shipped_and_nothing_turns_a_pick_without_it(self):
         with open(os.path.join(REPO, "robot", "versions", "v9", "setup.script"), encoding="utf-8") as fh:
-            self.assertRegex(fh.read(), r"global ROTATE_OK = False\b")
+            self.assertRegex(fh.read(), r"global ROTATE_OK = True\b")            # switched on 28 Dec 2026
         r = pick_rig("PICK#-300#100#10#90#")
         r.run()
         self.assertTrue(r.says()[0].startswith("ERR PICK rotation_disabled"), r.says())

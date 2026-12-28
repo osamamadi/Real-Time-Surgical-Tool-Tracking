@@ -7,7 +7,7 @@ Allowed in LIVE and in DRY RUN alike: whole mm, PICK_DZ_MIN_MM (1) ... PICK_DZ_M
 REFUSED with the reason: it is never clamped or rounded. The 3 mm floor of v9/v10 was a precaution chosen when PICK was written (commit 1ca43c0), not a
 measurement; the lab measurement of 22 Dec 2026 replaced it by 1 mm.
 
-What is still ambiguous below about 3 mm (reported as `ambiguity` on every plan with dz < 3):
+Margins below about 3 mm (no warning is shown: the user measured the low heights in the lab, 28 Dec 2026, and asked for none):
   - TABLE_Z is the MEAN base Z of the nine calibration touch points. The saved data shows NO raised-block points (all z within 2.45 mm; a block point
     would be 30-60 mm higher; the "raised block included" note inside hand_eye.json is stale boilerplate). The local table can still differ from TABLE_Z by
     about the +-1.2 mm scatter of those touch points: to be measured in the lab.
@@ -19,15 +19,24 @@ import math
 from robot.motion_constants import PICK_DZ_DEFAULT_MM, PICK_DZ_MAX_MM, PICK_DZ_MIN_MM
 
 MIN_MM, MAX_MM, DEFAULT_MM = PICK_DZ_MIN_MM, PICK_DZ_MAX_MM, PICK_DZ_DEFAULT_MM
-AMBIGUOUS_BELOW_MM = 3      # the old floor: below this the unmeasured margins above matter
+AMBIGUOUS_BELOW_MM = 3      # the old floor: below this the robot script must have the 1 mm floor (arm_move.py)
+
+# the height used when the field is left empty ("auto"), per tool (the user's lab choice, 28 Dec 2026); other tools: DEFAULT_MM
+CLASS_MM = {"scissors": 1, "scissors_small": 1, "scissors_large": 1, "stick": 1, "tweezers": 2, "round box": 2}
+PUT_MIN_MM = 3              # a put-down never goes lower than this (robot/versions/v9/setup.script DZ_PUT_MIN, the same number)
+
+
+def for_class(name):
+    return CLASS_MM.get(name, DEFAULT_MM)
+
 
 MEANING = ("Grasp height = how high above the calibrated table plane (TABLE_Z) the TCP point stops at the bottom of the descent, in whole mm. "
            "Where the pads' lowest edge is relative to the TCP is not measured yet.")
 
 
 def resolve(value, z_error_mm=None):
-    """-> dict: valid, requested (int or None), status (short sentence when refused), detail (for the log), ambiguity (text, '' when none).
-    Empty / None means the default. z_error_mm: the calibration's worst z error (hand_eye.json max_z_mm), used only for the ambiguity text."""
+    """-> dict: valid, requested (int or None), status (short sentence when refused), detail (for the log), ambiguity (always '').
+    Empty / None means the default. z_error_mm: the calibration's worst z error (hand_eye.json max_z_mm), not used now."""
     out = {"requested": None, "valid": False, "status": "", "detail": "", "ambiguity": "", "min_mm": MIN_MM, "max_mm": MAX_MM, "default_mm": DEFAULT_MM}
     if value is None or value == "":
         v = DEFAULT_MM
@@ -42,7 +51,4 @@ def resolve(value, z_error_mm=None):
         return out
     v = int(v)
     out.update(valid=True, requested=v)
-    if v < AMBIGUOUS_BELOW_MM:
-        out["ambiguity"] = ("%d mm is inside the unmeasured margin: the calibrated table height is only good to about %s mm (scatter of the calibration touch points) and the pad's lowest edge "
-                            "vs the TCP is unknown - the force guard is what protects it" % (v, "1-2"))
     return out

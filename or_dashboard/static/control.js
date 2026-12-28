@@ -112,6 +112,13 @@
         shape(svg, "polygon", { points: d.polygon.map(function (q) { return q[0] + "," + q[1]; }).join(" "), stroke: col, fill: col }, "poly");
       });
     }
+    var first = S && S.take_first;                       // the highest tool: take it first
+    if (first && !ov.cleared) {
+      var x = first.at[0], y = first.at[1];
+      shape(svg, "circle", { cx: x, cy: y, r: 13 }, "firstdot");
+      shape(svg, "text", { x: x, y: y + 6 }, "firstnum").textContent = "1";
+      shape(svg, "text", { x: x, y: y + 30 }, "firstlab").textContent = "take first" + (first.level ? " (about level)" : " - " + first.height_mm + " mm high");
+    }
     armTarget(svg);
   }
   function redraw() { if (S) drawOverlay(S.detections, S.frame, S.overlay, S.view); }
@@ -148,6 +155,7 @@
     if (reach.red) shape(svg, "path", { d: reach.red }, "reach");
   }
   var refused = null;                                      // a refused plan stays on the picture for a moment: it shows WHY
+  var cutNote = "";                                        // "not fully in the picture": stays until the next click or Home
   function armTarget(svg) {
     if (refused && performance.now() > refused.until) refused = null;
     var p = planInfo ? planInfo.plan : (refused && refused.plan);
@@ -195,7 +203,7 @@
   }
   function drawDz(p) {                                         // a refusal or an ambiguity note, never a silent change
     var n = $("dz-note"), r = p && p.dz_report, bad = dzBad();
-    n.textContent = bad || (r && r.ambiguity) || "";
+    n.textContent = bad || cutNote || (r && r.ambiguity) || "";
     n.dataset.kind = n.textContent ? "warn" : "ok";
   }
   function line(svg, l, cls) { shape(svg, "line", { x1: l[0][0], y1: l[0][1], x2: l[1][0], y2: l[1][1] }, cls); }
@@ -237,6 +245,7 @@
     armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" });
     armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value }).then(function (r) {
       armBusy = false;
+      cutNote = (r.ok && r.plan && r.plan.cut_note) || "";
       answered(r);
       if (!r.ok || !r.plan || !r.plan.allowed) {
         planInfo = null;
@@ -277,7 +286,7 @@
     armPost("/api/arm/gripper", { word: word }).then(function (r) { answered(r); });
   });
   $("arm-home").addEventListener("click", function () {
-    planInfo = null; stopCount(); redraw();
+    planInfo = null; cutNote = ""; stopCount(); redraw();
     armPost("/api/arm/home", {}).then(function (r) { answered(r); });
   });
   function drawArm(a) {

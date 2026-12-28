@@ -11,6 +11,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
@@ -18,6 +19,7 @@ import numpy as np                                               # noqa: E402
 
 from or_dashboard import arm_move as AM                          # noqa: E402
 from or_dashboard import control as CT                           # noqa: E402
+from or_dashboard import grasp_height as GH                      # noqa: E402
 from or_dashboard import plain as P                              # noqa: E402
 from or_dashboard import viewpose as V                           # noqa: E402
 from or_dashboard.robot_link import RobotLink                    # noqa: E402
@@ -149,6 +151,12 @@ def wait_until(fn, secs=3.0):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        per_tool = mock.patch.dict(GH.CLASS_MM, clear=True)      # these tests are about the flow: every tool gets the 3 mm default here
+        per_tool.start()
+        self.addCleanup(per_tool.stop)
+        no_err = mock.patch.object(AM, "tcp_error_m", lambda: (0.0, 0.0))     # the fake robot has no TCP error unless a test sets one
+        no_err.start()
+        self.addCleanup(no_err.stop)
         self.tmp = tempfile.mkdtemp()
         self.path = os.path.join(self.tmp, "hand_eye.json")
         self.write(hand_eye_doc())
@@ -606,7 +614,7 @@ class Http(Base):
         self.assertFalse(self.req("POST", "/api/arm/plan", {"u": 1, "v": 1})[1]["ok"])
         html = self.req("GET", "/")[1].decode()
         js = self.req("GET", "/static/control.js")[1].decode()
-        for needle in ('id="arm-stop"', 'id="arm-grip"', 'id="arm-grip-state"', 'id="arm-home"', 'id="arm-dz"', 'value="3"', 'id="arm-status"',
+        for needle in ('id="arm-stop"', 'id="arm-grip"', 'id="arm-grip-state"', 'id="arm-home"', 'id="arm-dz"', 'placeholder="auto"', 'id="arm-status"',
                        'id="moving"', 'id="viewwarn"'):
             self.assertIn(needle, html)
         for gone in ("arm-dry", "arm-lower", "arm-place", "arm-cancel", "arm-warn", "arm-legend", "arm-how", "arm-open", "arm-close",

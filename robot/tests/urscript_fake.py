@@ -247,6 +247,9 @@ class ScriptRobot:
         for name in ("setup", "wait_cmd", "collect", "report"):
             with open(os.path.join(folder, name + ".script"), encoding="utf-8") as f:
                 text = f.read()
+            if name == "setup":                               # the fake starts with turning off and no TCP error: a test that wants them says so
+                text = re.sub(r"(?m)^(global ROTATE_OK = )True ", r"\1False", text)
+                text = re.sub(r"(?m)^(global TCP_ERR_[XY] = )-?[0-9.]+", r"\g<1>0.0", text)
             if edit:                                          # e.g. a taught pose, or "the TCP is measured"
                 text = edit(name, text)
             texts[name] = text

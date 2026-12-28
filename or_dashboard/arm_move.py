@@ -545,8 +545,8 @@ class ArmMove:
         name = self.held_name
         ax = ring = None
         if kind == "pick":
-            dz = self._dz(dz_mm)
             name = det.class_name
+            dz = self._dz(GH.for_class(name) if dz_mm in (None, "") else dz_mm)        # empty field = this tool's own height
             ring_tool = GP.handles(name)
             shape = GP.largest_blob(det.mask)                    # a mask may carry bits of a neighbour: ONE shape for the axis (and the rings)
             cut = self._cut_off(det.mask, f, w, h)
@@ -559,6 +559,7 @@ class ArmMove:
             extra.update({"class": name, "score": round(float(det.score), 2), "dz_mm": dz, "dz_report": GH.resolve(dz, self._z_error())})
             if extra["dz_report"]["ambiguity"]:
                 warnings.append("grasp height %d mm: %s" % (dz, extra["dz_report"]["ambiguity"]))
+            plain = g                                            # the ordinary point: the fallback for a ring tool that is cut off
             if ring_tool:                                        # class-specific point, judged across the jaw line that WILL be used
                 axis_px = None
                 if ax["angle_deg"] is not None:                 # the SAME long axis as the orientation, drawn into this picture
@@ -569,6 +570,8 @@ class ArmMove:
                                  None if g is None else (g["u"], g["v"]), axis_px=axis_px)
                 extra.update(grasp_rule="grasp_point.select", grasp_quality=ring["quality"], grasp_debug=ring["debug"])
                 g = {"u": ring["u"], "v": ring["v"], "width_mm": ring["width_mm"]} if ring["ok"] else None
+                if cut and g is None and plain is not None:      # rings or full length out of view: grasp the visible part instead
+                    g, ring = plain, None
             if name == "tweezers" and not cut and not ring_tool and ax["reliable"]:      # joined end vs open tips: grasp near the joined part
                 tw = TW.analyze(shape, T, intr, lim["table_z_mm"], cfg["opening_mm"])
                 extra["tweezers"] = tw
@@ -582,10 +585,10 @@ class ArmMove:
                         warnings.append("tweezers: a steadier grasp would be %.0f mm from the joined end (used when rotation is on)" % tw["s_from_joined_mm"])
                 else:
                     warnings.append("tweezers: joined end / tips not told apart (%s): the usual grasp point is used" % tw["reason"])
-            if cut:
-                u, v = cu, cv
-                sentence, refused = "The %s is cut off at the picture edge - move it in" % P.tool(name), cut
-            elif g is None:
+            if cut:                                              # a note, never a refusal (the user's choice, 28 Dec 2026)
+                extra["cut_note"] = "The %s is not fully in the picture - grabbing the part the camera sees" % P.tool(name)
+                warnings.append(extra["cut_note"])
+            if g is None:
                 u, v = cu, cv
                 if ring is not None:
                     refused, sentence = ring["reject"], P.ring_refused(name, ring["reject"])
@@ -644,7 +647,7 @@ class ArmMove:
         turn_to = held.get("rot", 0) if kind == "place" else rot
         if not refused:
             refused, sentence = self._path_check(lim, f, ocfg, kind, (x_mm, y_mm), arm_turn, turn_to,
-                                                 extra.get("dz_mm") if kind == "pick" else held.get("dz") if kind == "place" else None)
+                                                 extra.get("dz_mm") if kind == "pick" else max(held.get("dz") or 0, GH.PUT_MIN_MM) if kind == "place" else None)
         place = None
         if not refused and kind == "pick" and self.sequences:
             place, refused, sentence = self._destination(lim, f, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, extra["dz_mm"], warnings)
