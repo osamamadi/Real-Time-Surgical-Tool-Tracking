@@ -1,6 +1,6 @@
 """tray.py - the taped tray and the TRAY view pose (chosen 28 Dec 2026), for the dashboard.
 
-The pose is robot script v10's VIEW#3# (read from the script, the PC never sends joints). The tray's place is
+The pose is the robot script's VIEW#3# (read from the script, the PC never sends joints). The tray's place is
 data/calib/tray_position.json, in the same coordinates as HOME's.
 """
 import json
@@ -20,7 +20,7 @@ COMMAND = "VIEW#3#"
 AT_DEG = 0.1                 # as HOME's pose gate
 NEAR_DEG = 1.0               # the robot's own VIEW starts only within this of HOME or a view pose
 GUARD_MM = 30.0              # no TABLE target within this of the tray's outer corners (inside it: only from the TRAY view, with the tray rules)
-SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v11", "setup.script")
+SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v12", "setup.script")
 POSITION = os.path.join(paths.CALIB_DIR, "tray_position.json")
 
 
@@ -60,35 +60,39 @@ def inside_picture_tray(color, point):
     return cnt is not None and cv2.pointPolygonTest(cnt, (float(point[0]), float(point[1])), False) >= 0
 
 
-# -- picking and placing INSIDE the tray (robot script v11). All lengths in mm, base frame.
+# -- picking and placing INSIDE the tray (robot script v12). All lengths in mm, base frame.
 NEIGHBOUR_MM = 2.0          # room kept to another tool
 PICK_ROOM_MM = 16.0         # the fingers open this much wider than the tool for a pick (8 mm each side) ...
 PUT_ROOM_MM = 14.0          # ... and this much wider than it was held, to let go
 MIN_OPEN_MM = 25.0
+G_WIDE, G_SHUT = 3.0, 230.0  # gripper positions: still fully open / the fingers meet (docs/V12_CONTRACT.md, section 4)
 
 
 def area(script=SCRIPT):
     """The tray floor area and finger sizes, as the robot script has them (the robot checks them again), or None."""
     try:
         with open(script, encoding="utf-8") as f:
-            c = dict(re.findall(r"^global (TRAY_\w+|FINGER_\w)\s*=\s*(-?[\d.]+)", f.read(), re.M))
+            c = dict(re.findall(r"^global (TRAY_\w+|FINGER_\w|RQ_\w+)\s*=\s*(-?[\d.]+)", f.read(), re.M))
         k = {n: 1000.0 * float(c[n]) for n in ("TRAY_X_LO", "TRAY_X_HI", "TRAY_Y_LO", "TRAY_Y_HI", "TRAY_FLOOR", "TRAY_STROKE", "FINGER_T", "FINGER_W")}
     except (OSError, KeyError, ValueError):
         return None
     return {"x_lo": k["TRAY_X_LO"], "x_hi": k["TRAY_X_HI"], "y_lo": k["TRAY_Y_LO"], "y_hi": k["TRAY_Y_HI"],
-            "floor": k["TRAY_FLOOR"], "stroke": k["TRAY_STROKE"], "finger_t": k["FINGER_T"], "finger_w": k["FINGER_W"]}
+            "floor": k["TRAY_FLOOR"], "stroke": k["TRAY_STROKE"], "finger_t": k["FINGER_T"], "finger_w": k["FINGER_W"],
+            "g_wide": float(c.get("RQ_WIDE", G_WIDE)), "g_shut": float(c.get("RQ_SHUT", G_SHUT))}
 
 
 def opening(width_mm, room_mm, a):
     """-> (gripper position 0..255, the opening in mm it gives) for a tool `width_mm` wide."""
     mm = min(a["stroke"], max(MIN_OPEN_MM, (40.0 if width_mm is None else width_mm) + room_mm))
-    g = int(round(255.0 * (1.0 - mm / a["stroke"])))
-    return g, a["stroke"] * (255 - g) / 255.0
+    wide, shut = a.get("g_wide", G_WIDE), a.get("g_shut", G_SHUT)
+    g = 0 if mm >= a["stroke"] else max(0, int(math.floor(shut - mm * (shut - wide) / a["stroke"])))
+    return g, open_at(g, a)
 
 
 def open_at(pos, a):
     """The opening in mm at gripper position `pos`."""
-    return a["stroke"] * (255 - max(0, min(255, pos))) / 255.0
+    wide, shut = a.get("g_wide", G_WIDE), a.get("g_shut", G_SHUT)
+    return max(0.0, min(a["stroke"], a["stroke"] * (shut - pos) / (shut - wide)))
 
 
 def pads(c, jaw_deg, opening_mm, a):

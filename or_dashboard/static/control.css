@@ -142,6 +142,9 @@ body { overflow: auto; }
   font-weight: 700; cursor: pointer; }
 .arm-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--muted); }
 .arm-btn:disabled { opacity: .4; cursor: not-allowed; }
+.arm-row[hidden] { display: none; }
+.arm-toggle[aria-pressed="true"], .arm-toggle[aria-pressed="true"]:hover:not(:disabled) { background: var(--orange); color: #1b1200; }
+.arm-hint { color: var(--muted); font-size: 13px; }
 .arm-grip-state { color: var(--muted); font-size: 15px; font-weight: 700; }
 .arm-dz { color: var(--muted); font-size: 15px; font-weight: 700; }
 .arm-dz input { width: 60px; margin: 0 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink);

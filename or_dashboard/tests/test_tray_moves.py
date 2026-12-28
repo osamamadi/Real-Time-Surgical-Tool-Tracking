@@ -1,4 +1,4 @@
-"""Clicks at the TRAY pose: the command sent, the sequence HOME -> work -> HOME -> TRAY, and what is refused before anything moves."""
+"""Clicks at the TRAY pose: the command sent, that nothing but that command is sent (no HOME), and what is refused before anything moves."""
 import json
 import math
 import os
@@ -15,7 +15,7 @@ from or_dashboard import viewpose as V
 from or_dashboard.tests.test_arm_move import Base, CAPTURE_FULL, INTR, T_CAP, TCP_AT_CAPTURE, TCP_OFFSET, FakeLink, wait_until
 
 TCP_AT_TRAY = [-0.30669, -0.00458, 0.27825, 0.03086, -3.10027, 0.03153]
-TRAY_SCRIPT = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray1"
+TRAY_SCRIPT = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1"
 AREA = tray.area()
 CENTRE_MM = ((AREA["x_lo"] + AREA["x_hi"]) / 2.0, (AREA["y_lo"] + AREA["y_hi"]) / 2.0)
 
@@ -28,6 +28,8 @@ class Lab(Base):
         grasp = os.path.join(self.tmp, "grasp.json")                          # as on this robot: the fingers close along tool x
         with open(grasp, "w", encoding="utf-8") as f:
             json.dump({"jaw_axis": "x", "jaw_axis_verified": True}, f)
+        with open(os.path.join(self.tmp, "orientation.json"), "w", encoding="utf-8") as f:
+            json.dump({"rotate": True}, f)
         self.arm = self.make_arm(tools=lambda: self.dets, fresh_tools=lambda: [], sequences=True, classes=("stick", "round box"), grasp_path=grasp)
         self.go_to(tray.joints_deg(), TCP_AT_TRAY)
 
@@ -64,9 +66,10 @@ class InTray(Lab):
     def test_empty_click_is_the_test_descent_and_returns_to_the_tray(self):
         p = self.click(*CENTRE_MM)
         self.assertTrue(p["allowed"], p["refused"])
-        self.assertEqual((p["kind"], p["confirm"], p["countdown_s"]), ("move", True, 0.0))
+        self.assertEqual((p["kind"], "confirm" in p, p["countdown_s"]), ("move", False, self.arm.countdown_s))
+        self.assertGreater(p["countdown_s"], 0.0)
         self.assertRegex(p["command"], r"^TDIP#-\d+#-?\d+#-?\d+#$")
-        self.assertEqual(self.run_cycle(p), ["HOME", p["command"], "HOME", "VIEW#3#"])
+        self.assertEqual(self.run_cycle(p), [p["command"]])
 
     def test_near_a_wall_is_refused_and_nothing_is_sent(self):
         p = self.click(CENTRE_MM[0], AREA["y_hi"] - 12.0)
@@ -79,11 +82,10 @@ class InTray(Lab):
         self.dets = [self.tool(*CENTRE_MM)]
         p = self.click(*CENTRE_MM)
         self.assertTrue(p["allowed"], p["refused"])
-        m = re.match(r"^PICK#(-?\d+)#(-?\d+)#(\d+)#(-?\d+)#(\d+)#$", p["command"])
+        m = re.match(r"^PICK#(-?\d+)#(-?\d+)#(\d+)#(-?\d+)#(\d+)#(\d+)#$", p["command"])
         self.assertTrue(m, p["command"])
         self.assertGreater(int(m.group(5)), 100)                              # about 26 mm, far from fully open
-        self.assertFalse(p["confirm"])
-        self.assertEqual(self.run_cycle(p), ["HOME", p["command"], "HOME", "VIEW#3#"])
+        self.assertEqual(self.run_cycle(p), [p["command"]])
 
     def test_the_fingers_must_not_touch_a_neighbour(self):
         cfg_jaw = 90.0                                                        # the fingers close along base y
@@ -97,19 +99,21 @@ class InTray(Lab):
         self.arm.held_info = {"rot": 0, "dz": 2, "width_mm": 10.0, "shape": [[-40, -5], [40, -5], [40, 5], [-40, 5]], "tool_deg": 0, "length_mm": 80}
         p = self.click(*CENTRE_MM)
         self.assertTrue(p["allowed"], p["refused"])
-        self.assertRegex(p["command"], r"^PLACEAT#-\d+#-?\d+#(0|180|-180)#\d+#$")      # end for end when the wrist needs it
-        self.assertTrue(p["confirm"] and p["draw"]["held"] and p["draw"]["pads"])
-        turned = self.click(*CENTRE_MM, turn=30)
-        self.assertTrue(turned["allowed"], turned["refused"])
-        self.assertRegex(turned["command"], r"^PLACEAT#-\d+#-?\d+#30#\d+#$")
-        self.assertNotEqual(turned["draw"]["held"], p["draw"]["held"])
-        self.assertEqual(self.run_cycle(turned), ["HOME", turned["command"], "HOME", "VIEW#3#"])
+        self.assertRegex(p["command"], r"^PLACEAT#-\d+#-?\d+#-?\d+#\d+#$")
+        self.assertTrue(p["draw"]["held"] and p["draw"]["pads"])
+        self.assertEqual(p["countdown_s"], self.arm.countdown_s)
+        flipped = self.click(*CENTRE_MM, turn=180)
+        self.assertTrue(flipped["allowed"], flipped["refused"])
+        a, b = (int(c["command"].split("#")[3]) for c in (p, flipped))
+        self.assertEqual(abs(a - b), 180)
+        self.assertNotEqual(flipped["draw"]["held"], p["draw"]["held"])
+        self.assertEqual(self.run_cycle(flipped), [flipped["command"]])
 
     def test_the_held_tool_may_not_land_on_another_or_on_the_wall(self):
         self.arm.held, self.arm.held_name = True, "stick"
         self.arm.held_info = {"rot": 0, "dz": 2, "width_mm": 10.0, "shape": [[-60, -5], [60, -5], [60, 5], [-60, 5]]}
-        self.assertIn("over the wall", self.click(AREA["x_hi"] - 30.0, CENTRE_MM[1])["refused"])
-        self.dets = [self.tool(CENTRE_MM[0] + 50.0, CENTRE_MM[1], "round box", 20.0, 20.0)]
+        self.assertIn("over the wall", self.click(CENTRE_MM[0], AREA["y_hi"] - 30.0)["refused"])      # it lies along base y: straight
+        self.dets = [self.tool(CENTRE_MM[0], CENTRE_MM[1] + 50.0, "round box", 20.0, 20.0)]
         self.assertIn("lie on the round box", self.click(*CENTRE_MM)["refused"])
 
     def test_an_old_script_cannot_touch_the_tray(self):

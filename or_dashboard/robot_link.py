@@ -207,7 +207,8 @@ class RobotLink:
 
     def motion(self, cmd, timeout=30.0, on_line=None, first_reply_timeout=None, keepalive=5.0, max_total=900.0):
         """MOVEABOVE#x#y# / PICK#x#y#dz# / PLACEAT#x#y# / LOWER / HOME (robot script v9; the arm MOVES). -> (ok, reply line). A PICK that
-        closed on nothing ends with `MISS pos=N ...`: (False, that line).
+        closed on nothing ends with `MISS pos=N ...`: (False, that line). Script v12: PICK / PLACEAT / TDIP in the tray, PICKG / PLACEATG (the
+        table, with a gripper opening) - answered with the base word PICK / PLACEAT (docs/V12_CONTRACT.md).
         Goes through robot_guard (allow_motion): nothing else can be sent from here. The robot answers STEP ... while it moves and
         `OK <word>` on arrival or `ERR <word> <reason>`. STOP is NOT sent here (it has its own channel, or_dashboard/arm_move.py).
         on_line(line) is called for every line the robot sends (the page learns that the move STARTED from the first STEP line). If the robot sends
@@ -216,15 +217,19 @@ class RobotLink:
         and giving up would send STOP in the middle of it): while quiet the PC sends PING every `keepalive` s, which script v9 answers
         during a move. `max_total` caps the whole wait."""
         word = cmd.split("#", 1)[0]
-        if word not in ("MOVEABOVE", "PICK", "PLACEAT", "LOWER", "HOME", "VIEW", "TDIP"):
-            raise ValueError("only MOVEABOVE, PICK, PLACEAT, LOWER, HOME, VIEW and TDIP")
+        if word not in ("MOVEABOVE", "PICK", "PLACEAT", "PICKG", "PLACEATG", "LOWER", "HOME", "VIEW", "TDIP"):
+            raise ValueError("only MOVEABOVE, PICK, PLACEAT, PICKG, PLACEATG, LOWER, HOME, VIEW and TDIP")
+        with_opening = word in ("PICKG", "PLACEATG")
+        word = word[:-1] if with_opening else word                    # what the robot answers with
         if word == "VIEW" and "-view" not in (self.version or ""):
             return False, "ERR VIEW needs robot script v10 (it is %s)" % (self.version or "unknown")
         parts = [x for x in cmd.split("#") if x]
-        in_tray = word == "TDIP" or (word == "PICK" and len(parts) == 6) or (word == "PLACEAT" and len(parts) == 5)
-        if in_tray and "-tray" not in (self.version or ""):
-            return False, "ERR %s the tray needs robot script v11 (it is %s)" % (word, self.version or "unknown")
-        turned = (word == "PICK" and len(parts) == 5) or (word == "PLACEAT" and len(parts) == 4)
+        if with_opening and "-open1" not in (self.version or ""):
+            return False, "ERR %s a set opening needs a newer robot script (it is %s)" % (word, self.version or "unknown")
+        in_tray = not with_opening and (word == "TDIP" or (word == "PICK" and len(parts) in (6, 7)) or (word == "PLACEAT" and len(parts) == 5))
+        if in_tray and "-tray2" not in (self.version or ""):
+            return False, "ERR %s the tray needs robot script v12 (it is %s)" % (word, self.version or "unknown")
+        turned = not with_opening and ((word == "PICK" and len(parts) == 5) or (word == "PLACEAT" and len(parts) == 4))
         if turned and "-rot" not in (self.version or ""):              # capability check: an older script cannot turn the gripper
             return False, "ERR %s rotation needs a newer robot script (it is %s)" % (word, self.version or "unknown")
         with self.io:

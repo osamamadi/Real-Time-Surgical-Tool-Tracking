@@ -91,7 +91,8 @@ class Straight(Lab):
     def put(self, heading, in_tray, spot, pick_turn, flip=0):
         p = self.arm.plan(*self.px(spot[0], spot[1], in_tray), turn=flip)
         self.assertTrue(p["allowed"], (heading, p["refused"]))
-        self.assertTrue(p["confirm"] and p["draw"]["held"], heading)              # shown first, nothing starts by itself
+        self.assertTrue(p["draw"]["held"], heading)
+        self.assertEqual(p["countdown_s"], self.arm.countdown_s)                  # shown first, with the same countdown as a pick
         parts = p["command"].strip("#").split("#")
         put_turn = int(parts[3]) if len(parts) > 3 else pick_turn
         jaw = O.jaw_angle_deg(REF, "x", pick_turn)

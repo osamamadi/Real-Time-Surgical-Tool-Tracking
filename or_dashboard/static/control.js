@@ -125,7 +125,7 @@
 
   /* ---------- click-to-move (the arm MOVES) ----------
      A click -> /api/arm/plan: the server decides what it means (tool: pick; empty spot: put down / look closer). The target is shown with a
-     countdown on the picture; then /api/arm/go. The server checks everything again. STOP (button, Space) cancels and stops, always.
+     countdown on the picture; then /api/arm/go: the same for a pick, a put-down and the empty test, on the table and in the tray. The server checks everything again. STOP (button, Space) cancels and stops, always.
      The status line shows the SERVER's plain sentence; robot protocol text never comes to this page's screen. */
   var A = null, planInfo = null, countTimer = null, armBusy = false;
   function armPost(path, body) {
@@ -167,7 +167,7 @@
     [[-15, 0, -5, 0], [5, 0, 15, 0], [0, -15, 0, -5], [0, 5, 0, 15]].forEach(function (d) {
       shape(svg, "line", { x1: u + d[0], y1: v + d[1], x2: u + d[2], y2: v + d[3] }, "target");
     });
-    if (!planInfo || planInfo.confirm) return;             // the countdown sits beside the target, so fingertips and contacts stay visible
+    if (!planInfo) return;             // the countdown sits beside the target, so fingertips and contacts stay visible
     var x = u > 580 ? u - 34 : u + 34, y = v < 50 ? v + 34 : v - 34;
     var left = Math.max(1, Math.ceil(p.countdown_s - (performance.now() - planInfo.t0) / 1000));
     shape(svg, "circle", { cx: x, cy: y, r: 17 }, "badge");
@@ -243,20 +243,19 @@
     var xy = pictureXY(e);
     if (!xy) return;
     var badDz = dzBad(); if (badDz) { drawDz(null); setStatus({ text: badDz, kind: "warn" }); return; }          // nothing is sent with a bad height
-    askPlan(xy, 0);
+    askPlan(xy);
   });
-  var lastXY = null, turnBy = 0;                           // the spot and the Turn buttons' angle, for a put-down in the tray
-  function askPlan(xy, turn) {
-    lastXY = xy; turnBy = turn; planInfo = null;
-    armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" });
-    armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value, turn: turn }).then(function (r) {
+  var flipOn = false;                                      // Flip 180: a switch for the NEXT put-down; off again when nothing is held (drawFlip)
+  var stopCalls = 0;                                       // STOP pressed while the server still measures: its answer must not start a countdown
+  function askPlan(xy) {
+    var asked = stopCalls;
+    planInfo = null;
+    armBusy = true; refused = null; setStatus({ text: "Measuring...", kind: "busy" }); drawFlip();
+    armPost("/api/arm/plan", { u: xy.u, v: xy.v, source: "click", dz: $("arm-dz").value, turn: flipOn ? 180 : 0 }).then(function (r) {
       armBusy = false;
+      if (asked !== stopCalls) { armPost("/api/arm/cancel", {}); redraw(); return; }
       cutNote = (r.ok && r.plan && r.plan.cut_note) || "";
       answered(r);
-      if (r.ok && r.plan && r.plan.confirm) {              // in the tray: shown, and nothing starts until its button is pressed
-        planInfo = { plan: r.plan, t0: performance.now(), confirm: true };
-        redraw(); return;
-      }
       if (!r.ok || !r.plan || !r.plan.allowed) {
         planInfo = null;
         if (r.ok && r.plan) { refused = { plan: r.plan, until: performance.now() + 3000 }; setTimeout(redraw, 3100); }
@@ -267,11 +266,18 @@
       armTick();
     });
   }
-  $("arm-flip").addEventListener("click", function () { if (lastXY) askPlan(lastXY, turnBy ? 0 : 180); });
-  $("arm-putdown").addEventListener("click", function () {
-    if (!planInfo || !planInfo.confirm || !planInfo.plan.allowed) return;
-    var p = planInfo.plan; planInfo = null; armBusy = true; redraw();
-    armPost("/api/arm/go", { token: p.token }).then(function (r) { armBusy = false; answered(r); redraw(); });
+  function flipBusy() { return !A || !!A.moving || !!A.gripping || !!A.cycle || countingDown() || armBusy; }
+  function drawFlip() {
+    var b = $("arm-flip"), busy = flipBusy();
+    if (A && !A.holding && !busy) flipOn = false;           // put down (or let go): the next tool starts without it
+    $("arm-flip-row").hidden = !(A && A.can_flip);
+    b.disabled = busy;                                      // what is counting down keeps the way it was shown
+    b.setAttribute("aria-pressed", String(flipOn));
+    $("arm-flip-state").textContent = flipOn ? "on" : "off";
+  }
+  $("arm-flip").addEventListener("click", function () {
+    if (flipBusy() || !A.can_flip) return;
+    flipOn = !flipOn; drawFlip();
   });
   function armTick() {
     if (!planInfo) { stopCount(); return; }
@@ -287,7 +293,7 @@
     });
   }
   function armStop() {
-    stopCount(); planInfo = null; refused = null; redraw();
+    stopCalls++; stopCount(); planInfo = null; refused = null; redraw();
     armPost("/api/arm/stop", {}).then(function (r) { answered(r, "STOP not sent - use the e-stop on the tablet"); });
   }
   $("arm-stop").addEventListener("click", armStop);
@@ -318,20 +324,15 @@
     if (!armBusy) setStatus(A.status);
     var closed = A.gripper ? A.gripper.closed : null;
     $("arm-grip").textContent = closed === false ? "Close" : "Open";
-    $("arm-grip-state").textContent = "gripper: " + (closed === null ? "unknown" : (closed ? "closed" : "open"));
+    var partly = closed && !A.holding && A.gripper.pos !== null && A.gripper.pos < 225;      // opened only as far as the last tool needed
+    $("arm-grip-state").textContent = "gripper: " + (closed === null ? "unknown" : (partly ? "partly open" : (closed ? "closed" : "open")));
     var rg = A.dz_range_mm || [1, 60]; $("arm-dz").min = rg[0]; $("arm-dz").max = rg[1];
     drawDz(planInfo ? planInfo.plan : (refused && refused.plan));
     $("arm-dz").disabled = busy;                              // no height change while the arm moves; the camera stays visible
     $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-tray").disabled = busy || !A.enabled || A.at_tray || (!A.dry_run && !A.ready);
-    var ask = planInfo && planInfo.confirm ? planInfo.plan : null;
-    $("arm-confirm").hidden = !ask;
-    if (ask) {
-      $("arm-putdown").textContent = ask.kind === "place" ? "Place here" : "Go down here (empty)";
-      $("arm-putdown").disabled = busy || !ask.allowed;
-      $("arm-flip").hidden = ask.kind !== "place" || ask.name === "round box";
-    }
+    drawFlip();
     if (A.reach_key && A.reach_key !== reach.key) loadReach(A.reach_key);
   }
 

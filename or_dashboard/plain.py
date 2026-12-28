@@ -19,7 +19,7 @@ def doing(cmd, name=None):
 
 def countdown(kind, name=None, along=False):
     """While the target is shown (STOP cancels). along: the tool lies along the jaw line (the line on the picture turns orange)."""
-    text = {"pick": "Picking %s" % tool(name), "place": "Placing %s" % tool(name), "move": "Moving there"}.get(kind, "Moving")
+    text = {"pick": "Picking %s" % tool(name), "place": "Placing %s" % tool(name), "move": "Moving there", "dip": "Empty test"}.get(kind, "Moving")
     return text + " - lies along the jaws, may miss" if along and kind == "pick" else text
 
 
@@ -47,14 +47,19 @@ def done(cmd, name=None):
 
 # (part of the robot's reply, what the page says, kind); the first match wins
 _ERRORS = (
+    ("caught_more", "Caught more than one", WARN),
+    ("not_back_at_tray", "The arm did not get back to the tray view - check it", BAD),
+    ("not_at_tray", "Not at the tray - press Tray", WARN),
+    ("wrist_turn_too_big", "The wrist can't turn that far there", WARN),                 # before "turn_"
+    ("joint_limit", "The arm can't turn that far there", WARN),
     ("tray_wall", "Too close to the tray wall", WARN),
     ("bad_opening", "Can't open the fingers like that - see the log", WARN),
     ("tray_travel_height", "Out of reach over the tray", WARN),
-    ("robot script v11", "The robot needs the new script - redeploy", BAD),
+    ("tray needs robot script", "The robot needs the new script - redeploy", BAD),
     ("not_at_home_or_a_view_pose", "Press Home first", WARN),
     ("holding_object", "Empty the gripper first", WARN),
     ("rotation_disabled", "Gripper rotation is off on the robot", WARN),
-    ("rotation needs a newer", "The robot needs the new script - redeploy", BAD),
+    ("needs a newer robot script", "The robot needs the new script - redeploy", BAD),
     ("rotation_too_big", "Can't turn the gripper that far", WARN),
     ("turn_", "Can't turn the gripper there - move the tool", WARN),                 # before "unreachable": turn_unreachable_turned
     ("no grasp point", "No grasp point - turn the tool across the jaw line", WARN),
@@ -100,6 +105,8 @@ def reply(cmd, text, name=None):
         if cmd == "PICK":
             return holding(name), OK
         return done(cmd, name) or "Ready", OK
+    if "joint_path_too_low" in t and cmd not in ("HOME", "MOVEABOVE"):
+        return "The arm would pass too low over the tray rim there", WARN
     for part, sentence, kind in _ERRORS:
         if part in t:
             return sentence, kind

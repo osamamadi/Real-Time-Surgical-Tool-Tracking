@@ -3,6 +3,7 @@
     PICK -> HOME -> check it left the table -> PLACEAT its destination -> HOME -> check it arrived there
 
 Without a destination for that tool: PICK -> HOME -> check, then the person clicks where to put it (PLACEAT -> HOME -> check).
+In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
 Every motion goes through ArmMove (all its checks, STOP, dry run). Any reply that is not OK, any failed check and STOP end the cycle:
 nothing is retried and nothing more moves. The next instrument is detected again from HOME.
 
@@ -214,10 +215,12 @@ class Cycle:
         ok, text, kind = self._send("PICK", command, info)
         if ok:
             return ok, text, kind
-        if (self.arm.last or {}).get("miss") and not self.aborted():
-            self.step = "home"                                  # nothing was caught: back to HOME, then stop here
-            self._send("HOME", "HOME", {})
-            return False, "Missed - nothing in the gripper", P.WARN
+        last = self.arm.last or {}
+        if (last.get("miss") or "caught_more" in last.get("reply", "")) and not self.aborted():
+            if not job.get("tray"):                             # nothing is held: back to HOME, then stop here (in the tray it stands at TRAY)
+                self.step = "home"
+                self._send("HOME", "HOME", {})
+            return False, "Missed - nothing in the gripper" if last.get("miss") else "Caught more than one", P.WARN
         return ok, text, kind
 
     def _home(self, job):
