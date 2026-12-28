@@ -18,6 +18,7 @@ from or_dashboard.tests.test_arm_move import CAPTURE_FULL, INTR, TCP_AT_CAPTURE,
 from or_dashboard.tests.test_tray_moves import CENTRE_MM, Lab, TCP_AT_TRAY
 
 ANGLES = (0, 30, 45, 90, 135, 180)
+FAR = [[2000, 2000], [2100, 2000], [2100, 2100], [2000, 2100]]                 # table work: the tray out of the way
 REF = [2.1774, 2.2573, -0.0857]
 
 
@@ -30,7 +31,7 @@ class Straight(Lab):
         super().setUp()
         with open(os.path.join(self.tmp, "orientation.json"), "w", encoding="utf-8") as f:
             json.dump({"rotate": True}, f)
-        self.corners([[2000, 2000], [2100, 2000], [2100, 2100], [2000, 2100]])     # the tray far away, its angle 2 deg
+        self.corners(FAR)
         self.link.motion = self.motion
 
     def corners(self, c):
@@ -45,9 +46,11 @@ class Straight(Lab):
         return True, "OK PLACEAT held=0" if p[0] == "PLACEAT" else "OK " + p[0]
 
     def at_home(self):
+        self.corners(FAR)
         self.go_to(CAPTURE_FULL["joints_deg"], TCP_AT_CAPTURE)
 
     def at_tray(self):
+        self.corners(tray.footprint().tolist())
         self.go_to(tray.joints_deg(), TCP_AT_TRAY)
 
     def T(self):
@@ -155,12 +158,15 @@ class Straight(Lab):
         self.dets = [self.handled_tool(x, y, 0, False)]
         u, v = self.px(x, y, False)
         y = self.arm.plan(u, v)["y_mm"]                                       # the grasp point the planner chose
-        for edge, ok in ((35.0, False), (56.0, False), (60.0, True)):          # the tray's edge this far along base y (the fingers reach 53 mm)
+        for edge, ok in ((20.0, False), (40.0, False), (52.0, True), (60.0, True)):     # the tray's edge this far along base y (the finger links need 50 mm)
             self.corners([[x - 80, y + edge], [x + 80, y + edge], [x + 80, y + edge + 200], [x - 80, y + edge + 200]])
             p = self.arm.plan(u, v)
             self.assertEqual(p["allowed"], ok, (edge, p["refused"], p["command"]))
-            if not ok:
-                self.assertIn("within 5 mm of the tray", p["refused"])
+            if ok:
+                far = max(G.table_points(q[0], q[1], self.T(), INTR, self.z(False))[0][1] for pad in p["draw"]["pads"] for q in pad)
+                self.assertLess(far, y + edge - 4.9)
+            else:
+                self.assertEqual(self.arm.status()["text"], "Too close to the tray for the fingers")
 
 
 del Lab                                                                       # only this file's tests run from here

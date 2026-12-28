@@ -84,15 +84,24 @@ class InTray(Lab):
         self.assertTrue(p["allowed"], p["refused"])
         m = re.match(r"^PICK#(-?\d+)#(-?\d+)#(\d+)#(-?\d+)#(\d+)#(\d+)#$", p["command"])
         self.assertTrue(m, p["command"])
-        self.assertGreater(int(m.group(5)), 100)                              # about 26 mm, far from fully open
+        self.assertEqual(int(m.group(5)), p["g"])                             # as far open as there is room
+        self.assertGreater(int(m.group(6)), 100)                              # ... and closed it may not stay much wider than the tool
         self.assertEqual(self.run_cycle(p), [p["command"]])
 
     def test_the_fingers_must_not_touch_a_neighbour(self):
-        cfg_jaw = 90.0                                                        # the fingers close along base y
-        self.dets = [self.tool(*CENTRE_MM), self.tool(CENTRE_MM[0], CENTRE_MM[1] + 17.0, "round box", 20.0, 8.0)]
-        p = self.click(*CENTRE_MM)
-        self.assertFalse(p["allowed"], (p["command"], cfg_jaw))
-        self.assertIn("round box", p["refused"])
+        self.dets = [self.tool(*CENTRE_MM)]                                    # the fingers close along base y
+        alone = self.click(*CENTRE_MM)
+        self.dets.append(self.tool(CENTRE_MM[0], CENTRE_MM[1] + 28.0, "round box", 60.0, 8.0))
+        beside = self.click(*CENTRE_MM)
+        self.assertTrue(beside["allowed"], beside["refused"])                  # room for a finger between them: opened less far
+        self.assertLess(beside["opening_mm"], alone["opening_mm"])
+        self.assertGreaterEqual(beside["clearance_mm"], 2.0)
+        self.dets[1] = self.tool(CENTRE_MM[0], CENTRE_MM[1] + 13.0, "round box", 60.0, 8.0)
+        p = self.click(*CENTRE_MM)                                             # 4 mm between them: no finger fits
+        self.assertFalse(p["allowed"], p["command"])
+        self.assertEqual(self.arm.status()["text"], "Too close - no room for the fingers")
+        self.assertTrue(p["draw"]["pads"])
+        self.assertEqual(self.link.sent, [])
 
     def test_holding_a_click_shows_a_put_down_that_turns(self):
         self.arm.held, self.arm.held_name = True, "stick"
@@ -130,7 +139,7 @@ class Table(Lab):
         self.dets = [types.SimpleNamespace(mask=self.bar(), class_name="stick", score=0.9)]
         p = self.arm.plan(320, 240)
         self.assertTrue(p["allowed"], p["refused"])
-        self.assertEqual(len(p["command"].strip("#").split("#")), 4 if not p["rot_deg"] else 5)      # a table pick as before
+        self.assertRegex(p["command"], r"^PICKG#-?\d+#-?\d+#\d+#%d#%d#%d#$" % (p["rot_deg"], p["g"], p["m"]))
         self.assertEqual(self.run_cycle(p), [p["command"], "HOME", "VIEW#3#"])
 
     def bar(self):

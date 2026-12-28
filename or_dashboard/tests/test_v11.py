@@ -145,7 +145,7 @@ class HeightInThePlanner(Flow):
             for dz in (1, 2, 3):
                 p = arm.plan(300, 150, dz_mm=dz)
                 self.assertEqual(p["dz_mm"], dz)
-                self.assertTrue(p["command"].endswith("#%d#" % dz))
+                self.assertTrue(p["command"].split("#")[3] == str(dz))
                 self.assertEqual(p["dz_report"]["ambiguity"], "")
                 self.assertFalse(any("grasp height" in w for w in p["warnings"]))
             for bad in (0, -1, 61):

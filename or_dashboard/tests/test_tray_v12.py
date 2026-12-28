@@ -155,6 +155,9 @@ class PathCheck(Base):
         self.assertTrue(p["allowed"], p["refused"])
         mid = np.mean([np.mean(q, 0) for q in p["draw"]["pads"]], 0)
         self.assertLess(float(np.linalg.norm(mid - np.array(p["pixel"]))), 4.0)
+        # ... and the command is that pixel's place + the correction, applied once: the tool error of a turned wrist
+        self.assertLess(np.abs(np.array([p["x_mm"], p["y_mm"]]) - np.array(CENTRE_MM) - np.array([24.1, 25.4])).max(), 1.6,
+                        (p["x_mm"] - CENTRE_MM[0], p["y_mm"] - CENTRE_MM[1]))
 
 
 class TableStill(Base):
@@ -169,6 +172,125 @@ class TableStill(Base):
             self.link.motion = lambda cmd, *a, _r=reply, **k: (self.link.sent.append(cmd), (True, "OK HOME") if cmd == "HOME" else (False, _r))[1]
             self.assertEqual(self.run_cycle(p), [p["command"], "HOME"])
             self.assertTrue(wait_until(lambda: self.arm.cycle.result is not None))
+
+
+class OnlyThatOne(Base):
+    """After the lift: the clicked tool is gone, every other one is still there."""
+
+    def pick(self, after, reply="OK PICK pos=150 held=1"):
+        """A stick with a round box 40 mm beside it; after = what the camera shows once the arm is back."""
+        self.arm._hides = lambda *a: None                                     # (this test camera is not where the real one is: see the last test)
+        self.stick, self.box = self.tool(*CENTRE_MM), self.tool(CENTRE_MM[0] - 10.0, CENTRE_MM[1] + 40.0, "round box", 24.0, 20.0)
+        self.dets = [self.stick, self.box]
+        p = self.click(*CENTRE_MM)
+        self.assertTrue(p["allowed"], p["refused"])
+        self.arm._fresh = lambda: after
+        self.link.motion = lambda cmd, *a, **k: (self.link.sent.append(cmd), (True, reply))[1]
+        self.run_cycle(p)
+        return self.arm.cycle.result
+
+    def spot(self, dx, dy, name="round box"):
+        return self.tool(CENTRE_MM[0] - 10.0 + dx, CENTRE_MM[1] + 40.0 + dy, name, 24.0, 20.0)
+
+    def test_only_the_clicked_tool_is_gone(self):
+        self.assertTrue(self.pick([self.spot(0, 0)])["ok"])
+
+    def test_a_small_nudge_or_another_name_for_it_is_fine(self):
+        self.assertTrue(self.pick([self.spot(9, 6)])["ok"])
+        self.arm.held = False
+        self.assertTrue(self.pick([self.spot(1, 0, "stick")])["ok"])
+
+    def test_the_neighbour_came_along(self):
+        r = self.pick([])
+        self.assertEqual((r["ok"], r["text"]), (False, "Caught more than one - check the gripper"))
+        self.assertEqual(self.words(), ["PICK"])                              # nothing more is sent
+
+    def test_the_clicked_tool_stayed(self):
+        r = self.pick([self.tool(*CENTRE_MM), self.spot(0, 0)])
+        self.assertIn("Grasp not confirmed", r["text"])
+
+    def test_what_the_held_tool_hides_is_not_judged(self):
+        from or_dashboard import cycle as CY
+        m = np.zeros((480, 640), bool)
+        m[380:470, 420:470] = True
+        a = np.zeros((480, 640), bool)
+        a[100:110, 100:200] = True
+        before = [{"class": "stick", "mask": a, "clicked": True}, {"class": "tweezers", "mask": m, "clicked": False}]
+        T, intr = self.cam.flange() @ self.arm.limits()[0]["T_fc"], self.arm._view(self.arm.limits()[0])[0].intr
+        view = {"T": T, "intr": intr, "table_z_mm": TABLE_Z, "hides": [[430, 340], [465, 340], [465, 600], [430, 600]]}
+        self.assertEqual((CY.compare(before, [], view)["gone"], CY.compare(before, [], view)["unseen"]), ([], [1]))
+        self.assertEqual(CY.compare(before, [], dict(view, hides=None))["gone"], [1])
+
+    def test_the_picture_part_it_hides_with_the_real_camera(self):
+        """The fingertips are below the picture; a tool gripped across them reaches into it from the lower edge."""
+        import json
+        import os
+        import types
+        from robot.tcp_offset import flange_pose
+        from or_dashboard import paths
+        from or_dashboard.arm_move import load_limits
+        calib = os.path.join(paths.REPO, "data", "calib")
+        with open(os.path.join(calib, "capture_pose.json"), encoding="utf-8") as f:
+            cap = json.load(f)
+        lim = load_limits(os.path.join(calib, "hand_eye.json"), cap)
+        with open(os.path.join(calib, "hand_eye.json"), encoding="utf-8") as f:
+            intr = json.load(f)["intrinsics"]
+        F = np.array(flange_pose([math.radians(v) for v in tray.joints_deg()]))
+        F[:3, 3] *= 1000.0
+        frame = types.SimpleNamespace(flange=F, tcp_offset=[0.025, 0, 0.2, 0, 0, 0])
+        shape = [[-60, -5], [60, -5], [60, 5], [-60, 5]]
+        hides = np.array(self.arm._hides(frame, F @ lim["T_fc"], intr, lim, {"shape": shape, "dz_mm": 2}, 89, 89))
+        self.assertGreater(hides[:, 1].max(), 480)
+        turned = np.array(self.arm._hides(frame, F @ lim["T_fc"], intr, lim, {"shape": shape, "dz_mm": 2}, 0, 89))
+        self.assertGreater(np.ptp(hides[:, 0]) + np.ptp(turned[:, 0]), 200)     # it turns with the gripper
+        print("\n  the held tool hides", hides.round().tolist(), "/ turned", turned.round().tolist())
+
+
+class Opening(Base):
+    def table(self, script=None):
+        import types
+        from or_dashboard.tests.test_tray_moves import Table
+        if script:
+            self.link.script = script
+        self.go_to(CAPTURE_FULL["joints_deg"], TCP_AT_CAPTURE)
+        self.dets = [types.SimpleNamespace(mask=Table.bar(self), class_name="stick", score=0.9)]
+
+    def test_the_table_uses_pickg_and_placeatg(self):
+        self.table()
+        p = self.arm.plan(320, 240)
+        self.assertEqual(p["command"], "PICKG#%d#%d#%d#%d#%d#%d#" % (p["x_mm"], p["y_mm"], p["dz_mm"], p["rot_deg"], p["g"], p["m"]))
+        self.dets = []
+        self.hold(pos=200)
+        q = self.arm.plan(380, 260)
+        self.assertTrue(q["allowed"], q["refused"])
+        self.assertEqual(q["command"], "PLACEATG#%d#%d#%d#%d#" % (q["x_mm"], q["y_mm"], q["turn_deg"], q["g"]))
+        self.assertLess(q["g"], 200)                                          # it lets go
+        self.assertGreater(q["g"], 0)                                         # ... without opening fully
+
+    def test_an_older_script_only_when_fully_open_fits(self):
+        self.table(V11)
+        p = self.arm.plan(320, 240)
+        self.assertTrue(p["allowed"] and p["command"].startswith("PICK#"), p["command"])
+        import types
+        m = np.zeros((480, 640), bool)
+        m[280:292, 280:360] = True                                            # a neighbour under the open finger
+        self.dets.append(types.SimpleNamespace(mask=m, class_name="tweezers", score=0.9))
+        p = self.arm.plan(320, 240)
+        self.assertFalse(p["allowed"], (p["command"], p["g"]))
+        self.assertEqual(self.arm.status()["text"], "The robot needs the new script - redeploy")
+
+    def test_letting_go_beside_another_tool(self):
+        self.hold(pos=200)
+        want = int(self.click(*CENTRE_MM)["command"].split("#")[3])
+        self.assertTrue(80 < abs(want) < 100, want)                           # it lies along base y: the fingers move along base x
+        self.dets = [self.tool(CENTRE_MM[0] + 30.0, CENTRE_MM[1], "tweezers", 60.0, 6.0, along=90.0)]
+        p = self.click(*CENTRE_MM)
+        self.assertTrue(p["allowed"], p["refused"])
+        self.assertGreaterEqual(p["clearance_mm"], 2.0)
+        self.dets = [self.tool(CENTRE_MM[0] + 13.0, CENTRE_MM[1], "tweezers", 60.0, 6.0, along=90.0)]
+        p = self.click(*CENTRE_MM)
+        self.assertFalse(p["allowed"])
+        self.assertEqual(self.link.sent, [])
 
 
 del _Lab

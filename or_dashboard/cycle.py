@@ -18,6 +18,7 @@ import math
 import threading
 import time
 
+import cv2
 import numpy as np
 
 from . import grasp as G
@@ -28,6 +29,11 @@ DEST_CLEAR_MM = 30.0          # a destination with a tool this close counts as f
 SPOT_PX = 8                   # "still there": a tool of that class covering the grasp pixel (within this)
 ARRIVE_MM = 25.0              # "arrived": a tool of that class covering the destination within this
 AXIS_TOL_DEG = 15.0           # ... lying within this of the wanted direction
+SAME_MM = 25.0                # the same tool in two pictures: its middle moved at most this (a nudge), or half of its old place is still covered
+NUDGED_MM = 8.0               # ... from here on the log says so
+HIDDEN_GROW_MM = 12.0         # room around what the held tool hides
+SEEN_SHARE = 0.8              # a tool with less than this of its old place in view is not judged
+GONE_LOOK_S = 2.0             # another tool counts as gone only when every look within this misses it
 CLOSED_EMPTY = 225            # gripper position at or beyond this holds nothing (the robot's own MISS limit)
 VIEW_TIMEOUT_S = 8.0          # a fresh detection from HOME must arrive within this
 STEP_TIMEOUT_S = 960.0        # longer than robot_link's own cap: a safety net only
@@ -120,6 +126,61 @@ def final_axis(tool_deg, pick_turn, put_turn):
 
 def still_there(dets, cls, pixel):
     return any(d.class_name == cls and covers(d, pixel[0], pixel[1], SPOT_PX) for d in dets)
+
+
+def _middle(mask, T, intr, z):
+    ys, xs = mask.nonzero()
+    return G.table_points(float(xs.mean()), float(ys.mean()), T, intr, z)[0][:2]
+
+
+def _iou(a, b):
+    return float((a & b).sum()) / max(1.0, float((a | b).sum()))
+
+
+def compare(before, dets, view, pixel=None):
+    """The picture after a pick against the one before it. before: [{"class", "mask", "clicked"}]; view: "T", "intr", "table_z_mm", "hides" (the
+    pixels the held tool may cover now). Each old tool gets at most one tool of its class seen now, the nearest pairs first; another class right
+    on its place counts too (the detector changes its mind sometimes). -> {"clicked": True if the clicked tool still lies there, "gone": the
+    indices of the OTHER tools that are not there any more, "unseen": those hidden behind the held tool, "nudged": [(class, mm)]}."""
+    T, intr, z = view["T"], view["intr"], view["table_z_mm"]
+    now = [d for d in dets if getattr(d, "mask", None) is not None and d.mask.any()]
+    before = [dict(b, i=i) for i, b in enumerate(before) if b["mask"].any()]
+    zone = None
+    if view.get("hides") and before:
+        zone = np.zeros(before[0]["mask"].shape, np.uint8)
+        poly = np.int32(np.round(np.clip(view["hides"], -4000, 4000)))
+        cv2.fillPoly(zone, [poly], 1)
+        u, v = np.clip(np.mean(view["hides"], 0), 0, [zone.shape[1] - 1, zone.shape[0] - 1])
+        grow = 2 * int(math.ceil(2.0 * HIDDEN_GROW_MM * _ppm(float(u), float(v), T, intr, z))) + 1      # (held up, it looks about twice as big)
+        zone = cv2.dilate(zone, np.ones((grow, grow), np.uint8)).astype(bool)
+        now = [d for d in now if (d.mask & zone).sum() < 0.6 * d.mask.sum() or any(_iou(d.mask, b["mask"]) >= 0.5 for b in before)]      # not the held tool itself
+    spots = [_middle(d.mask, T, intr, z) for d in now]
+    pairs = []
+    for b in before:
+        at = _middle(b["mask"], T, intr, z)
+        for j, d in enumerate(now):
+            mm = float(np.linalg.norm(at - spots[j]))
+            if d.class_name == b["class"] and (mm <= SAME_MM or (b["mask"] & d.mask).sum() >= 0.5 * b["mask"].sum()):
+                pairs.append((mm, b["i"], j))
+    match, used = {}, set()
+    for mm, i, j in sorted(pairs):
+        if i not in match and j not in used:
+            match[i] = (j, mm)
+            used.add(j)
+    out = {"clicked": False, "gone": [], "unseen": [], "nudged": []}
+    for b in before:
+        j, mm = match.get(b["i"], (None, 0.0))
+        if j is None:                                              # called something else now, but right there
+            j = next((k for k, d in enumerate(now) if k not in used and _iou(d.mask, b["mask"]) >= 0.5), None)
+            used.add(j)
+        if b["clicked"]:
+            out["clicked"] = j is not None and (_iou(now[j].mask, b["mask"]) >= 0.3 or (pixel is not None and covers(now[j], pixel[0], pixel[1], SPOT_PX)))
+        elif j is None:
+            hidden = zone is not None and (b["mask"] & ~zone).sum() < SEEN_SHARE * b["mask"].sum()
+            out["unseen" if hidden else "gone"].append(b["i"])
+        elif mm > NUDGED_MM:
+            out["nudged"].append((b["class"], round(mm)))
+    return out
 
 
 def found_at(dets, cls, xy_mm, T, intr, z):
@@ -243,11 +304,9 @@ class Cycle:
         pos = self.arm.gripper_view().get("pos")
         if pos is not None and pos >= CLOSED_EMPTY:
             return False, "The gripper is empty - the %s slipped out" % P.tool(job["name"]), P.BAD
-        dets = self._fresh_tools()
-        if dets is None:
-            return False, "Could not check the grasp - no picture from the tray", P.BAD
-        if still_there(dets, job["name"], job["pick_pixel"]):
-            return False, "Grasp not confirmed - the %s is still in the tray" % P.tool(job["name"]), P.BAD
+        bad = self._only_that_one(job, "the tray", "in the tray")
+        if bad:
+            return bad
         return True, "Holding %s - click a free spot" % P.tool(job["name"]), P.OK
 
     def _verify_tray_place(self, job):
@@ -272,17 +331,39 @@ class Cycle:
             time.sleep(0.05)
         return None
 
+    def _only_that_one(self, job, view, where):
+        """Is the clicked tool gone, and ONLY that one? -> None if so, else (False, sentence, kind)."""
+        before, gone, seen, end = job["view"].get("before"), None, None, time.time() + GONE_LOOK_S
+        while True:
+            dets = self._fresh_tools()
+            if dets is None:
+                return False, "Could not check the grasp - no picture from %s" % view, P.BAD
+            if not before:                                      # (nothing to compare with)
+                if still_there(dets, job["name"], job["pick_pixel"]):
+                    return False, "Grasp not confirmed - the %s is still %s" % (P.tool(job["name"]), where), P.BAD
+                return None
+            seen = compare(before, dets, job["view"], job["pick_pixel"])
+            if seen["clicked"]:
+                return False, "Grasp not confirmed - the %s is still %s" % (P.tool(job["name"]), where), P.BAD
+            gone = set(seen["gone"]) if gone is None else gone & set(seen["gone"])
+            if not gone or time.time() >= end or self.aborted():
+                break
+            time.sleep(0.1)
+        names = lambda ix: [before[i]["class"] for i in sorted(ix)]                                     # noqa: E731
+        self.arm._event("only_that_one", ok=not gone, gone=names(gone), not_judged=names(seen["unseen"]), nudged=seen["nudged"])
+        if gone:
+            return False, "Caught more than one - check the gripper", P.BAD
+        return None
+
     def _verify_pick(self, job):
         if self.arm.dry_run:
             return True, "" if job["place"] else "would pick the %s" % P.tool(job["name"]), P.OK
         pos = self.arm.gripper_view().get("pos")
         if pos is not None and pos >= CLOSED_EMPTY:
             return False, "The gripper is empty - the %s slipped out" % P.tool(job["name"]), P.BAD
-        dets = self._fresh_tools()
-        if dets is None:
-            return False, "Could not check the grasp - no picture from HOME", P.BAD
-        if still_there(dets, job["name"], job["pick_pixel"]):
-            return False, "Grasp not confirmed - the %s is still on the table" % P.tool(job["name"]), P.BAD
+        bad = self._only_that_one(job, "HOME", "on the table")
+        if bad:
+            return bad
         return True, "" if job["place"] else P.holding(job["name"]), P.OK
 
     def _verify_place(self, job):

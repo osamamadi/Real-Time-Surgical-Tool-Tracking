@@ -62,9 +62,8 @@ def inside_picture_tray(color, point):
 
 # -- picking and placing INSIDE the tray (robot script v12). All lengths in mm, base frame.
 NEIGHBOUR_MM = 2.0          # room kept to another tool
-PICK_ROOM_MM = 16.0         # the fingers open this much wider than the tool for a pick (8 mm each side) ...
-PUT_ROOM_MM = 14.0          # ... and this much wider than it was held, to let go
-MIN_OPEN_MM = 25.0
+PICK_ROOM_MM = 16.0         # v11's fixed rule (this much wider than the tool, at least MIN_OPEN_MM), kept ONLY for the before / after comparison of
+MIN_OPEN_MM = 25.0          # tools/finger_fit_report.py: how far the fingers open is decided by finger_fit.py
 G_WIDE, G_SHUT = 3.0, 230.0  # gripper positions: still fully open / the fingers meet (docs/V12_CONTRACT.md, section 4)
 
 
@@ -82,7 +81,7 @@ def area(script=SCRIPT):
 
 
 def opening(width_mm, room_mm, a):
-    """-> (gripper position 0..255, the opening in mm it gives) for a tool `width_mm` wide."""
+    """v11's rule -> (gripper position 0..255, the opening in mm it gives) for a tool `width_mm` wide."""
     mm = min(a["stroke"], max(MIN_OPEN_MM, (40.0 if width_mm is None else width_mm) + room_mm))
     wide, shut = a.get("g_wide", G_WIDE), a.get("g_shut", G_SHUT)
     g = 0 if mm >= a["stroke"] else max(0, int(math.floor(shut - mm * (shut - wide) / a["stroke"])))

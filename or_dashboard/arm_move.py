@@ -69,7 +69,9 @@ NEEDS_PUT = "-put"               # ... and this for PLACEAT
 NEEDS_DZ1 = "-dz1"               # ... and this for a grasp height below 3 mm: older scripts clamp it UP to 3 mm without refusing
 NEEDS_ROT = "-rot"               # ... and this for anything with a turned gripper
 NEEDS_CARRY = "-tray"            # ... this for going to TRAY while holding something ...
+NEEDS_OPEN = "-open1"            # ... this for opening the fingers only partly on the table (PICKG / PLACEATG) ...
 NEEDS_TRAY = "-tray2"            # ... and this for working in the tray (script v12: straight from TRAY, no HOME)
+from . import finger_fit as FF
 from . import grasp_height as GH
 from . import tray as TR
 from . import tray_path as TP
@@ -262,6 +264,10 @@ class StopChannel:
 
 
 # ------------------------------------------------------------------------------------------------------------------ the app
+def _deg_of(d):
+    return math.degrees(math.atan2(float(d[1]), float(d[0])))
+
+
 class ArmMove:
     def __init__(self, cam, capture, hand_eye_path, robot=None, stop_channel=None, log=print, log_path=None, clock=time.time,
                  countdown_s=COUNTDOWN_S, reach_path=None, tools=None, grasp_path=None, dry_run=True, grip_probe=None, tcp_err=None,
@@ -586,6 +592,7 @@ class ArmMove:
         refused, sentence = "", ""
         name = self.held_name
         ax = ring = None
+        fit = {}                                                   # finger_fit's answer: where between the other tools, and how far open
         if kind == "pick":
             name = det.class_name
             dz = self._dz(GH.for_class(name) if dz_mm in (None, "") else dz_mm)        # empty field = this tool's own height
@@ -601,14 +608,14 @@ class ArmMove:
             extra.update({"class": name, "score": round(float(det.score), 2), "dz_mm": dz, "dz_report": GH.resolve(dz, self._z_error())})
             if extra["dz_report"]["ambiguity"]:
                 warnings.append("grasp height %d mm: %s" % (dz, extra["dz_report"]["ambiguity"]))
+            axis_px = None
             plain = g                                            # the ordinary point: the fallback for a ring tool that is cut off
             if ring_tool:                                        # class-specific point, judged across the jaw line that WILL be used
-                axis_px = None
                 if ax["angle_deg"] is not None:                 # the SAME long axis as the orientation, drawn into this picture
                     p0 = G.table_points(cu, cv, T, intr, lim["table_z_mm"])[0]
                     a_ = math.radians(ax["angle_deg"])
                     axis_px = G.pixel_of(p0 + np.array([10.0 * math.cos(a_), 10.0 * math.sin(a_), 0.0]), T, intr) - np.array([cu, cv])
-                ring = GP.select(name, det.mask, getattr(f, "color", None), jpx, ppm, GP.obstacles_for(det, dets, ppm),
+                ring = GP.select(name, det.mask, getattr(f, "color", None), jpx, ppm, None,           # the other tools: finger_fit, at the real opening
                                  None if g is None else (g["u"], g["v"]), axis_px=axis_px)
                 extra.update(grasp_rule="grasp_point.select", grasp_quality=ring["quality"], grasp_debug=ring["debug"])
                 g = {"u": ring["u"], "v": ring["v"], "width_mm": ring["width_mm"]} if ring["ok"] else None
@@ -630,17 +637,24 @@ class ArmMove:
             if cut:                                              # a note, never a refusal (the user's choice, 28 Dec 2026)
                 extra["cut_note"] = "The %s is not fully in the picture - grabbing the part the camera sees" % P.tool(name)
                 warnings.append(extra["cut_note"])
-            if g is None:
-                u, v = cu, cv
-                if ring is not None:
-                    refused, sentence = ring["reject"], P.ring_refused(name, ring["reject"])
-                else:
-                    sentence = "No grasp point - turn the tool across the jaw line"
-                    refused = ("no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line"
-                               % (name, cfg["min_width_mm"], cfg["max_width_mm"]))
+            # how far open, and where along the tool, so that each finger passes beside it and nothing else is touched
+            fit = FF.fit_pick(name, shape, [d for d in dets if d is not det], T, intr, lim["table_z_mm"], _deg_of(jaw if turned_jaw is None else turned_jaw), g,
+                              color=getattr(f, "color", None), walls=area, keepout=TR.footprint(self._tray_file()),
+                              class_info={"tweezers": extra.get("tweezers"), "axis_px": axis_px, "cut": bool(cut)})
+            extra.update({k: fit.get(k) for k in ("g", "m", "opening_mm", "clearance_mm", "moved_along_mm", "shift_mm", "neighbour")})
+            u, v = (cu, cv) if fit["u"] is None else (fit["u"], fit["v"])
+            if not fit["ok"]:
+                refused, sentence = fit["reason"] or fit["sentence"], fit["sentence"]
+                if g is None and sentence == FF.NO_POINT:            # the class rules know better why
+                    if ring is not None:
+                        refused, sentence = ring["reject"], P.ring_refused(name, ring["reject"])
+                    else:
+                        sentence = "No grasp point - turn the tool across the jaw line"
+                        refused = ("no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line"
+                                   % (name, cfg["min_width_mm"], cfg["max_width_mm"]))
             else:
-                u, v = g["u"], g["v"]
-                extra["width_mm"] = round(g["width_mm"], 1)
+                width = fit["width_mm"] if fit["width_mm"] is not None or g is None else g["width_mm"]
+                extra["width_mm"] = None if width is None else round(width, 1)
                 angle, ratio = G.long_axis(det.mask, T, intr, lim["table_z_mm"], jaw)
                 extra["axis_deg"] = round(angle) if ratio >= G.ELONGATED else None
                 if ring is None and ratio >= G.ELONGATED and angle < G.ALONG_WARN_DEG:
@@ -652,10 +666,11 @@ class ArmMove:
                 refused, sentence = ("ring tool %s refused live: grasp.json jaw_axis_verified is false (the jaw line it was judged on is unchecked)" % name,
                                      "Jaw axis not checked yet - can't pick a ring tool")
         base, facts = self._target(u, v, T, intr, lim, det, f)
-        if ring is not None and ring.get("ok") and facts.get("from") == "table" and not refused:
+        if ring is not None and facts.get("from") == "table" and not refused:
             need = GP.HOLE_CLEAR_MM + TABLE_HOLE_EXTRA_MM
-            if (ring.get("hole_clear_mm") or 0.0) < need:
-                refused, sentence = ("no depth, and only %.1f mm from a ring hole (%.0f needed without depth)" % (ring["hole_clear_mm"], need),
+            clear = fit["hole_clear_mm"] if fit.get("hole_clear_mm") is not None else ring.get("hole_clear_mm") or 0.0      # (a moved point has its own)
+            if clear < need:
+                refused, sentence = ("no depth, and only %.1f mm from a ring hole (%.0f needed without depth)" % (clear, need),
                                      "No safe grasp without depth - move the %s" % P.tool(name))
         x_mm, y_mm = int(round(base[0])), int(round(base[1]))
         code = R.lookup(self.reach_map(), x_mm, y_mm)
@@ -740,11 +755,6 @@ class ArmMove:
                 extra["cut_note"] = "The wrist cannot turn that far here: handles at the %s" % ("BOTTOM" if turn else "TOP")
             if straight and not refused and turn_to:
                 self._ready_or_refuse(word, True)
-        if not tray and kind != "move" and not refused:          # the OPEN fingers beside the tray, turned as they will be
-            sizes = TR.area() or TR.FINGERS
-            pads_ = TR.pads((x_mm, y_mm), O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], turn_to if kind == "place" else rot), sizes["stroke"], sizes)
-            if TR.near_outline(pads_, TR.footprint(self._tray_file())):
-                refused, sentence = "the open fingers would come within 5 mm of the tray", "Too close to the tray for the fingers"
         hull = None                                                # the held tool exactly as it will lie
         if kind == "place" and held.get("shape"):
             turned_by = turn_to - held.get("rot", 0)
@@ -754,27 +764,42 @@ class ArmMove:
         if kind == "pick":                                       # how it will hang from the fingers (for the put-down preview)
             extra["shape"] = TR.shape_of(GP.largest_blob(det.mask), T, intr, lim["table_z_mm"], u, v)
             extra["heading_deg"] = TR.heading_deg(name, GP.largest_blob(det.mask), T, intr, lim["table_z_mm"], ring, extra.get("tweezers"))
-        fit = {}
-        if tray:
-            fit = self._tray_fit(kind, area, lim, intr, T, (x_mm, y_mm), turn_to, extra, held, cfg, det, dets, hull)
-            extra["g"] = fit["g"]
-            if not refused and fit["refused"]:
-                refused, sentence = fit["refused"], fit["sentence"]
+        jaw_deg = O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], turn_to)
+        if kind != "pick":
+            fit = self._room_below(kind, tray, area, (x_mm, y_mm), jaw_deg, held, dets, T, intr, lim["table_z_mm"])
+            extra.update(g=fit["g"], opening_mm=fit.get("opening_mm"), clearance_mm=fit.get("clearance_mm"))
+            if not refused and not fit["ok"]:
+                refused, sentence = fit["reason"] or fit["sentence"], fit["sentence"]
+        if tray and hull is not None and not refused:
+            if not TR.inside_area([hull], area):
+                refused, sentence = "the held tool would lie over the wall", "The tool would not fit there - too near the wall"
+            else:
+                other = TR.hit([hull], dets, T, intr, lim["table_z_mm"])
+                if other:
+                    refused, sentence = "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
         place = None
         if not tray and not refused and kind == "pick" and self.sequences:
-            place, refused, sentence = self._destination(lim, f, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, extra["dz_mm"], warnings)
+            place, refused, sentence = self._destination(lim, f, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, extra, warnings)
         if not refused and kind == "pick" and (rot or (place and place["turn"])):
             self._ready_or_refuse(word, True)
 
-        command = command_xy(x_mm, y_mm, word) if kind != "pick" else "PICK#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"])
-        if rot:
-            command += "%d#" % rot                             # PICK#x#y#dz#a#: the robot refuses a != 0 unless ROTATE_OK in its script
-        if kind == "place" and turn_to != held.get("rot", 0):
-            command += "%d#" % turn_to                         # without it the robot puts down the way it picked
+        # tray: always with the opening; table: PICKG / PLACEATG, or (an older script) the old commands, which open fully
+        partly = tray or kind == "move" or self._script_has(NEEDS_OPEN)
+        if kind == "pick" and not partly and not refused and fit["g"] != 0:
+            refused, sentence = "this robot script opens the fingers fully: there is only room for %.0f mm" % fit["opening_mm"], "The robot needs the new script - redeploy"
         if tray:
-            command = ("PICK#%d#%d#%d#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"], rot, fit["g"], 0) if kind == "pick" else
+            command = ("PICK#%d#%d#%d#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"], rot, fit["g"], fit["m"] or 0) if kind == "pick" else
                        "PLACEAT#%d#%d#%d#%d#" % (x_mm, y_mm, turn_to, fit["g"]) if kind == "place" else
                        "TDIP#%d#%d#%d#" % (x_mm, y_mm, turn_to))
+        elif kind != "move" and partly:
+            command = ("PICKG#%d#%d#%d#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"], rot, fit["g"], fit["m"] or 0) if kind == "pick" else
+                       "PLACEATG#%d#%d#%d#%d#" % (x_mm, y_mm, turn_to, fit["g"]))
+        else:
+            command = command_xy(x_mm, y_mm, word) if kind != "pick" else "PICK#%d#%d#%d#" % (x_mm, y_mm, extra["dz_mm"])
+            if rot:
+                command += "%d#" % rot                         # PICK#x#y#dz#a#: the robot refuses a != 0 unless ROTATE_OK in its script
+            if kind == "place" and turn_to != held.get("rot", 0):
+                command += "%d#" % turn_to                     # without it the robot puts down the way it picked
         along = any("ALONG" in w for w in warnings)
         draw = self._draw(kind, lim, intr, T, u, v, cfg, jaw_axis=cfg["jaw_axis"], turn=turn_to, orient=orient, ring=ring, held=held,
                           along=along, refused=bool(refused))
@@ -782,9 +807,10 @@ class ArmMove:
             draw["turn"] = "jaw axis not verified"
         if rotation and orient and orient.get("fingers_px") and not orient["applied"] and orient["reliable"]:
             draw["pads_desired"] = orient["fingers_px"]                # where the pads WOULD be with the turn; "pads" are where they will really be
-        if tray:                                                 # the fingers (and the held tool) as they will be, also when refused
-            draw["pads"], draw["held"] = fit["pads_px"], fit["held_px"]
-        elif hull is not None:
+        draw["pads"] = fit.get("pads_px") or []                  # the fingers at the REAL opening, also when refused: it shows why
+        if fit.get("moved_along_mm") or fit.get("shift_mm"):
+            draw["contacts"] = []                                # (they belong to the point before it was moved)
+        if hull is not None:
             draw["held"] = TR.pixels(hull, T, intr, lim["table_z_mm"])
         tw_ = extra.get("tweezers")
         if tw_ and tw_.get("ok"):
@@ -797,15 +823,18 @@ class ArmMove:
         with self.lock:
             if self.stops != stops:                               # STOP while this was being worked out: it must not start a countdown
                 raise ArmError("stopped")
+            before = [{"class": d.class_name, "mask": d.mask, "clicked": d is det} for d in dets if getattr(d, "mask", None) is not None]
+            hides = self._hides(f, T, intr, lim, extra, rot, now_turn) if kind == "pick" else None
             plan = dict(extra, tray=tray, path=path, flip=bool(turn) and kind == "place", token=secrets.token_hex(8), pixel=[round(float(u), 1), round(float(v), 1)], source=source,
                         x_mm=x_mm, y_mm=y_mm, depth=facts, command=command, name=name, label=label,
                         jaw_axis=cfg["jaw_axis"], jaw_px=draw["jaw"], place=place,
-                        orient=orient, rotation=rotation, rot_deg=rot, turn_deg=turn_to, draw=draw, view={"T": T, "intr": intr, "table_z_mm": lim["table_z_mm"]},
+                        orient=orient, rotation=rotation, rot_deg=rot, turn_deg=turn_to, draw=draw, view={"T": T, "intr": intr, "table_z_mm": lim["table_z_mm"], "before": before, "hides": hides},
                         created=now, not_before=now + self.countdown_s, expires=now + PLAN_TTL_S, countdown_s=self.countdown_s,
                         allowed=not refused, refused=refused, reach={2: "ok", 1: "lower", 0: "no"}.get(code), warnings=warnings)
             self._event("plan", kind=kind, cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
                         command=command, allowed=not refused, refused=refused, reach=plan["reach"], warnings=warnings, depth=facts,
-                        rot_deg=rot, turn_deg=turn_to, path=path, quality=plan.get("grasp_quality"), place=None if place is None else place["command"])
+                        rot_deg=rot, turn_deg=turn_to, path=path, opening_mm=extra.get("opening_mm"), clearance_mm=extra.get("clearance_mm"), moved_along_mm=extra.get("moved_along_mm"),
+                        shift_mm=extra.get("shift_mm"), quality=plan.get("grasp_quality"), place=None if place is None else place["command"])
             if refused:
                 self._say(sentence, P.WARN)
             else:
@@ -837,7 +866,7 @@ class ArmMove:
             return "the mask touches the %s border: the tool is cut off" % ("training crop's" if crop else "picture's")
         return ""
 
-    def _destination(self, lim, frame, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, dz, warnings):
+    def _destination(self, lim, frame, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, extra, warnings):
         """The put-down that follows this pick, checked BEFORE anything moves (never pick up what cannot be put down).
         -> (place or None, refused detail or "", sentence)."""
         slots, err = self.destinations()
@@ -845,7 +874,7 @@ class ArmMove:
             warnings.append(err)
         if name not in slots:
             return None, "", ""
-        z = lim["table_z_mm"]
+        z, dz = lim["table_z_mm"], extra["dz_mm"]
         others = [d for d in dets if d is not det]
         slot = CY.free_slot(slots[name], others, T, intr, z)
         if slot is None:
@@ -877,13 +906,19 @@ class ArmMove:
         if not r["ok"]:
             return None, "destination: " + r["why"], "Can't reach the destination turned like that" if turn else "The destination is out of reach"
         lies = None if tool_deg is None else CY.final_axis(tool_deg, rot, turn)
-        command = "PLACEAT#%d#%d#" % (x, y) + ("%d#" % turn if turn != rot else "")
+        fit = self._room_below("place", False, None, (x, y), O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], turn), {"width_mm": extra.get("width_mm"), "pos": None}, others, T, intr, z)
+        if not fit["ok"]:
+            return None, "destination: " + (fit["reason"] or fit["sentence"]), "No room for the fingers at the destination"
+        if self._script_has(NEEDS_OPEN):
+            command = "PLACEATG#%d#%d#%d#%d#" % (x, y, turn, fit["g"])
+        else:
+            command = "PLACEAT#%d#%d#" % (x, y) + ("%d#" % turn if turn != rot else "")
         u, v = G.pixel_of([x, y, z], T, intr)
         length = (orient or {}).get("length_mm") or 60.0
         return {"x_mm": x, "y_mm": y, "turn": turn, "command": command, "axis_deg": lies if want is not None and ocfg["rotate"] else None,
                 "sorted": True, "pixel": [round(float(u), 1), round(float(v), 1)],
                 "axis_px": None if lies is None else O._line_px((x, y), lies, max(length, 30.0), T, intr, z),
-                "info": {"x_mm": x, "y_mm": y, "name": name, "class": name, "turn_deg": turn}}, "", ""
+                "info": {"x_mm": x, "y_mm": y, "name": name, "class": name, "turn_deg": turn, "g": fit["g"]}}, "", ""
 
     @staticmethod
     def _joints(frame):
@@ -891,34 +926,46 @@ class ArmMove:
         q = getattr(frame, "q", None)
         return None if q is None or len(q) != 6 else list(q)
 
-    def _tray_fit(self, kind, a, lim, intr, T, xy, turn, extra, held, cfg, det, dets, hull):
-        """In the tray: how far the fingers open, and whether they (and a held tool) stay off the walls and the other tools."""
-        z = lim["table_z_mm"]
-        if kind == "pick":
-            g, opened = TR.opening(extra.get("width_mm"), TR.PICK_ROOM_MM, a)
-        elif kind == "place":
-            g, opened = TR.opening(held.get("width_mm"), TR.PUT_ROOM_MM, a)
-        else:
-            grip = self.gripper_view().get("pos")
-            g = 0 if grip is None else int(grip)
-            opened = TR.open_at(g, a)
-        polys = TR.pads(xy, O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], turn), opened, a)
-        others = [d for d in dets if d is not det]
-        refused = sentence = ""
-        if not TR.inside_area(polys, a):
-            refused, sentence = "the fingers would not stay inside the tray floor", "The fingers would hit the tray wall"
-        elif hull is not None and not TR.inside_area([hull], a):
-            refused, sentence = "the held tool would lie over the wall", "The tool would not fit there - too near the wall"
-        else:
-            other = TR.hit(polys, others, T, intr, z)
-            if other:
-                refused, sentence = "the fingers would touch the " + other, "The fingers would hit the %s" % P.tool(other)
-            elif hull is not None:
-                other = TR.hit([hull], others, T, intr, z)
-                if other:
-                    refused, sentence = "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
-        return {"g": g, "refused": refused, "sentence": sentence, "pads_px": [TR.pixels(q, T, intr, z) for q in polys],
-                "held_px": None if hull is None else TR.pixels(hull, T, intr, z)}
+    def _room_below(self, kind, tray, area, xy, jaw_deg, held, dets, T, intr, z):
+        """The fingers over a put-down spot (or the empty test): how far to open there, and is there room. -> finger_fit's dict."""
+        edge = TR.footprint(self._tray_file())
+        partly = tray or self._script_has(NEEDS_OPEN)
+        if kind == "place" and partly:
+            pos = held["pos"] if "pos" in held else None if self.dry_run else self.gripper_view().get("pos")
+            return FF.fit_release(xy, held.get("width_mm"), pos, dets, T, intr, z, jaw_deg, walls=area, keepout=edge)
+        a = area or TR.area() or TR.FINGERS                        # the empty test: the fingers as they are; an older script lets go fully open
+        pos = self.gripper_view().get("pos") if tray else 0
+        opened = TR.open_at(0 if pos is None else int(pos), a) if tray else a["stroke"]
+        polys = TR.pads(xy, jaw_deg, opened, a)
+        out = {"ok": True, "g": 0 if pos is None else int(pos), "m": 0, "opening_mm": round(opened, 1), "clearance_mm": None, "reason": "", "sentence": "",
+               "pads_px": [TR.pixels(q, T, intr, z) for q in polys]}
+        if kind == "move" and not tray:
+            return dict(out, pads_px=[])                            # above the table only
+        if tray and not TR.inside_area(polys, a):
+            return dict(out, ok=False, reason="the fingers would not stay inside the tray floor", sentence=FF.WALL)
+        if not tray and TR.near_outline(polys, edge):
+            return dict(out, ok=False, reason="the open fingers would come within 5 mm of the tray", sentence=FF.EDGE)
+        other = TR.hit(polys, dets, T, intr, z)
+        if other:
+            return dict(out, ok=False, reason="the fingers would touch the " + other, sentence="The fingers would hit the %s" % P.tool(other))
+        return out
+
+    def _hides(self, frame, T, intr, lim, extra, rot, look_turn):
+        """The part of the picture the picked tool will hide when the arm looks again from here (HOME / TRAY), hanging from the closed fingers
+        as it was gripped: a pixel polygon, or None. What lies under it cannot be judged by eye (cycle.compare)."""
+        off = getattr(frame, "tcp_offset", None)
+        if off is None or not extra.get("shape"):
+            return None
+        tcp = frame.flange[:3, :3] @ (np.array(off[:3], float) * 1000.0) + frame.flange[:3, 3]
+        a = math.radians(look_turn)
+        ex, ey = self.tcp_err_mm
+        xy = (tcp[0] - (ex - math.cos(a) * ex + math.sin(a) * ey), tcp[1] - (ey - math.sin(a) * ex - math.cos(a) * ey))      # the jaws' real centre
+        z = tcp[2] - (extra.get("dz_mm") or 0)
+        pts = TR.turned(extra["shape"], xy, look_turn - rot)
+        cam = [T[:3, :3].T @ (np.array([p[0], p[1], z]) - T[:3, 3]) for p in pts]
+        if min(c[2] for c in cam) < 50.0:
+            return None
+        return TR.pixels(pts, T, intr, z)
 
     def _path_check(self, lim, frame, ocfg, kind, xy_mm, turn_from, turn_to, dz_mm):
         """The FINAL grasp / put-down position with its final orientation, along the whole path the robot takes, from the LIVE joints
@@ -1239,6 +1286,9 @@ class ArmMove:
                     rot = m(r"\brot=(-?\d+)", reply)                      # the robot's own word for how it is turned
                     self.held_info = {"rot": int(rot) if rot else 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm"),
                                       "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg")}
+                    pos = m(r"\bpos=(\d+)", reply)
+                    if pos:
+                        self.held_info["pos"] = int(pos)
                 elif not self.held:
                     self.held_info = {}
                 self._gripper_reading(reply)
