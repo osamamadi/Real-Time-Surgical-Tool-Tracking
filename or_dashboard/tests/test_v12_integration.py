@@ -2,12 +2,15 @@
 joints, refusals included; (2) clicks through the real RobotLink, STOP channel, RTDE client and ArmMove into that script, W3_BACK on as shipped.
 A passing fake robot is not proof (docs/V12_CONTRACT.md)."""
 import math
+import os
 import re
+import tempfile
 import time
 import unittest
 
 import numpy as np
 
+from or_dashboard import arm_move as AM
 from or_dashboard import grasp_orientation as O
 from or_dashboard import tray as TR
 from or_dashboard import tray_path as TP
@@ -154,6 +157,116 @@ class WholeDay(_Lab):
         self.assertNotIn("warning", r)                                          # 71 deg, no full turn
         self.assertTrue(wait_until(lambda: not self.arm.busy(), 60.0))
         self.assertAlmostEqual(math.degrees(self.robot.joints()[5]), -74.58, delta=0.05)
+
+
+class TrayToTable(_Lab):
+    """The page's default since 29 Dec 2026: click a tool in the tray, click where it goes on the table; everything else happens by itself."""
+    day, words, click, go = WholeDay.day, WholeDay.words, WholeDay.click, WholeDay.go
+
+    def start(self, tools, **kw):
+        self.day(tools, **kw)
+        self.arm.direction = AM.TO_TABLE
+        self.assertEqual(self.status(), "Press Tray to start")
+        self.assertEqual(self.robot.moves, [], "the arm moved by itself")
+        self.arm.tray()
+        self.assertTrue(wait_until(lambda: not self.arm.busy(), 60.0))
+        self.wait_still()
+
+    def sent(self):
+        return [w.split("#")[0] for w in self.words()]
+
+    def pick(self, tool, along=None):
+        L = F.F_length(tool.cls)
+        self.go(self.click(tool.base(L / 2.0 if along is None else along), TABLE + 4))
+
+    def test_three_tools_one_after_the_other_with_a_miss(self):
+        tools = [F.Tool("stick", -380.0, -95.0, 92.0), F.Tool("tweezers", -290.0, -95.0, 88.0), F.Tool("scissors", -210.0, -95.0, 100.0)]
+        self.start(tools)
+        self.assertEqual(self.status(), "Click a tool in the tray")
+        with self.assertRaises(AM.ArmError):                                        # an empty spot: no test descent in this direction
+            self.arm.plan(*self.pixel((-335.0, -95.0)))
+        p = self.click(tools[0].base(75.0), TABLE + 4)                              # one miss first: the tool is gone when the fingers get there
+        self.cam.tools = tools[1:]
+        self.go(p)
+        self.assertEqual(self.status(), "Missed - click a tool again")
+        self.assertTrue(self.arm.at_tray() and not self.arm.held)
+        self.assertEqual(self.sent(), ["VIEW", "PICK"])
+        self.cam.tools = list(tools)
+        for tool, spot in zip(tools, ((-300.0, 85.0), (-300.0, 150.0), (-300.0, 215.0))):
+            n = len(self.sent())
+            self.pick(tool)
+            self.assertTrue(self.arm.held, (self.arm.cycle.result, self.robot.sent[-3:]))
+            self.assertEqual(self.sent()[n:], ["PICK", "HOME"])
+            self.wait_still()
+            self.assertEqual(self.status(), "Holding %s - click where to put it" % tool.cls)
+            self.go(self.click(spot))
+            self.assertTrue(self.arm.cycle.result["ok"], self.arm.cycle.result)
+            self.assertEqual(self.sent()[n:], ["PICK", "HOME", "PLACEATG", "HOME", "VIEW"])
+            self.assertTrue(self.arm.at_tray() and not self.arm.held)
+            put = [t for t in self.cam.tools if t.cls == tool.cls][0]
+            self.assertLess(min(np.linalg.norm(put.base(s) - np.array(spot)) for s in np.arange(0.0, F.F_length(tool.cls), 1.0)), 8.0)
+            up = TR.up_deg(self.arm.limits()[0]["T"], dict(self.cam.intr), TABLE)
+            self.assertLess(abs((put.deg - up + 90.0) % 180.0 - 90.0), 4.0, "not straight: %.1f" % put.deg)
+            self.wait_still()
+        self.assertTrue(wait_until(lambda: self.arm.status()["text"] == "Tray is empty - done", 5.0), self.arm.status())
+
+    def test_stop_while_holding_ends_it_and_the_tool_can_go_back(self):
+        tool = F.Tool("stick", -290.0, -95.0, 92.0)
+        self.start([tool], step_s=0.05)
+        p = self.click(tool.base(75.0), TABLE + 4)
+        time.sleep(self.arm.countdown_s + 0.02)
+        self.arm.go(p["token"])
+        self.assertTrue(wait_until(lambda: self.sent()[-1] == "HOME" and self.arm.moving is not None and self.arm.moving.get("started"), 60.0))
+        time.sleep(0.12)
+        self.assertTrue(self.arm.stop()["sent"])
+        self.assertTrue(wait_until(lambda: not self.arm.busy(), 20.0))
+        self.assertEqual(self.robot.runtime_error, "")
+        n = len(self.words())
+        time.sleep(1.0)
+        self.assertEqual(len(self.words()), n, "something went on after STOP")
+        self.assertTrue(self.arm.held)
+        self.assertRegex(self.status(), "^Stopped - Holding stick - press Home$")
+        with self.assertRaises(AM.ArmError):
+            self.arm.set_direction(AM.TO_TRAY)
+        self.arm.home()
+        self.assertTrue(wait_until(lambda: not self.arm.busy(), 60.0))
+        self.arm.tray()                                                             # changed my mind: back into the tray
+        self.assertTrue(wait_until(lambda: not self.arm.busy(), 60.0))
+        self.wait_still()
+        self.assertEqual(self.status(), "Holding stick - press Home, or click in the tray to put it back")
+        n = len(self.sent())
+        self.go(self.click((-290.0, -95.0), TABLE + 8))
+        self.assertEqual(self.sent()[n:], ["PLACEAT"])
+        self.assertTrue(self.arm.at_tray() and not self.arm.held)
+
+    def test_not_seen_on_the_table_stops_at_home(self):
+        tool = F.Tool("stick", -290.0, -95.0, 92.0)
+        self.start([tool])
+        self.pick(tool)
+        p = self.click((-300.0, 150.0))
+        self.robot.gripper.held = None                                             # lost on the way: it never appears on the table
+        self.go(p)
+        self.assertEqual(self.sent()[-2:], ["PLACEATG", "HOME"])
+        self.assertRegex(self.status(), "not seen")
+
+    def test_not_on_another_tool_nor_on_the_tray(self):
+        tool, other = F.Tool("stick", -290.0, -95.0, 92.0), F.Tool("tweezers", -200.0, 150.0, 90.0)
+        self.start([tool, other])
+        self.pick(tool)
+        self.wait_still()
+        self.assertRegex(self.arm.plan(*self.pixel((-275.0, 150.0)))["refused"], "lie on the tweezers")
+        self.assertRegex(self.arm.plan(*self.pixel((-300.0, 42.0)))["refused"], "tray")
+
+
+class Switch(unittest.TestCase):
+    def test_it_is_remembered_and_the_default_is_tray_to_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "arm_direction.json")
+            self.assertEqual(AM.ArmMove._load_direction(path), AM.TO_TABLE)
+            for text, want in (('{"direction": "table_to_tray"}', AM.TO_TRAY), ("broken", AM.TO_TABLE), ('{"direction": "x"}', AM.TO_TABLE)):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                self.assertEqual(AM.ArmMove._load_direction(path), want)
 
 
 del _Lab

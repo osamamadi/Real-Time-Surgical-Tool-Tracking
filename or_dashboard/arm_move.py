@@ -59,6 +59,8 @@ STOP_PORT = 50008
 COUNTDOWN_S = 2.0                # the target is shown this long (STOP cancels) before anything is sent
 TURN_STEP_DEG, TURN_MAX_DEG = 5, 90      # the round box: how the fingers are turned when there is no room the way they stand
 OVER_HOME = "Too far out to go straight to the tray - goes over Home"
+TO_TABLE, TO_TRAY = "tray_to_table", "table_to_tray"      # which way the tools go: the switch on the page (cycle.py)
+EMPTY_S = 1.5                    # no tool seen in the tray for this long = "Tray is empty"
 HOME_WARN_S = 5.0                # the countdown before a HOME that turns wrist 3 a whole turn
 PLAN_TTL_S = 30.0                # a plan nobody confirmed is forgotten after this
 FRESH_S = 2.0                    # camera alive = the newest still picture is younger than this
@@ -290,8 +292,10 @@ def name_of(det, held):
 class ArmMove:
     def __init__(self, cam, capture, hand_eye_path, robot=None, stop_channel=None, log=print, log_path=None, clock=time.time,
                  countdown_s=COUNTDOWN_S, reach_path=None, tools=None, grasp_path=None, dry_run=True, grip_probe=None, tcp_err=None,
-                 sequences=False, destinations_path=None, fresh_tools=None, crop_of=None, classes=()):
-        """cam: the still-gated camera (camera/still_gate.py). robot: RobotLink or None. stop_channel: StopChannel or None.
+                 sequences=False, destinations_path=None, fresh_tools=None, crop_of=None, classes=(),
+                 direction_path=None):
+        """direction_path: the file that remembers the switch "Tray -> Table" (the page's default) / "Table -> Tray"; None: the latter, not remembered.
+        cam: the still-gated camera (camera/still_gate.py). robot: RobotLink or None. stop_channel: StopChannel or None.
         tools: () -> the detections of the CURRENT view, with their masks. grip_probe: () -> GripperProbe.state() or None.
         dry_run: True unless the caller asks for a live arm. tcp_err: (x, y) m, None = the robot script's TCP_ERR_X / _Y.
         sequences: fixed capture-pose mode - a click runs a whole cycle that ends at HOME (cycle.py). destinations_path: destinations.json.
@@ -316,6 +320,8 @@ class ArmMove:
         self.sequences, self.crop_of, self.classes = bool(sequences), crop_of, tuple(classes)
         self.destinations_path = destinations_path or os.path.join(os.path.dirname(hand_eye_path), "destinations.json")
         self._fresh = fresh_tools
+        self.direction_path, self.direction = direction_path, self._load_direction(direction_path)
+        self._empty_since = None                          # since when no tool is seen in the tray
         self.pending = None                               # a table pick that went straight to TRAY: its table picture, still to be looked at from HOME
         self.home_warning = None                          # HOME would turn wrist 3 a whole turn: said first, sent only after the countdown
         self.stops = 0                            # STOP presses: a cycle never sends another command after one
@@ -326,6 +332,41 @@ class ArmMove:
         self.dry_closed = False
         self.gripping = None                      # "GRIP" / "RELEASE" while it runs
         self.msg = None                           # (text, kind, time): the status line's latest message
+
+    # -- the direction switch
+    @staticmethod
+    def _load_direction(path):
+        if not path:
+            return TO_TRAY
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return TO_TRAY if json.load(f).get("direction") == TO_TRAY else TO_TABLE
+        except (OSError, ValueError, AttributeError):
+            return TO_TABLE
+
+    def out(self):
+        """True: the tools go from the tray to the table."""
+        return self.sequences and self.direction == TO_TABLE
+
+    def set_direction(self, direction):
+        """The switch on the page. Not while the arm moves or holds a tool."""
+        if direction not in (TO_TABLE, TO_TRAY):
+            raise ArmError("only %s and %s" % (TO_TABLE, TO_TRAY))
+        with self.lock:
+            if self.busy():
+                raise ArmError("the arm or the gripper is moving")
+            if self.holding():
+                self._refuse("Put the tool down first", "the direction cannot be changed while a tool is held")
+            self.plan_ = self.msg = None
+            self.direction = direction
+            if self.direction_path:
+                try:
+                    with open(self.direction_path, "w", encoding="utf-8") as f:
+                        json.dump({"direction": direction}, f)
+                except OSError as e:
+                    self.log("arm: the direction is not remembered (%s)" % e)
+            self._event("direction", direction=direction)
+            return {"direction": direction}
 
     # -- helpers
     def _event(self, event, **kw):
@@ -582,6 +623,11 @@ class ArmMove:
         if det is not None and self.holding():
             self._refuse("Hand is full", "a tool was clicked while holding one")
         kind = "pick" if det is not None else ("place" if self.holding() else "move")
+        if self.out() and kind != "place":                          # tray -> table: tools are picked in the tray only, and no empty tests
+            if not tray:
+                self._refuse("Press Tray to start", "direction tray -> table: nothing is picked from the table")
+            if kind == "move":
+                self._refuse("Click a tool in the tray", "direction tray -> table: an empty spot was clicked with empty fingers")
         word = {"pick": "PICK", "place": "PLACEAT", "move": "TDIP" if tray else "MOVEABOVE"}[kind]
         held = dict(self._held()) if kind == "place" else {}
         self._ready_or_refuse(word, bool(held.get("rot")))
@@ -610,6 +656,8 @@ class ArmMove:
                 jaw = _turned(jaw, base_turn)
         except ValueError as e:
             self._refuse("Gripper setting is wrong - see the log", str(e), P.BAD)
+        if self.out() and kind == "place":                          # the held tool itself may hang into the picture: it is no obstacle
+            dets = self._not_the_held_one(dets, f, T, intr, lim, held, now_turn if tray else arm_turn)
         extra = {"kind": kind}
         warnings = [e for e in (cfg_err, ocfg_err) if e]
         rotate_file = bool(ocfg["rotate"])                         # what orientation.json says (the gate report shows it even when verification overrides it)
@@ -787,6 +835,12 @@ class ArmMove:
                 other = TR.hit([hull_], dets, T, intr, lim["table_z_mm"])
                 if other:
                     return fit_, hull_, "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
+            if self.out() and not tray and hull_ is not None:         # laid out on the table: not on another tool, not on the tray's rim
+                if TR.near_outline([hull_], TR.footprint(self._tray_file())):
+                    return fit_, hull_, "the held tool would come within 5 mm of the tray", "The tool would hit the tray - click further away"
+                other = TR.hit([hull_], dets, T, intr, lim["table_z_mm"])
+                if other:
+                    return fit_, hull_, "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
             return fit_, hull_, "", ""
         if kind != "pick":
             tried = [first] if not boxed or kind == "move" else [[t] for t in first]
@@ -959,7 +1013,11 @@ class ArmMove:
                         continue
                     r["travel"]["carry"] = round(abs(way["w3_turn_deg"]) if r["via"] == "tray" else abs(w3 - home[5]) + abs(home[5] - math.degrees(q_tray[5])), 1)
             put_ok = True
-            if to_tray:                                            # the put-down it will need (its spot is not known yet: the middle of the tray)
+            if to_tray and tray and self.out():                    # ... on the TABLE, from HOME
+                turned = self._table_put(dict(lim, table_z_mm=table_z), t, name, heading, jaw_ref, put_dz, j_limit) if ocfg["rotate"] else 0.0
+                put_ok = turned is not None
+                r["travel"]["place"] = round(turned or 0.0, 1)
+            elif to_tray:                                            # the put-down it will need (its spot is not known yet: the middle of the tray)
                 a = TR.area()
                 turn = int(round(TP.turn_deg(q_tray, lim["ref_rotvec"]) if up is None else TR.wrap180(up - TR.lies_deg(jaw_ref, t, heading) + t)))
                 put = TP.check(q_tray, lim["ref_rotvec"], ((a["x_lo"] + a["x_hi"]) / 2, (a["y_lo"] + a["y_hi"]) / 2), turn, lim["table_z_mm"] - (a["floor"] if tray else 0),
@@ -1004,7 +1062,7 @@ class ArmMove:
             refused, sentence = self._path_check(lim, frame, ocfg, kind, xy_mm, arm_turn, first[0], dz_mm)
             return first[0], None, {}, refused, sentence
         failed = None
-        for ends in (first, second):
+        for ends in (first,) if self.out() and second else (first, second):       # tray -> table: the handles are never turned round silently
             good = []
             for t in dict.fromkeys(w + k for w in ends for k in ((0, -360, 360) if second else (0,)) if abs(w + k) <= ROT_PUT_MAX):
                 turning = bool(arm_turn or t)
@@ -1017,7 +1075,32 @@ class ArmMove:
             if good:
                 total, t, r = min(good, key=lambda k: k[0])
                 return t, None, {"place": r["wound_deg"], "back": r["wound_back_deg"], "total": round(total, 1)}, "", ""
+        if self.out() and second:
+            return failed[0], None, {}, failed[1], "The arm can't put it straight there - click another spot or %s Flip 180" % ("switch off" if flipped else "try")
         return failed[0], None, {}, failed[1], failed[2]
+
+    def _not_the_held_one(self, dets, frame, T, intr, lim, held, look_turn):
+        """The detections without the held tool, which hangs into the picture near its lower edge: same class, and mostly where it must be."""
+        hides = self._hides(frame, T, intr, lim, dict(held, dz_mm=held.get("dz")), held.get("rot", 0), look_turn)
+        with_mask = next((d for d in dets if getattr(d, "mask", None) is not None), None)
+        if hides is None or with_mask is None:
+            return dets
+        zone = CY.hidden_zone(hides, with_mask.mask.shape, T, intr, lim["table_z_mm"])
+        return [d for d in dets if d.class_name != self.held_name or getattr(d, "mask", None) is None or (d.mask & zone).sum() < 0.6 * d.mask.sum()]
+
+    def _table_put(self, lim, t, name, heading, jaw_ref, put_dz, j_limit):
+        """Tray -> table: what wrist 3 turns to put a tool picked with the turn t down straight, handles at the bottom, from HOME, and back. Its
+        spot is not known yet: the middle of the free table. -> deg or None (cannot be done there)."""
+        b, edge = lim["box_mm"], TR.footprint(self._tray_file())
+        y_lo = b["y_lo"] if edge is None else max(b["y_lo"], float(edge[:, 1].max()))
+        spot = ((b["x_lo"] + b["x_hi"]) / 2.0, (y_lo + b["y_hi"]) / 2.0)
+        if name == "round box":
+            return 0.0
+        intr = {"fx": 600.0, "fy": 600.0, "ppx": 320.0, "ppy": 240.0}
+        want = int(round(TR.wrap180(TR.up_deg(lim["T"], intr, lim["table_z_mm"]) - TR.lies_deg(jaw_ref, t, heading) + t)))
+        ways = [O.wrist_path([math.radians(v) for v in self.home_deg()], lim["ref_rotvec"], spot, lim["table_z_mm"], put_dz, w, j_limit, back=bool(w),
+                             tcp_err_mm=self.tcp_err_mm) for w in (want, want - 360, want + 360) if abs(w) <= ROT_PUT_MAX]
+        return min((r["wound_deg"] + r["wound_back_deg"] for r in ways if r["ok"]), default=None)
 
     def _cut_off(self, mask, frame, w, h):
         """"" or why the mask is truncated (touching the picture's border, or the training crop the detector saw)."""
@@ -1255,7 +1338,7 @@ class ArmMove:
             if not self.has_tray():
                 self._refuse("The robot needs the new script - redeploy", "the robot script cannot work in the tray from the TRAY pose", P.BAD)
             if p["kind"] == "pick":
-                steps, job = ["pick", "verify_tray_pick"], {"pick": (p["command"], info), "place": None, "pick_pixel": p["pixel"]}
+                steps, job = ["pick", "verify_tray_pick"] + (["home"] if self.out() else []), {"pick": (p["command"], info), "place": None, "pick_pixel": p["pixel"]}
             elif p["kind"] == "place":
                 steps = ["place", "verify_tray_place"]
                 job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
@@ -1272,9 +1355,9 @@ class ArmMove:
                 steps.append("tray")                            # then to the tray, holding it: click there to put it down
             self.cycle.forget(p["pixel"])                       # (this one is taken on purpose: an older table picture must not miss it)
         else:                                                   # holding: the person clicked where it goes
-            steps = ["place", "home", "verify_place"]
+            steps = ["place", "home", "verify_place"] + (["tray"] if self.out() else [])       # tray -> table: back for the next tool
             job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
-        job.update(steps=steps, name=p["name"], view=p["view"], tray=bool(p.get("tray")))
+        job.update(steps=steps, name=p["name"], view=p["view"], tray=bool(p.get("tray")), out=self.out())
         self.plan_ = None
         self.cycle.start(job, stops)
         return {"sent": not self.dry_run, "dry_run": self.dry_run, "command": p["command"], "cycle": steps}
@@ -1570,7 +1653,7 @@ class ArmMove:
         key, T, intr, lim = k
         if self._shade[0] != key:
             w, h = int(intr.get("width") or 640), int(intr.get("height") or 480)
-            red = V.shade(T, intr, lim["table_z_mm"], lim["box_mm"], self.reach_map(), width=w, height=h)
+            red = [] if self.at_tray() else V.shade(T, intr, lim["table_z_mm"], lim["box_mm"], self.reach_map(), width=w, height=h)      # (the TABLE's reach)
             self._shade = (key, {"available": True, "key": key, "red": red, "no_depth": [0, 0, C.NO_DEPTH_LEFT_PX, h]})
         return self._shade[1]
 
@@ -1592,8 +1675,11 @@ class ArmMove:
             return line(P.doing(self.gripping), P.BUSY)
         if p and now < p["not_before"] + 3.0:
             return line(p["label"], P.BUSY)
-        if self.msg and now - self.msg[2] < (MSG_OK_S if self.msg[1] == P.OK else MSG_BAD_S):
-            return line(self.msg[0], self.msg[1])
+        if self.msg and not (self.out() and self.msg[1] == P.OK and not self.dry_run) and now - self.msg[2] < (MSG_OK_S if self.msg[1] == P.OK else MSG_BAD_S):
+            text = self.msg[0]
+            if self.out() and text == "Stopped":                  # nothing goes on by itself: say what the person does now
+                text += " - " + self._next_step(self.cam.status(), now)[0]
+            return line(text, self.msg[1])
         lim, _err = self.limits()
         if lim is None:
             return line("Not calibrated - see the log", P.BAD)
@@ -1604,6 +1690,8 @@ class ArmMove:
         st = self.cam.status()
         if not st["have_pose"]:
             return line("No robot position", P.BAD)
+        if self.out():
+            return line(*self._next_step(st, now))
         if st["still"] and self.at_tray():
             return line("Holding %s - click a free spot in the tray" % P.tool(self.held_name) if self.holding() else "At the tray - click a tool", P.OK)
         if st["still"] and not st.get("at_pose", True):
@@ -1611,6 +1699,34 @@ class ArmMove:
         if self.holding():
             return line("Holding %s" % P.tool(self.held_name), P.OK)
         return line("Ready", P.OK)
+
+    def _lies_in_tray(self, det):
+        """False for a tool beside the tray that the picture shows too (its middle is off the tray)."""
+        lim, f, m = self.limits()[0], self.cam.newest(), getattr(det, "mask", None)
+        edge = TR.footprint(self._tray_file())
+        if m is None or not m.any() or edge is None or lim is None or f is None or getattr(f, "flange", None) is None:
+            return True
+        ys, xs = m.nonzero()
+        at = G.table_points(float(xs.mean()), float(ys.mean()), self._true_view(lim, f, f.flange @ lim["T_fc"]), dict(f.intr), lim["table_z_mm"])[0]
+        return TR.in_tray(at[0], at[1], edge, 0.0)
+
+    def _next_step(self, st, now):
+        """Tray -> table: what the person does next. -> (text, kind)"""
+        tool, tray = P.tool(self.held_name), self.at_tray()
+        if not st["still"]:
+            return "Wait - the arm is moving", P.BUSY
+        if self.holding():
+            if tray:
+                return "Holding %s - press Home, or click in the tray to put it back" % tool, P.OK
+            return ("Holding %s - click where to put it" % tool, P.OK) if st.get("at_pose", True) else ("Holding %s - press Home" % tool, P.WARN)
+        if not tray:
+            return ("Press Tray to start", P.OK) if st.get("at_pose", True) else ("Press Home first", P.WARN)
+        dets = self.fresh_tools()
+        if dets is None or any(self._lies_in_tray(d) for d in dets):
+            self._empty_since = None
+            return "Click a tool in the tray", P.OK
+        self._empty_since = self._empty_since or now
+        return ("Tray is empty - done", P.OK) if now - self._empty_since >= EMPTY_S else ("Looking at the tray...", P.BUSY)
 
     def state(self):
         with self.lock:
@@ -1629,6 +1745,7 @@ class ArmMove:
                     "gripper": self.gripper_view(),
                     "gripping": bool(self.gripping), "at_tray": self.at_tray(), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [DZ_MIN_MM, DZ_MAX_MM],
                     "cycle": self.cycle.step or None, "cycle_result": self.cycle.result, "fixed": self.sequences,
+                    "direction": self.direction, "can_switch": self.sequences and not self.busy() and not self.holding(),
                     "can_flip": self.can_flip(), "stop_channel": None if self.stop_ch is None else {"connected": self.stop_ch.connected(), "error": self.stop_ch.error},
                     "robot_script": None if link is None else link.get("script"),
                     "moving": None if not self.moving else dict(self.moving, seconds=round(now - self.moving["since"], 1)),
@@ -1662,6 +1779,8 @@ class ArmMove:
                 return answer(dict(ok=True, **self.home(body.get("token"))))
             if act == "tray":
                 return answer(dict(ok=True, **self.tray()))
+            if act == "direction":
+                return answer(dict(ok=True, **self.set_direction(str(body.get("direction")))))
             if act == "stop":
                 r = self.stop()
                 return answer(dict(ok=r["sent"], **r))

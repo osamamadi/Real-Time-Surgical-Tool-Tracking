@@ -5,6 +5,8 @@
 Without a destination for that tool: PICK -> HOME -> check, then the person clicks where to put it (PLACEAT -> HOME -> check).
 Script v12, when the arm can go there in one move: PICK -> check the grip by the finger width -> TRAY, no HOME. The table is then looked at the next
 time the arm stands at HOME ("pending"): a wrong result is a clear warning then.
+Direction "Tray -> Table" (the page's default since 29 Dec 2026): in the tray PICK -> look -> HOME by itself, holding; a click on the table: PLACEAT ->
+HOME -> look -> back to TRAY by itself. A miss, a failed look, any error or STOP ends it where it is; nothing goes on by itself.
 In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
 Every motion goes through ArmMove (all its checks, STOP, dry run). Any reply that is not OK, any failed check and STOP end the cycle:
 nothing is retried and nothing more moves. The next instrument is detected again from HOME.
@@ -140,6 +142,15 @@ def _iou(a, b):
     return float((a & b).sum()) / max(1.0, float((a | b).sum()))
 
 
+def hidden_zone(hides, shape, T, intr, z):
+    """Where the held tool may be in a picture (its outline `hides`, px, grown): a bool mask."""
+    zone = np.zeros(shape, np.uint8)
+    cv2.fillPoly(zone, [np.int32(np.round(np.clip(hides, -4000, 4000)))], 1)
+    u, v = np.clip(np.mean(hides, 0), 0, [shape[1] - 1, shape[0] - 1])
+    grow = 2 * int(math.ceil(2.0 * HIDDEN_GROW_MM * _ppm(float(u), float(v), T, intr, z))) + 1      # (held up, it looks about twice as big)
+    return cv2.dilate(zone, np.ones((grow, grow), np.uint8)).astype(bool)
+
+
 def compare(before, dets, view, pixel=None):
     """The picture after a pick against the one before it. before: [{"class", "mask", "clicked"}]; view: "T", "intr", "table_z_mm", "hides" (the
     pixels the held tool may cover now). Each old tool gets at most one tool of its class seen now, the nearest pairs first; another class right
@@ -150,12 +161,7 @@ def compare(before, dets, view, pixel=None):
     before = [dict(b, i=i) for i, b in enumerate(before) if b["mask"].any()]
     zone = None
     if view.get("hides") and before:
-        zone = np.zeros(before[0]["mask"].shape, np.uint8)
-        poly = np.int32(np.round(np.clip(view["hides"], -4000, 4000)))
-        cv2.fillPoly(zone, [poly], 1)
-        u, v = np.clip(np.mean(view["hides"], 0), 0, [zone.shape[1] - 1, zone.shape[0] - 1])
-        grow = 2 * int(math.ceil(2.0 * HIDDEN_GROW_MM * _ppm(float(u), float(v), T, intr, z))) + 1      # (held up, it looks about twice as big)
-        zone = cv2.dilate(zone, np.ones((grow, grow), np.uint8)).astype(bool)
+        zone = hidden_zone(view["hides"], before[0]["mask"].shape, T, intr, z)
         now = [d for d in now if (d.mask & zone).sum() < 0.6 * d.mask.sum() or any(_iou(d.mask, b["mask"]) >= 0.5 for b in before)]      # not the held tool itself
     spots = [_middle(d.mask, T, intr, z) for d in now]
     pairs = []
@@ -284,6 +290,8 @@ class Cycle:
             if not job.get("tray"):                             # nothing is held: back to HOME, then stop here (in the tray it stands at TRAY)
                 self.step = "home"
                 self._home(job)
+            if job.get("out"):
+                return False, ("Missed" if last.get("miss") else "Caught more than one") + " - click a tool again", P.WARN
             return False, "Missed - nothing in the gripper" if last.get("miss") else "Caught more than one", P.WARN
         return self._touched(job, ok, text, kind)
 

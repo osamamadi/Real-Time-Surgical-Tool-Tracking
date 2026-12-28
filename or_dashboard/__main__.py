@@ -208,7 +208,7 @@ def build(argv=None):
         app.arm_move = ArmMove(page_cam, capture, hand_eye, robot=robot, stop_channel=stop_ch, log=say,
                                log_path=os.path.join(a.data, "arm_commands.jsonl"), tools=app.shown_tools, dry_run=a.dry_run or not a.live,
                                grip_probe=None if gripper is None else gripper.state, sequences=not a.any_pose,
-                               fresh_tools=app.current_tools, classes=CLASSES,
+                               fresh_tools=app.current_tools, classes=CLASSES, direction_path=os.path.join(a.data, "arm_direction.json"),
                                crop_of=lambda f: None if app.arm_move.full_frame(f) else getattr(app.detector, "crop", None))
         loop.full_frame = app.arm_move.full_frame           # the training crop only in the capture view
 

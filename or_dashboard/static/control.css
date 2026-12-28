@@ -147,6 +147,12 @@ body { overflow: auto; }
 .home-warn p { margin: 0; flex: 1; font-size: 17px; font-weight: 600; line-height: 1.35; }
 .home-warn-left { font-size: 40px; font-weight: 700; min-width: 1ch; text-align: center; font-variant-numeric: tabular-nums; }
 .arm-toggle[aria-pressed="true"], .arm-toggle[aria-pressed="true"]:hover:not(:disabled) { background: var(--orange); color: #1b1200; }
+.arm-dir { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 10px 0; border-radius: 10px; background: var(--line); }
+.arm-dir[hidden] { display: none; }
+.arm-dir-btn { padding: 9px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 16px; white-space: nowrap; cursor: pointer; }
+.arm-dir-btn[aria-pressed="true"] { background: var(--ink); color: var(--ground); font-weight: 600; }
+.arm-dir-btn:disabled { cursor: not-allowed; }
+.arm-dir-btn:disabled:not([aria-pressed="true"]) { opacity: .4; }
 .arm-hint { color: var(--muted); font-size: 13px; }
 .arm-grip-state { color: var(--muted); font-size: 15px; font-weight: 700; }
 .arm-dz { color: var(--muted); font-size: 15px; font-weight: 700; }

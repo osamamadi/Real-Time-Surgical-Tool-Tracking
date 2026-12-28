@@ -343,6 +343,22 @@
     planInfo = null; cutNote = ""; stopCount(); redraw();
     armPost("/api/arm/tray", {}).then(function (r) { answered(r); });
   });
+  /* ---------- which way the tools go: the server remembers it and refuses a change while the arm moves or holds a tool ---------- */
+  var dirBtns = [].slice.call(document.querySelectorAll(".arm-dir-btn"));
+  dirBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (!A || !A.can_switch || flipBusy() || homeWarn || b.dataset.dir === A.direction) return;
+      planInfo = null; refused = null; cutNote = "";
+      armPost("/api/arm/direction", { direction: b.dataset.dir }).then(function (r) { answered(r); redraw(); });
+    });
+  });
+  function drawDir(busy) {
+    $("arm-dir").hidden = !A.fixed;
+    dirBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.dir === A.direction));
+      b.disabled = busy || !A.can_switch;
+    });
+  }
   function drawArm(a) {
     A = a && a.present ? a : null;
     var on = !!A;
@@ -360,7 +376,7 @@
     $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-tray").disabled = busy || !A.enabled || A.at_tray || (!A.dry_run && !A.ready);
-    drawFlip();
+    drawFlip(); drawDir(busy);
     if (A.reach_key && A.reach_key !== reach.key) loadReach(A.reach_key);
   }
 

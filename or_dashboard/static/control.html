@@ -50,6 +50,10 @@
           <p id="home-warn-text"></p>
           <button type="button" class="arm-btn" id="home-warn-cancel">Cancel</button>
         </div>
+        <div class="arm-dir" id="arm-dir" role="group" aria-label="Which way the tools go" hidden>
+          <button type="button" class="arm-dir-btn" data-dir="tray_to_table" aria-pressed="false">Tray &rarr; Table</button>
+          <button type="button" class="arm-dir-btn" data-dir="table_to_tray" aria-pressed="false">Table &rarr; Tray</button>
+        </div>
         <p class="arm-status" id="arm-status" role="status" aria-live="polite" data-kind="ok">Ready</p>
         <div class="arm-row">
           <button type="button" class="arm-btn" id="arm-grip" disabled>Open</button>

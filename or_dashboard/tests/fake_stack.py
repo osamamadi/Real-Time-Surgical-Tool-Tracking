@@ -516,7 +516,7 @@ class PictureCamera(SceneCamera):
 def calib_copy(src, jaw_axis=None, rotate=False, into=None):
     """A private copy of the calibration (the source is only read). jaw_axis / rotate: offline settings, written into the COPY only."""
     d = into or tempfile.mkdtemp(prefix="v10_calib_")
-    for name in ("hand_eye.json", "capture_pose.json", "reach_map.json"):
+    for name in ("hand_eye.json", "capture_pose.json", "reach_map.json", "tray_position.json"):
         p = os.path.join(src, name)
         if os.path.isfile(p):
             shutil.copy2(p, os.path.join(d, name))
@@ -530,6 +530,7 @@ def calib_copy(src, jaw_axis=None, rotate=False, into=None):
 
 
 DEMO_TOOLS = (("scissors_small", -300.0, 170.0, 132.0), ("tweezers", -260.0, 80.0, 60.0))          # base mm, heading deg
+DEMO_TRAY = (("stick", -380.0, -95.0, 92.0), ("tweezers", -290.0, -95.0, 88.0), ("scissors", -210.0, -95.0, 100.0))       # --tray
 DEMO_DESTINATIONS = {"scissors_small": [{"x_mm": -340.0, "y_mm": 90.0, "axis_deg": 90.0}],
                      "tweezers": [{"x_mm": -230.0, "y_mm": 215.0, "axis_deg": 90.0}]}
 
@@ -556,6 +557,7 @@ def main(argv=None):
     ap.add_argument("--picture", help="a saved color.png as the camera; without it: rendered tools on a fake table that the fake gripper moves")
     ap.add_argument("--weights", required=True)
     ap.add_argument("--live", action="store_true", help="send commands to the FAKE robot")
+    ap.add_argument("--tray", action="store_true", help="robot script v12 with the tools in the tray (use with --live --rotate)")
     ap.add_argument("--rotate", action="store_true", help="gripper rotation on: PC copy of orientation.json AND the fake robot's ROTATE_OK")
     ap.add_argument("--jaw-axis", choices=("x", "y"), default="x", help="written into the private calibration copy only (FAKE fingers)")
     ap.add_argument("--step-s", type=float, default=0.12, help="the fake arm takes 10 x this per straight leg")
@@ -566,7 +568,8 @@ def main(argv=None):
     ports = {k: free_port() for k in ("robot", "dash", "stop")}
     dash = FakeDashboard(ports["dash"])
     dash.start()
-    robot = KinematicRobot(ports["robot"], ports["stop"], step_s=a.step_s, edit=ON if a.rotate else None, at_capture_joints=True)
+    robot = KinematicRobot(ports["robot"], ports["stop"], step_s=a.step_s, edit=tcp_error_edit((0.0009, -0.025), ON) if a.tray else ON if a.rotate else None, at_capture_joints=True,
+                           **(dict(version="v12", back=True) if a.tray else {}))
     T, intr, table_z, tcp = at_fake_capture(calib, robot)
     if a.rotate:
         with open(os.path.join(calib, "grasp.json"), "w", encoding="utf-8") as f:
@@ -575,10 +578,14 @@ def main(argv=None):
         camera = PictureCamera(a.picture)
     else:
         with open(os.path.join(calib, "destinations.json"), "w", encoding="utf-8") as f:
-            json.dump(DEMO_DESTINATIONS, f)
+            json.dump({} if a.tray else DEMO_DESTINATIONS, f)
+        if a.tray:                                           # the calibration absorbed the fingertip error: the real camera stands that much further
+            T = T.copy()
+            T[:2, 3] += [0.9, -25.0]
         true_fc = np.linalg.inv(V.flange_matrix(tcp, list(robot.offset) + [0.0, 0.0, 0.0])) @ T
-        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in DEMO_TOOLS])
+        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_TRAY if a.tray else DEMO_TOOLS)])
         robot.gripper.camera, robot.gripper.table_z = camera, table_z
+        robot.gripper.tip_err_m = (0.0009, -0.025) if a.tray else (0.0, 0.0)
     rtde = FakeRtde(robot)
     rtde.start()
     M.open_camera = lambda args: camera
