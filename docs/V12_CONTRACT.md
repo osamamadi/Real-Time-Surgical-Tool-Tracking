@@ -57,3 +57,26 @@ def fit_release(xy_mm, width_mm, held_pos, others, T, intr, z_mm, jaw_deg, walls
 - C: `or_dashboard/finger_fit.py`, `or_dashboard/tests/test_finger_fit.py`, `or_dashboard/tools/finger_fit_report.py`.
 - Lead: this file, CLAUDE.md, `or_dashboard/tests/fake_stack.py`, `test_v12_integration.py`, the merge.
 B codes against section 5 with a small stub inside its own tests (import finger_fit lazily; missing module = full opening as v11) until the merge.
+
+## 7. Amendment 2 (asked for by the user): NO USELESS TURNING
+"Travel" = the real change of wrist 3 in degrees, from where the wrist is NOW, summed over every move. Never compare the turns `a` themselves.
+**Robot (A)**
+- One constant `global W3_BACK = False` (default OFF). True: wrist 3 of ALL stored poses (CAP_Q, VIEW_Q1..3) is one full turn less (HOME -74.58, TRAY -120.75 deg).
+  Applied in ONE place, right after those lists and outside the generated HAND_EYE block. J_LIM stays. Only the user switches it, after checking the cable by hand.
+- PICKG lifts straight up to its own above height (not 50 mm), so that it can leave from there. 3 / 4-number PICK unchanged.
+- `VIEW#3#` may also start where a PICKG that HOLDS something ended (a flag set by that pick, cleared by any other move, STOP or release, AND the arm still at that
+  pose): ONE joint move to VIEW_Q3 with ALL checks of section 3 (hang, R held, rim + 20 mm along the whole path, J_LIM, W3_MAX, same arm side), else refused, never
+  via HOME. The old starts and checks of VIEW stay.
+- PICK, PICKG, PLACEAT and PLACEATG replies add ` w3=a,b,c`: wrist 3 (deg, 1 decimal) at the start, at the spot, at the end. VERSION gets `-short1` at the end.
+**Page (B)**
+- Round box: `a` = the finger direction the arm has NOW (HOME: 0; TRAY: the turn at TRAY, about +89), for pick and place, however it was picked. Only when finger_fit or
+  the walls refuse it: the smallest turn from there that fits (5 deg steps, both ways, up to 90).
+- Other tools, pick: candidates a and a + 180 (each also -+360 where the command and J_LIM allow). Choose pick and put-down TOGETHER: least total travel of
+  now -> pick -> TRAY -> straight put-down with the handles at the bottom (spot = tray centre, not known yet) -> TRAY. Only candidates that pass every check.
+  Put-down: exactly the straight direction, by the shortest wrist way.
+- After a table pick that goes to the tray, script with `-short1`: steps pick -> check by finger width -> VIEW#3#. No HOME. Finger width: the `pos` in the OK PICK reply is
+  neither empty nor under `m`. The picture check of the TABLE is kept as pending and done the next time the arm stands at HOME (a wrong result is a clear
+  warning then). MISS / caught_more / older scripts: HOME as before.
+- Log for every pick and place: planned travel, and the measured one from `w3=`.
+- `or_dashboard/tools/wrist_travel.py`: table for tools lying at 0, 20, 45, 70, 90, 110, 135, 160 deg on the table (table middle -> tray centre, handles at the bottom), old
+  (v11 rules and its HOME detours) and new, W3_BACK OFF and ON; pick, carry, place, back and total travel, "refused" where a limit forbids it. Kinematics only.
