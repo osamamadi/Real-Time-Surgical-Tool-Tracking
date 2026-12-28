@@ -278,7 +278,9 @@ class Hook(Base):
         self.cam.color = s_.color
         self.tools = [det(s_.mask, "scissors_small")]
         p = self.arm.plan(350, 200)
-        self.assertEqual(p["draw"]["pads"], p["grasp_debug"]["pads"])             # the ring tool's real contact positions, drawn once
+        a, b = (np.mean(q, 0) for q in p["draw"]["pads"])                          # the two fingers at the REAL opening, drawn once ...
+        self.assertLess(np.linalg.norm((a + b) / 2 - np.array(p["pixel"])), 2.0)   # ... one on each side of the grasp point
+        self.assertAlmostEqual(np.linalg.norm(a - b) / 1.215, p["opening_mm"] + 10.0, delta=3.0)
         self.assertEqual(p["draw"]["contacts"], p["grasp_debug"]["contacts"])
 
 if __name__ == "__main__":

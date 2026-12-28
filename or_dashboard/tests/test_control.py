@@ -432,7 +432,7 @@ class ControlAppTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r'\bpost\("([^"]+)"', js)), {"/api/control/model", "/api/control/thresholds"})
         # click-to-move (arm_move.py): its own helper, only /api/arm/* (the arm MOVES: every one of them is checked again on the server)
         self.assertEqual(set(re.findall(r'armPost\("([^"]+)"', js)),
-                         {"/api/arm/plan", "/api/arm/go", "/api/arm/stop", "/api/arm/home", "/api/arm/gripper", "/api/arm/tray"})
+                         {"/api/arm/plan", "/api/arm/go", "/api/arm/stop", "/api/arm/home", "/api/arm/gripper", "/api/arm/tray", "/api/arm/cancel"})     # (cancel sends nothing)
         self.assertEqual(js.count('method: "POST"'), 2)                 # the two helpers: post() and armPost()
 
 
