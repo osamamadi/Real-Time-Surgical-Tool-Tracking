@@ -224,6 +224,59 @@ class Refusals(Lab):
         self.assertTrue(s.locked)
 
 
+class FirstHomeFromU1(Lab):
+    def put(self, deg):
+        q = [math.radians(v) for v in deg]
+        with self.robot._klock:
+            self.robot.q, self.robot.tcp = q, self.robot.get_forward_kin(q)
+            self.robot._q_for = list(self.robot.tcp)
+
+    def test_the_first_move_may_be_home_from_u1(self):
+        s = self.lab()
+        self.put([v + 0.5 for v in VT.FIRST_HOME_FROM])
+        res = s.move("HOME")
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["command"], "HOME")
+        self.at("HOME")
+        self.assertTrue(s.move("A")["ok"])
+
+    def test_view_from_u1_stays_refused_by_the_pc_and_by_the_robot(self):
+        s = self.lab()
+        self.put(VT.FIRST_HOME_FROM)
+        for name in ("A", "B2", "C"):
+            self.assertIn("not at HOME or a view pose", s.move(name)["error"])
+        self.assertIn("not_at_home_or_a_view_pose", self.raw("VIEW#1#")[1])
+        self.assertEqual(self.robot.joint_moves, [])
+
+    def test_more_than_1_deg_from_u1_is_refused(self):
+        s = self.lab()
+        for j in range(6):
+            q = list(VT.FIRST_HOME_FROM)
+            q[j] += 1.5
+            self.put(q)
+            self.assertIn("not at HOME or a view pose", s.move("HOME")["error"], j)
+        self.assertEqual(self.robot.joint_moves, [])
+
+    def test_only_the_first_move_of_the_session(self):
+        s = self.lab()
+        self.assertTrue(s.move("A")["ok"])
+        self.put(VT.FIRST_HOME_FROM)                              # the arm is at U1 again later in the session
+        self.assertIn("unexpected joint value", s.move("HOME")["error"])
+        self.assertTrue(s.locked)
+
+    def test_the_predicted_clearance_from_u1_is_over_40_mm(self):
+        import json
+        from or_dashboard import paths, viewpose as V
+        he = os.path.join(paths.CALIB_DIR, "hand_eye.json")
+        if not os.path.exists(he):
+            self.skipTest("data/ is only on the lab PC")
+        with open(he, encoding="utf-8") as f:
+            doc = json.load(f)
+        got = VT.clearance(VT.FIRST_HOME_FROM, POSES["HOME"], V.flange_cam(doc), float(doc["table_z_mm"]))
+        for name in ("tool-forearm", "tool-upper arm", "tool-base", "tool over rim"):
+            self.assertGreater(got[name], 40, (name, got))
+
+
 class OldScript(Lab):
     version = "v9"
 

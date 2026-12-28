@@ -34,6 +34,7 @@ POSES = ("HOME", "A", "B2", "C")        # VIEW#1# = A, VIEW#2# = B2, VIEW#3# = C
 NEAR_DEG, ARRIVED_DEG = 1.0, 0.1
 STALE_S = 1.0
 BATCH_MAX = 12
+FIRST_HOME_FROM = (9.8, -66.76, 25.04, -48.73, -81.39, 285.42)      # U1: where the arm stood on 28 Dec; FIRST move only, HOME only
 RIM_ABOVE_TABLE_MM = 58.0               # measured 28 Dec (data/reports/tray_pose)
 
 
@@ -156,7 +157,8 @@ class Session:
         if self.expect is not None and not near(q, self.expect, NEAR_DEG):
             self.lock("unexpected joint value: %s" % [round(v, 2) for v in q])
             return self.locked
-        if self.where(q) is None and not (to == "HOME" and self.after_stoptest):
+        first_home = to == "HOME" and self.expect is None and near(q, FIRST_HOME_FROM, NEAR_DEG)      # the session's first move, from U1
+        if self.where(q) is None and not (to == "HOME" and self.after_stoptest) and not first_home:
             return "the arm is not at HOME or a view pose: %s" % [round(v, 2) for v in q]
         return ""
 
