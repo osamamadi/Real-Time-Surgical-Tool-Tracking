@@ -529,7 +529,7 @@ class ScriptRobot:
         self._main = threading.current_thread()
         g = {
             "P": P, "Halt": Halt, "sqrt": math.sqrt, "norm": abs, "sync": lambda: self._pause(), "sleep": self._pause, "d2r": math.radians, "cos": math.cos, "sin": math.sin,
-            "get_tcp_force": self.get_tcp_force, "zero_ftsensor": self.zero_ftsensor, "is_steady": lambda: True, "r2d": math.degrees,
+            "get_tcp_force": self.get_tcp_force, "zero_ftsensor": self.zero_ftsensor, "is_steady": lambda: True, "r2d": math.degrees, "floor": math.floor,
             "textmsg": lambda *a: None, "socket_open": self.socket_open, "socket_send_line": self.socket_send_line,
             "socket_read_string": self.socket_read_string, "socket_close": lambda name: None,
             "socket_get_var": self.socket_get_var, "socket_read_byte_list": self.socket_read_byte_list,

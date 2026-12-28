@@ -50,16 +50,24 @@ def jaw(tcp, deg):
 
 
 class Tray(unittest.TestCase):
+    BACK = False                                                # W3_BACK: test_tray_v12_back.py runs the same tests with it switched on
+
+    def kin(self, commands, **kw):
+        return KinRig(commands, back=self.BACK, **kw)
+
+    def tray_q(self):
+        return VIEW_Q3[:5] + [VIEW_Q3[5] - (2 * math.pi if self.BACK else 0.0)]
+
     def run_rig(self, *commands, **kw):
-        r = KinRig(commands, **kw)
+        r = self.kin(commands, **kw)
         r.run()
         self.assertEqual(r.runtime_error, "")
         return r
 
     def at_tray(self, r, line=None):
-        self.assertLess(max(abs(a - b) for a, b in zip(r.q, VIEW_Q3)), 0.00035)
+        self.assertLess(max(abs(a - b) for a, b in zip(r.q, self.tray_q())), 0.00035)
         if line:
-            for a, b in zip(q_of(line), VIEW_Q3):
+            for a, b in zip(q_of(line), self.tray_q()):
                 self.assertAlmostEqual(a, math.degrees(b), delta=0.03)
 
     def one_motion(self, r, x, y, deg, z):
@@ -91,7 +99,7 @@ class OneMotion(Tray):
             self.assertEqual((len(r.moves), positions(r)), (10, [150, 255, 140]))
             self.one_motion(r, -250, -60, deg, FLOOR + 0.004)
             self.at_tray(r, lines(r)[1])
-            turn = max(abs(q[5] - VIEW_Q3[5]) for q in r.joint_moves)
+            turn = max(abs(q[5] - self.tray_q()[5]) for q in r.joint_moves)
             self.assertLess(turn, 3.5)
 
     def test_from_the_table_into_the_tray_and_back_to_the_table(self):
@@ -128,7 +136,7 @@ class OneMotion(Tray):
         self.assertTrue(lines(r)[0].startswith("MISS"), lines(r))
 
     def test_a_joint_move_that_ends_a_little_off_is_corrected(self):
-        r = KinRig(["PICK#%s#2#90#150#" % SPOT])
+        r = self.kin(["PICK#%s#2#90#150#" % SPOT])
         real, off = r.movej, [0.002, 0.0, 0.002]
 
         def movej(q, a, v):
@@ -140,11 +148,11 @@ class OneMotion(Tray):
         self.at_tray(r)
 
     def test_never_back_at_tray_is_told(self):
-        r = KinRig(["PICK#%s#2#90#150#" % SPOT])
+        r = self.kin(["PICK#%s#2#90#150#" % SPOT])
         real = r.movej
 
         def movej(q, a, v):
-            real([v_ + (0.002 if i == 0 and abs(q[5] - VIEW_Q3[5]) < 1e-9 else 0.0) for i, v_ in enumerate(q)], a, v)
+            real([v_ + (0.002 if i == 0 and abs(q[5] - self.tray_q()[5]) < 1e-6 else 0.0) for i, v_ in enumerate(q)], a, v)
         r.movej = movej
         r.run()
         self.assertTrue(lines(r)[0].startswith("ERR PICK not_back_at_tray held=1"), lines(r))
@@ -152,7 +160,7 @@ class OneMotion(Tray):
 
 class ArmSide(Tray):
     def test_the_plain_nearest_ik_would_swing_the_arm_over_and_the_script_does_not_ask_that(self):
-        c = T.load()
+        c = T.load(back=self.BACK)
         q, _h = T.target(c, -0.306, -0.094, -90, c["VIEW_Q3"], naive=True)
         self.assertFalse(T.same_side(q, c["VIEW_Q3"]))                          # the trap is there
         r = self.run_rig("PICK#-306#-94#2#-90#150#")
@@ -160,16 +168,16 @@ class ArmSide(Tray):
         self.assertTrue(all(T.same_side(q, VIEW_Q3) for _k, _t, q in r.trace))
 
     def test_an_ik_that_answers_with_the_other_side_is_refused(self):
-        c = T.load()
+        c = T.load(back=self.BACK)
         wrong, _h = T.target(c, -0.306, -0.094, -90, c["VIEW_Q3"], naive=True)
-        r = KinRig(["PICK#-306#-94#2#-90#150#"])
+        r = self.kin(["PICK#-306#-94#2#-90#150#"])
         r.ik_fn = lambda pose, qnear: [float(v) for v in wrong]
         r.run()
         self.assertEqual((r.moves, r.gripper.sets), ([], []))
         self.assertRegex(lines(r)[0], "ERR PICK (unreachable .other arm side|wrist_turn)")
 
     def test_the_python_study_and_the_script_agree(self):
-        c = T.load()
+        c = T.load(back=self.BACK)
         for x, y in CORNERS:
             for deg in (90, -90):
                 q, h = T.target(c, x / 1000.0, y / 1000.0, deg, c["VIEW_Q3"])
@@ -183,6 +191,15 @@ class TableOpening(Tray):
 
     def path(self, r):
         return [(m[0], [round(float(v), 6) for v in m[2]], m[3], m[4]) for m in r.moves]
+
+    def test_the_old_table_commands_move_exactly_as_with_v11(self):
+        for turn, put in ((None, ""), (40, "0#"), (-20, "-100#"), (90, "45#")):
+            cmds = ["PICK#-300#100#2#" + ("" if turn is None else "%d#" % turn), "PLACEAT#-250#150#" + put, "HOME"]
+            new, old = [KinRig(cmds, q=CAP_Q, harsh=False, version=v).run() for v in ("v12", "v11")]
+            told = [[s.split(" held=")[0] for s in lines(r)] for r in (new, old)]                 # (a refusal, if any, is the same one too)
+            self.assertEqual(told[0], told[1])
+            self.assertTrue(told[0][0].startswith("OK PICK"))
+            self.assertEqual((self.path(new), positions(new)), (self.path(old), positions(old)))
 
     def test_a_put_down_is_the_old_one_opening_to_g(self):
         old = self.run_rig("PICK#-300#100#2#40#", "PLACEAT#-250#150#0#", q=CAP_Q, harsh=False)
@@ -212,7 +229,7 @@ class TableOpening(Tray):
         self.assertEqual(positions(many)[:3], [140, 255, 140])
 
     def test_stop_while_letting_go_of_two_says_held(self):
-        r = KinRig(["PICKG#-300#100#2#40#140#201#"], q=CAP_Q, harsh=False)
+        r = self.kin(["PICKG#-300#100#2#40#140#201#"], q=CAP_Q, harsh=False)
         real = r.gripper.set
 
         def put(line):
@@ -261,7 +278,7 @@ class Refusals(Tray):
         self.assertEqual(len(r.gripper.sets), 2)
 
     def test_walls_with_the_new_opening(self):
-        c = T.load()
+        c = T.load(back=self.BACK)
         for g, mm in ((0, 85.0), (3, 85.0), (100, 85.0 * 130 / 227), (200, 85.0 * 30 / 227), (224, 85.0 * 6 / 227)):
             reach = (mm / 2.0 + 10.0) * abs(math.cos(math.radians(2.107))) + 11.0 * math.sin(math.radians(2.107))      # closing line of REF + 90
             x = -1000.0 * -c["TRAY_X_LO"] + reach
@@ -288,9 +305,9 @@ class Refusals(Tray):
                 return text
             return edit
         self.refused("PICK#%s#2#-90#150#" % SPOT, "wrist_turn_too_big", edit=const("W3_MAX", "3.5", "2.0"))
-        self.refused("PICK#%s#2#90#150#" % SPOT, "wrist_turn_too_big", edit=const("J_LIM", "6.10", "4.2"))
+        self.refused("PICK#%s#2#90#150#" % SPOT, "wrist_turn_too_big", edit=const("J_LIM", "6.10", "1.6" if self.BACK else "4.2"))
         self.refused("PICK#%s#2#90#150#" % SPOT, "joint_path_too_low", edit=const("JP_CLEAR", "0.020", "0.050"))
-        r = KinRig(["PICK#%s#2#90#150#" % SPOT])
+        r = self.kin(["PICK#%s#2#90#150#" % SPOT])
         r.ik_ok = lambda pose, tol=None: False
         r.run()
         self.assertEqual((r.moves, r.gripper.sets), ([], []))
@@ -317,7 +334,7 @@ class Refusals(Tray):
 class Stops(Tray):
     def stopped(self, commands, nth, what="STOP"):
         """STOP (or a lost heartbeat) during the nth motion; HOME afterwards."""
-        r = KinRig(commands + [lambda x: (x._quiet.clear(), __import__("time").sleep(0.05)), Later("PING"), "HOME"], step_s=0.012)
+        r = self.kin(commands + [lambda x: (x._quiet.clear(), __import__("time").sleep(0.05)), Later("PING"), "HOME"], step_s=0.012)
         n = [0]
 
         def on(kind):
@@ -353,7 +370,7 @@ class Stops(Tray):
             self.assertTrue(lines(r)[-1].startswith("OK HOME"), (nth, lines(r)))
 
     def test_a_lost_heartbeat_ends_the_joint_move(self):
-        r = KinRig(["PICK#%s#2#90#150#" % SPOT], step_s=0.1)
+        r = self.kin(["PICK#%s#2#90#150#" % SPOT], step_s=0.1)
         real = r.movej
 
         def movej(q, a, v):
@@ -365,7 +382,7 @@ class Stops(Tray):
         self.assertEqual((len(r.stopls), r.runtime_error), (1, ""))
 
     def test_a_contact_on_the_way_down_retreats_and_stays_there(self):
-        r = KinRig(["PICK#%s#2#90#150#" % SPOT, Later("HOME")], step_s=0.012)
+        r = self.kin(["PICK#%s#2#90#150#" % SPOT, Later("HOME")], step_s=0.012)
         r.force_fn = lambda x: 40.0 if x.tcp[2] < FLOOR + 0.020 else 0.0
         r.run()
         self.assertIn("ERR PICK contact held=0", lines(r)[0])
@@ -378,12 +395,119 @@ class Stops(Tray):
                 self.assertIn('  textmsg("STOP: ", why)', text)
                 text = text.replace('  textmsg("STOP: ", why)', '  movej(VIEW_Q3, a=0.1, v=0.1)\n  textmsg("STOP: ", why)')
             return text
-        r = KinRig(["PING", lambda x: x.stop_in.put("STOP"), lambda x: __import__("time").sleep(0.1), "PING"], edit=edit)
+        r = self.kin(["PING", lambda x: x.stop_in.put("STOP"), lambda x: __import__("time").sleep(0.1), "PING"], edit=edit)
         r.run()
         self.assertIn("Another thread", r.runtime_error)
 
 
+class NoUselessTurning(Tray):
+    def carry(self, *more, spot="-300#100", turn=40, **kw):
+        kw.setdefault("q", CAP_Q)
+        kw.setdefault("harsh", False)
+        return self.run_rig("PICKG#%s#2#%d#140#180#" % (spot, turn), *more, **kw)
+
+    def test_a_carry_is_one_joint_move_straight_to_tray(self):
+        r = self.carry("VIEW#3#", "PLACEAT#%s#90#150#" % SPOT)
+        self.assertTrue(all(s.startswith("OK") for s in lines(r)), lines(r))
+        i = kinds(r).index("movej")
+        self.assertTrue(all(k == "movel" for k in kinds(r)[:i]))
+        self.assertAlmostEqual(r.moves[i][1][2], TABLE + 0.100, places=5)        # it had lifted to its own above height
+        self.assertEqual(kinds(r)[i:], ["movej", "movej", "movel", "movel", "movel", "movej"])
+        self.assertTrue(all(lowest_finger(t[1]) - 0.002 > RIM_CLEAR for t in r.trace if t[0] == "movej"))
+        self.at_tray(r, lines(r)[2])
+
+    def test_only_right_after_a_holding_pickg(self):
+        no = "ERR VIEW not_at_home_or_a_view_pose"
+        self.assertIn(no, lines(self.run_rig("PICK#-300#100#2#40#", "VIEW#3#", q=CAP_Q, harsh=False))[1])       # the old pick
+        r = self.carry("VIEW#3#", at=None)                                       # a miss
+        self.assertIn("MISS", lines(r)[0])
+        self.assertIn(no, lines(r)[1])
+        self.assertIn(no, lines(self.carry("RELEASE", "VIEW#3#"))[2])
+        self.assertIn("ERR VIEW holding_object", lines(self.carry("VIEW#1#"))[1])
+        self.assertIn(no, lines(self.carry("PLACEAT#-250#150#0#", "VIEW#3#"))[2])
+
+        def pushed(x):                                                           # somebody moved the arm by hand
+            x.stand([x.q[0] + 0.05] + x.q[1:])
+        self.assertIn(no, lines(self.carry(pushed, "VIEW#3#"))[1])
+        r = self.carry(lambda x: x.stop_in.put("STOP"), lambda x: __import__("time").sleep(0.1), "VIEW#3#")
+        self.assertIn(no, lines(r)[1])
+
+    def test_the_carry_is_checked(self):
+        r = self.run_rig("PICKG#-300#100#17#40#140#0#", "VIEW#3#", q=CAP_Q, harsh=False)
+        self.assertIn("ERR VIEW joint_path_too_low", lines(r)[1])
+        self.assertNotIn("movej", kinds(r))
+        limit = lambda f, t: t.replace("global W3_MAX     = 3.5", "global W3_MAX     = 0.1")                       # noqa: E731
+        r = self.carry("VIEW#3#", edit=limit)
+        self.assertIn("ERR VIEW wrist_turn_too_big", lines(r)[1])
+        self.assertNotIn("movej", kinds(r))
+
+    def test_the_other_commands(self):
+        r = self.run_rig("MOVEABOVE#-300#100#", "LOWER", "HOME", "VIEW#1#", "VIEW#2#", "VIEW#3#", "HOME", "PICK#-300#100#2#", "PLACEAT#-250#150#", "HOME",
+                         q=CAP_Q, harsh=False)
+        self.assertTrue(all(s.startswith("OK") for s in lines(r)), lines(r))
+        self.assertLess(max(abs(a[5] - b[5]) for a, b in zip(r.joint_moves, r.joint_moves[1:])), math.radians(50))       # never a full turn
+
+    def test_stop_while_carrying_then_home(self):
+        r = self.kin(["PICKG#-300#100#2#40#140#0#", Later("VIEW#3#"), Later("PING"), "HOME"], q=CAP_Q, harsh=False, step_s=0.012)
+        real, first = r.movej, []
+
+        def movej(q, a, v):
+            if not first:
+                first.append(1)
+                threading.Timer(0.04, lambda: r.stop_in.put("STOP")).start()
+            real(q, a, v)
+        r.movej = movej
+        r.run()
+        self.assertIn("ERR VIEW stopped", lines(r)[1])
+        self.assertTrue(lines(r)[-1].startswith("OK HOME"), lines(r))
+        self.assertEqual((len(r.stopls), r.g["st"][r.g["S_HELD"]]), (1, 1))
+
+    def test_wrist_3_is_in_the_replies(self):
+        home, tray = (285.4, 239.2) if not self.BACK else (-74.6, -120.8)
+        r = self.carry("VIEW#3#", "PLACEAT#%s#90#150#" % SPOT, "HOME", "PICK#-300#100#2#")
+        w = [[float(v) for v in m.group(1).split(",")] if m else None for m in (re.search(r" w3=(-?[\d.]+,-?[\d.]+,-?[\d.]+)", s) for s in lines(r))]
+        self.assertEqual((w[1], w[3]), (None, None))
+        self.assertAlmostEqual(w[0][0], home, delta=0.11)
+        self.assertAlmostEqual(w[0][1], w[0][2], delta=1.0)
+        self.assertAlmostEqual(w[2][0], tray, delta=0.11)
+        self.assertAlmostEqual(w[2][2], tray, delta=0.11)
+        self.assertAlmostEqual(w[2][1], math.degrees(r.joint_moves[1][5]), delta=0.2)
+        self.assertIsNotNone(w[4])
+        self.assertEqual(round(w[0][1] * 10) / 10.0, w[0][1])
+
+
+class SwitchedOn(unittest.TestCase):
+    """W3_BACK has just been switched on, the arm still stands one turn further (+285 deg)."""
+
+    def test_off_as_shipped(self):
+        with open(os.path.join(REPO, "robot", "versions", "v12", "setup.script"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"(?m)^global W3_BACK    = False$")
+
+    def test_only_home_unwinds_it_everything_from_a_stored_pose_waits_for_that(self):
+        up = lambda q: list(q[:5]) + [q[5] + 2 * math.pi]                       # noqa: E731   (KinRig takes one turn off)
+        r = KinRig(["VIEW#3#", "HOME", "VIEW#3#"], q=up(CAP_Q), back=True, harsh=False)
+        r.run()
+        self.assertIn("ERR VIEW not_at_home", lines(r)[0])
+        self.assertTrue(lines(r)[1].startswith("OK HOME") and lines(r)[2].startswith("OK VIEW 3"), lines(r))
+        self.assertAlmostEqual(math.degrees(r.joint_moves[0][5]), -74.58, places=1)
+        zs = [t[1][2] for t in r.trace[:10]]
+        self.assertGreater(min(zs), TABLE + 0.27)
+        for cmd in ("PICK#%s#2#90#150#" % SPOT, "TDIP#%s#90#" % SPOT):
+            r = KinRig([cmd], q=up(VIEW_Q3), back=True)
+            r.run()
+            self.assertIn("not_at_tray", lines(r)[0])
+            self.assertEqual((r.moves, r.gripper.sets), ([], []))
+
+
 class Study(unittest.TestCase):
+    def test_carries_over_the_table_box(self):
+        c = T.load(back=True)
+        for (x, y, deg) in ((-300, 100, 40), (-300, 100, -60), (-250, 200, 20)):       # the study follows the same joints as the script
+            r = KinRig(["PICKG#%d#%d#2#%d#140#0#" % (x, y, deg), "VIEW#3#"], q=CAP_Q, back=True, harsh=False)
+            r.run()
+            self.assertTrue(all(s.startswith("OK") for s in lines(r)), lines(r))
+            self.assertAlmostEqual(T.carry(c, np.array([t for t in r.trace if t[0] == "movel"][-1][2]))[1] * 1000, 14.6, delta=0.6)
+
     def test_all_56_spots_directly_both_ways(self):
         c = T.load()
         for deg, lo, hi in ((90, 229, 287), (-90, 50, 113)):

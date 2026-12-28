@@ -26,8 +26,16 @@ def shipped(file, text):
 
 
 class KinRig(Rig):
-    def __init__(self, commands, q=VIEW_Q3, version="v12", at=200, harsh=True, edit=None, **kw):
-        super().__init__(list(commands), version=version, edit=lambda f, t: edit(f, shipped(f, t)) if edit else shipped(f, t), **kw)
+    def __init__(self, commands, q=VIEW_Q3, version="v12", at=200, harsh=True, edit=None, back=False, **kw):
+        """back: W3_BACK is switched on, and the arm stands one wrist turn less at the start too."""
+        def change(file, text):
+            text = shipped(file, text)
+            if back and file == "setup":
+                assert "global W3_BACK    = False" in text
+                text = text.replace("global W3_BACK    = False", "global W3_BACK    = True")
+            return edit(file, text) if edit else text
+        super().__init__(list(commands), version=version, edit=change, **kw)
+        q = list(q[:5]) + [q[5] - 2 * math.pi] if back else q
         self.harsh, self.trace, self.jv = harsh, [], []
         self.gripper.object_at = at
         self.stand(q)

@@ -5,6 +5,7 @@ kinematics (1-2 mm off the robot's own) and the numbers of robot/versions/v12/se
 to it the REAL lowest fingertip corner is worked out from the finger outline (the rule measures from the TCP, 25 mm beside the jaw centre).
 
     .venv\\Scripts\\python -m robot.tools.tray_path_check            (a few seconds)
+    .venv\\Scripts\\python -m robot.tools.tray_path_check --carry    (PICKG on the table -> VIEW#3# straight to TRAY, W3_BACK off and on)
 """
 import math
 import os
@@ -23,12 +24,15 @@ STRAIGHT, FLIPPED = 90, -90             # the turn a from REF: the tool along th
 SAMPLES = 20
 
 
-def load(path=SETUP):
+def load(path=SETUP, back=False):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     c = {k: float(v) for k, v in re.findall(r"^global (\w+)\s*=\s*(-?\d+(?:\.\d+)?)\s*(?:#.*)?$", text, re.M)}
     for name in ("VIEW_Q3", "CAP_Q"):
         c[name] = np.array([float(v) for v in re.search(r"^global %s\s*=\s*\[([^\]]*)\]" % name, text, re.M).group(1).split(",")])
+    if back:                                                                 # W3_BACK = True: one wrist turn less at every stored pose
+        c["VIEW_Q3"][5] -= 2 * math.pi
+        c["CAP_Q"][5] -= 2 * math.pi
     return c
 
 
@@ -128,7 +132,102 @@ def study(c, deg, opening=None):
     return res
 
 
+def follow(c, q, a, b):
+    """mv_follow of the script: the joints along the straight line a -> b (dicts x y z deg), or (None, why)."""
+    for k in range(1, 11):
+        x, y, z, d = [a[i] + (b[i] - a[i]) * k / 10.0 for i in range(4)]
+        n = K.nearest(at_turn(c, x, y, z, d), q)
+        if n is None:
+            return None, "unreachable"
+        n[5] += 2 * math.pi * round((q[5] - n[5]) / (2 * math.pi))
+        if max(abs(n)) > c["J_LIM"]:
+            return None, "joint_limit"
+        if max(abs(n - q)) > c["J_STEP"]:
+            return None, "configuration_change"
+        q = n
+    return q, ""
+
+
+def table_picks(c, step=0.05, turn=20):
+    """PICKG from HOME over the table box (not over the tray), every `turn` deg from -180 to 180: {(x, y, deg): (joints above the spot, height) or why}."""
+    out, cap = {}, c["CAP_Q"]
+    e, T = np.array([c["TCP_ERR_X"], c["TCP_ERR_Y"]]), flange_pose(cap) @ pose_to_matrix(K.TCP)
+    for x in np.arange(c["BOX_X_LO"] + 0.02, c["BOX_X_HI"], step):
+        for y in np.arange(c["BOX_Y_LO"] + 0.02, c["BOX_Y_HI"], step):
+            if -0.470 < x < -0.110 and y < 0.050:                          # over the tray (outer edge y = 31 mm) or too close to it for the fingers
+                continue
+            for h in np.arange(c["DZ_ABOVE"], c["DZ_ABOVE_MIN"] - 1e-6, -c["DZ_STEP"]):
+                z = c["TABLE_Z"] + h
+                start = (T[0, 3], T[1, 3], T[2, 3], 0.0)
+                q, why = follow(c, cap, start, (start[0], start[1], z, 0.0))
+                if q is not None:
+                    q, why = follow(c, q, (start[0], start[1], z, 0.0), (x, y, z, 0.0))
+                if q is not None or why != "unreachable":
+                    break
+            for sign in (1, -1):
+                at, w, d = q, why, 0
+                while d <= 180:
+                    if at is not None and d:
+                        at, w = follow(c, at, (x, y, z, sign * (d - turn)), (x, y, z, sign * d))
+                    if at is None:
+                        out[(round(1000 * x), round(1000 * y), sign * d)] = w
+                    else:
+                        low, w2 = follow(c, at, (x, y, z, sign * d), (x, y, c["TABLE_Z"] + 0.002, sign * d))
+                        out[(round(1000 * x), round(1000 * y), sign * d)] = (at, h) if low is not None else w2
+                    d += turn
+    return out
+
+
+def carry(c, q, hang=0.002):
+    """VIEW#3# from above a picked tool (carry_check of the script). -> (why, spare over the needed clearance in m, lowest finger corner in m, seconds, deg of wrist 3)."""
+    to = c["VIEW_Q3"]
+    turn = math.degrees(to[5] - q[5])
+    if abs(to[5] - q[5]) > c["W3_MAX"]:
+        return "wrist_turn_too_big", None, None, None, turn
+    if not same_side(to, q):
+        return "other arm side", None, None, None, turn
+    rows = path(c, q, to)
+    spare = lowest(rows, c["JP_R_HELD"]) - hang - c["TRAY_RIM"] - c["JP_CLEAR"]
+    return "" if spare >= 0 else "joint_path_too_low", spare, min(r[2] for r in rows), seconds(max(abs(to - q)), c["JV_HOME"], c["JA_HOME"]), turn
+
+
+def carries(back):
+    """The report of all carries table -> TRAY with W3_BACK off / on."""
+    c = load(back=back)
+    picks = table_picks(c)
+    ok = {k: v for k, v in picks.items() if not isinstance(v, str)}
+    count = lambda names: ", ".join("%s %d" % (n, names.count(n)) for n in sorted(set(names))) or "none"            # noqa: E731
+    print("\nW3_BACK %s: table PICKG, %d spots x turns: %d possible; refused: %s" % ("ON" if back else "OFF", len(picks), len(ok), count([v for v in picks.values() if isinstance(v, str)])))
+    res = {k: carry(c, q) for k, (q, _h) in ok.items()}
+    good = {k: r for k, r in res.items() if not r[0]}
+    print("  carry straight to TRAY: %d of %d; refused: %s" % (len(good), len(ok), count([r[0] for r in res.values() if r[0]])))
+    for why in sorted({r[0] for r in res.values() if r[0]}):
+        ks = [k for k, r in res.items() if r[0] == why]
+        print("    %s: turns a %d..%d, wrist 3 would go %.0f..%.0f deg; first: %s" % (why, min(k[2] for k in ks), max(k[2] for k in ks),
+              min(res[k][4] for k in ks), max(res[k][4] for k in ks), ks[:3]))
+    worst = min(good, key=lambda k: good[k][1])
+    print("  worst spare over rim + 20 mm (2 mm hang): %.1f mm at %s, above-height there %.0f mm; lowest finger corner %.1f mm; %.1f..%.1f s"
+          % (1000 * good[worst][1], worst, 1000 * ok[worst][1], 1000 * min(r[2] for r in good.values()), min(r[3] for r in good.values()), max(r[3] for r in good.values())))
+    home = min(min(r[0] for r in path(c, ok[k][0] + (c["VIEW_Q3"] - ok[k][0]) * f, c["CAP_Q"])) for k in good for f in (0.0, 0.5))
+    print("  HOME after a STOP on the carry (start, middle): TCP never below %.1f mm" % (1000 * home))
+    n = [max((abs(math.degrees(q[j])), k) for k, (q, _h) in ok.items()) for j in range(6)]
+    print("  largest |joint| above a table spot (deg; limit 349.5): " + ", ".join("J%d %.0f" % (j + 1, v[0]) for j, v in enumerate(n)) + "; wrist 3 at %s" % (n[5][1],))
+    for deg in (STRAIGHT, FLIPPED):
+        r = study(c, deg)
+        print("  tray a = %4d: %d of 56, wrist 3 %.1f..%.1f deg, largest |joint| %.1f; refused %s" % (deg, r["n"], min(r["w3"]), max(r["w3"]), r["joints"], r["bad"][:3] or "none"))
+    return good, ok
+
+
 def main():
+    if "--carry" in sys.argv:
+        for back in (False, True):
+            carries(back)
+        c0, c1 = load(), load(back=True)
+        print("\nfirst HOME after switching ON at +285 deg: wrist 3 turns %.0f deg in %.1f s, TCP never below %.1f mm" % (
+            math.degrees(c1["CAP_Q"][5] - c0["CAP_Q"][5]), seconds(2 * math.pi, c0["JV_HOME"], c0["JA_HOME"]), 1000 * min(r[0] for r in path(c0, c0["CAP_Q"], c1["CAP_Q"]))))
+        print("  ... from TRAY at +239: %.0f deg in %.1f s, never below %.1f mm" % (math.degrees(c1["CAP_Q"][5] - c0["VIEW_Q3"][5]),
+              seconds(max(abs(c1["CAP_Q"] - c0["VIEW_Q3"])), c0["JV_HOME"], c0["JA_HOME"]), 1000 * min(r[0] for r in path(c0, c0["VIEW_Q3"], c1["CAP_Q"]))))
+        return 0
     c = load()
     need = (c["TRAY_RIM"] + c["JP_CLEAR"]) * 1000
     print("grid 8 x 7, the lowest point must stay %.1f mm above the table (rim + %.0f)" % (need, c["JP_CLEAR"] * 1000))

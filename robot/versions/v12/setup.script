@@ -12,7 +12,7 @@
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
 # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
 
-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1"
+global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -282,6 +282,15 @@ global VIEW_N     = 3
 global VIEW_Q1    = [-0.515047, -1.339889, 0.349066, -0.572992, -1.522974, 4.16837]    # 1 = A  (-29.51 -76.77 20.00 -32.83 -87.26 238.83 deg)
 global VIEW_Q2    = [-0.491659, -1.299921, 0.349066, -0.594285, -1.527861, 4.182682]   # 2 = B2 (-28.17 -74.48 20.00 -34.05 -87.54 239.65 deg)
 global VIEW_Q3    = [-0.519585, -1.467996, 0.523599, -0.65223, -1.526814, 4.1757]      # 3 = C  (-29.77 -84.11 30.00 -37.37 -87.48 239.25 deg)
+# v12: True = wrist 3 of ALL stored poses (HOME and the views) is ONE FULL TURN LESS (HOME 285.42 -> -74.58, TRAY 239.25 -> -120.75 deg): the same
+# poses for the camera, but far from wrist 3's limit both ways. ONLY after the cable was checked by hand. The first HOME then unwinds a full turn.
+global W3_BACK    = False
+if W3_BACK:
+  CAP_Q[5]   = CAP_Q[5] - 6.28318531
+  VIEW_Q1[5] = VIEW_Q1[5] - 6.28318531
+  VIEW_Q2[5] = VIEW_Q2[5] - 6.28318531
+  VIEW_Q3[5] = VIEW_Q3[5] - 6.28318531
+end
 global VIEW_TOL   = 0.017453   # rad (1 deg): VIEW starts only with EVERY joint this close to the capture pose or to one of the poses above
 global DZ_VIEW    = 0.200      # a VIEW move keeps the TCP at least this far above the table all along the joint path (the tray rim is at 0.058)
 
@@ -332,7 +341,10 @@ global S_CONTACT = 8  # 1 = the force guard saw a contact
 global S_FARM = 9     # 1 = the force guard is armed (only while a guarded descent runs)
 global S_HELD = 10    # 1 = PICK grasped something and it has not been released
 global S_HALT = 11    # 1 = stop the arm: asked by a side thread, done by the MAIN program in arm_run
-global st      = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+global S_CARRY = 12   # 1 = a PICKG has just lifted something and nothing moved since: VIEW#3# may start from here (joints in cq)
+global st      = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+global cq      = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]         # the joints that PICKG ended at
+global wr      = [0.0, 0.0, 0]                          # wrist 3 (rad) at the start of a PICK / PLACEAT and at the spot; wr[2] = 1 = the spot was reached
 global ab      = [0.0]                                  # the height (m) MOVEABOVE really used: LOWER starts from it
 global hh      = [0.0]                                  # the above height find_above() chose
 global zf      = [0.0]                                  # the lowest z this command may command (set by cmd_begin)
@@ -371,6 +383,7 @@ def arm_halt(why):
   end
   st[S_STOP] = 1                                     # the motion thread starts no further leg
   st[S_ABOVE] = 0
+  st[S_CARRY] = 0
   if st[S_RUN] == 1:
     st[S_HALT] = 1                                   # asks arm_run to stop the arm
   end
@@ -465,6 +478,7 @@ def arm_run(n, joint):
     st[S_USER] = 1
     st[S_STOP] = 1
   end
+  st[S_CARRY] = 0                                    # any move ends "just picked"
   mv_cfg[0] = n
   mv_cfg[1] = joint
   ar_go = False
@@ -506,6 +520,7 @@ end
 # Open (closing = False) or close, and wait until the fingers stop. STOP ends it (SET GTO 0). -> "" done (gp = position, object
 # status), else the reason with a leading space. NEVER activates the gripper.
 def gripper_run(closing):
+  st[S_CARRY] = 0
   if not socket_open("127.0.0.1", RQ_PORT, "gripper"):
     return " no_gripper_driver"
   end
@@ -660,6 +675,7 @@ def cmd_begin(cb_floor):
   fl[0] = 0.0
   lz[0] = 0.0
   opn[0] = RQ_OPEN
+  wr[2] = 0
   cb_cur = get_actual_tcp_pose()
   zf[0] = cb_floor
   if cb_cur[2] < cb_floor:
@@ -999,8 +1015,10 @@ end
 
 # after letting go with the gripper turned: straight up to height bk_h, then turn back to REF, so that the next command starts as always
 def add_back(bk_x, bk_y, bk_h, bk_deg):
-  if bk_deg != 0 and tz[0] == 0:                     # never turn back over the tray: HOME does it
-    add_leg(at_turn(bk_x, bk_y, bk_h, bk_deg), V_MOVE, A_MOVE)
+  if bk_deg != 0 and tz[0] == 0:                     # never turn back over the tray
+    if lz[0] < bk_h - 0.0005:                        # (a PICKG has already lifted to that height)
+      add_leg(at_turn(bk_x, bk_y, bk_h, bk_deg), V_MOVE, A_MOVE)
+    end
     add_turns(bk_x, bk_y, bk_h, bk_deg, 0)
   end
 end
@@ -1023,6 +1041,11 @@ end
 # how far the arm reaches out from its shoulder (m, signed) with joints 2 and 3 at so_2, so_3: the sign says on which side
 def side_out(so_2, so_3):
   return UR_A2 * cos(so_2) + UR_A3 * cos(so_2 + so_3)
+end
+
+# True: the joints tq have the shoulder, the elbow and the wrist on the same side as the joints ja (else the arm would swing over)
+def same_side():
+  return side_out(tq[1], tq[2]) * side_out(ja[1], ja[2]) > 0 and tq[2] * ja[2] > 0 and tq[4] * ja[4] > 0
 end
 
 # the joints above the spot (jaw centre ta_x, ta_y, turned ta_d) into tq, the height into hh[0] (+100 mm, 5 mm lower each try, never below
@@ -1052,6 +1075,7 @@ def tray_above(ta_x, ta_y, ta_d):
   ta_q = get_inverse_kin(ta_p, ta_s)
   ta_j = 0
   while ta_j < 6:
+    ja[ta_j] = ta_c[ta_j]
     tq[ta_j] = near_turn(ta_q[ta_j], ta_c[ta_j])     # no whole turns ...
     ta_j = ta_j + 1
   end
@@ -1062,8 +1086,8 @@ def tray_above(ta_x, ta_y, ta_d):
   end
   if norm(tq[5] - ta_c[5]) > W3_MAX:
     return "wrist_turn_too_big"
-  elif side_out(tq[1], tq[2]) * side_out(ta_c[1], ta_c[2]) <= 0 or tq[2] * ta_c[2] <= 0 or tq[4] * ta_c[4] <= 0:
-    return "unreachable (other arm side)"            # shoulder, elbow or wrist would swing over
+  elif not same_side():
+    return "unreachable (other arm side)"
   end
   ta_f = get_forward_kin(tq)                         # what the arm will really stand at
   if norm(ta_f[0] - ta_p[0]) > XY_TOL or norm(ta_f[1] - ta_p[1]) > XY_TOL or norm(ta_f[2] - ta_p[2]) > XY_TOL or orient_dev(ta_f, ta_p) > ORIENT_TOL:
@@ -1218,12 +1242,65 @@ def rep_tail():
   return str_cat(str_cat(" held=", st[S_HELD]), str_cat(" hb_max=", st[S_HBMAX]))
 end
 
-# ... of a reply after the arm has moved: a tray command also says where the arm is (joints, deg)
+# degrees with 1 decimal
+def deg1(d1_r):
+  return floor(r2d(d1_r) * 10.0 + 0.5) / 10.0
+end
+
+# ... of a reply after the arm has moved: wrist 3 at the start, at the spot and now (deg; only when the spot of a PICK / PLACEAT was reached),
+# and a tray command also says where the arm is (joints, deg)
 def run_tail():
-  if tz[0] == 1:
-    return str_cat(rep_tail(), joints_text())
+  rt_t = rep_tail()
+  if wr[2] == 1:
+    rt_q = get_actual_joint_positions()
+    rt_t = str_cat(rt_t, str_cat(str_cat(" w3=", deg1(wr[0])), str_cat(str_cat(",", deg1(wr[1])), str_cat(",", deg1(rt_q[5])))))
   end
-  return rep_tail()
+  if tz[0] == 1:
+    rt_t = str_cat(rt_t, joints_text())
+  end
+  return rt_t
+end
+
+# wrist 3 now: nw_k = 0 at the start of a PICK / PLACEAT, 1 at its spot
+def note_wrist(nw_k):
+  nw_q = get_actual_joint_positions()
+  wr[nw_k] = nw_q[5]
+  if nw_k == 1:
+    wr[2] = 1
+  end
+end
+
+# True: a PICKG that holds something has just ended here and nothing has moved since
+def carrying():
+  if st[S_CARRY] != 1 or st[S_HELD] != 1:
+    return False
+  end
+  cr_q = get_actual_joint_positions()
+  cr_j = 0
+  while cr_j < 6:
+    if norm(cr_q[cr_j] - cq[cr_j]) > VIEW_TOL:
+      return False
+    end
+    cr_j = cr_j + 1
+  end
+  return True
+end
+
+# the one joint move from above the picked tool to TRAY (mv_q), the tool hanging: every check of a tray joint move. "" or the reason
+def carry_check():
+  cc_q = get_actual_joint_positions()
+  cc_j = 0
+  while cc_j < 6:
+    ja[cc_j] = cc_q[cc_j]
+    tq[cc_j] = mv_q[cc_j]
+    cc_j = cc_j + 1
+  end
+  if norm(tq[5] - ja[5]) > W3_MAX:
+    return "wrist_turn_too_big"
+  elif not same_side():
+    return "unreachable (other arm side)"
+  end
+  return jp_check(pick_at[2] - pick_floor[0] - TABLE_Z, JP_R_HELD)
 end
 
 # guarded straight descent from height dc_from to the pose dc_to: zero the force sensor, then down (last 30 mm slow) with the force
@@ -1506,6 +1583,7 @@ def do_view(cmd):
   elif cmd == "VIEW#3#":
     vw_n = 3
   end
+  vw_c = 0                                           # 1 = carrying: checked by carry_check instead of the height DZ_VIEW
   vw_r = ""
   if vw_n == 0:
     vw_r = "unknown_view (VIEW#1#, VIEW#2# or VIEW#3#)"
@@ -1516,7 +1594,13 @@ def do_view(cmd):
     if vw_n != 3 and (st[S_HELD] == 1 or gripper_holding()):      # only the TRAY pose is for carrying something
       vw_r = "holding_object"
     elif not view_start():
-      vw_r = "not_at_home_or_a_view_pose"
+      if vw_n == 3 and carrying():                   # v12: from above the tool a PICKG has just picked, straight to TRAY
+        view_load(3)
+        vw_c = 1
+        vw_r = carry_check()
+      else:
+        vw_r = "not_at_home_or_a_view_pose"
+      end
     end
   end
   if vw_r == "":
@@ -1530,7 +1614,7 @@ def do_view(cmd):
       vw_j = vw_j + 1
     end
     vw_k = 0                                         # the joint move is not a straight line: sample it, stay high above the table
-    while vw_k <= 20 and vw_r == "":
+    while vw_k <= 20 and vw_r == "" and vw_c == 0:
       vw_qs = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       vw_j = 0
       while vw_j < 6:
@@ -1595,6 +1679,7 @@ def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg, pr_m):
           if norm(pr_end[2] - pr_to[2]) > Z_TOL:
             say(str_cat("ERR PICK not_at_grasp_height", run_tail()))
           else:
+            note_wrist(1)
             say("STEP Gripper closing")
             pr_g = gripper_run(True)
             if pr_g != "":
@@ -1664,6 +1749,19 @@ def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg, pr_m):
                 pr_b = ""
                 if tz[0] == 1:
                   pr_b = tray_back()
+                end
+                if pr_b == "" and tz[0] == 0 and lz[0] > 0:            # a PICKG: VIEW#3# may start from here
+                  pr_q = get_actual_joint_positions()
+                  pr_j = 0
+                  while pr_j < 6:
+                    cq[pr_j] = pr_q[pr_j]
+                    pr_j = pr_j + 1
+                  end
+                  enter_critical
+                  if st[S_USER] == 0:                # a STOP pressed just now counts
+                    st[S_CARRY] = 1
+                  end
+                  exit_critical
                 end
                 if pr_b != "":
                   say(str_cat(str_cat("ERR PICK ", pr_b), run_tail()))
@@ -1757,6 +1855,7 @@ def do_pick(cmd):
   cmd_begin(Z_PICK_MIN)
   pk_r = arm_pre(1)
   pk_cur = get_actual_tcp_pose()
+  note_wrist(0)
   pk_n = 0
   pk_d = 0
   pk_t = 0                                           # 1 = in the tray (5 or 6 numbers: the 5th is the gripper position to open to)
@@ -1818,6 +1917,9 @@ def do_pick(cmd):
     elif pk_t == 0:
       pk_r = find_above(pk_cur, pk_x, pk_y, 0, pk_d)
     end
+    if pk_n == 6 and pk_r == "":
+      lz[0] = hh[0]                                  # a PICKG lifts straight up to its own above height: the carry to TRAY starts there
+    end
     pk_gz = TABLE_Z + fl[0] + pk_dz
     pk_to = at_turn(pk_x, pk_y, pk_gz, pk_d)
     pk_top = at_turn(pk_x, pk_y, hh[0], pk_d)
@@ -1826,7 +1928,7 @@ def do_pick(cmd):
     elif pk_r == "":
       pk_r = mv_line(pk_top, pk_to, 1)
       if pk_r == "":
-        pk_r = mv_line(pk_to, with_z(pk_to, pk_to[2] + DZ_LIFT), 1)
+        pk_r = mv_line(pk_to, with_z(pk_to, lift_z(pk_to[2])), 1)
       end
       if pk_r != "":
         pk_r = str_cat("grasp_", pk_r)
@@ -1862,6 +1964,7 @@ def do_place_at(cmd):
   cmd_begin(Z_PICK_MIN)
   pc_r = arm_pre(1)
   pc_cur = get_actual_tcp_pose()
+  note_wrist(0)
   pc_n = 0
   pc_a = 0
   pc_t = 0                                           # 1 = in the tray (4 numbers: the turn and the gripper position to open to)
@@ -1972,6 +2075,7 @@ def do_place_at(cmd):
           if pc_dr != "":
             say(str_cat(str_cat("ERR PLACEAT ", pc_dr), run_tail()))
           else:
+            note_wrist(1)
             say("STEP Gripper opening")
             pc_g = gripper_run(False)
             if pc_g != "":
