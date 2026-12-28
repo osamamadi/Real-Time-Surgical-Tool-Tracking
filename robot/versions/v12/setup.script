@@ -12,7 +12,7 @@
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
 # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
 
-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2"
+global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -1750,6 +1750,7 @@ def do_tray_dip(cmd):
 end
 
 # PICK#x#y#dz#  or  PICK#x#y#dz#a#: every check (limits, reach of every leg, grasp and lift) BEFORE anything moves or opens.
+# PICKG#x#y#dz#a#g#m#: the same on the TABLE, but opening only to gripper position g; answers with the word PICK too.
 # PICK#x#y#dz#a#g#  or  PICK#x#y#dz#a#g#m#: in the TRAY, from the TRAY pose and back to it (g = the gripper position to open to).
 # a = the gripper's turn from REF in whole degrees, counter-clockwise seen from above, about the table normal through the TCP (0 / missing = none).
 def do_pick(cmd):
@@ -1761,7 +1762,15 @@ def do_pick(cmd):
   pk_t = 0                                           # 1 = in the tray (5 or 6 numbers: the 5th is the gripper position to open to)
   pk_g = RQ_OPEN
   pk_m = 0                                           # the lowest gripper position accepted after closing (6 numbers), 0 = not checked
-  if parse_nums(cmd, 5, 6) or parse_nums(cmd, 5, 5):
+  if str_find(cmd, "PICKG#") == 0:                   # the TABLE, opening to g: always 6 numbers
+    if parse_nums(cmd, 6, 6):
+      pk_n = 6
+      pk_d = arg[3]
+      pk_g = arg[4]
+      pk_m = arg[5]
+      opn[0] = pk_g
+    end
+  elif parse_nums(cmd, 5, 6) or parse_nums(cmd, 5, 5):
     pk_n = 5
     pk_t = 1
     pk_d = arg[3]
@@ -1780,7 +1789,7 @@ def do_pick(cmd):
   if pk_r != "":
     say(str_cat("ERR PICK ", pk_r))
   elif pk_n == 0:
-    say("ERR PICK bad_arguments (PICK#x#y#dz# or PICK#x#y#dz#a#, whole mm and whole degrees)")
+    say("ERR PICK bad_arguments (PICK#x#y#dz#, PICK#x#y#dz#a#, PICKG#x#y#dz#a#g#m# or in the tray PICK#x#y#dz#a#g#m#, whole mm and whole degrees)")
   elif st[S_HELD] == 1 or gripper_holding():
     say("ERR PICK already_holding (put it down or Open first)")
   else:
@@ -1794,7 +1803,7 @@ def do_pick(cmd):
       pk_r = "rotation_disabled (ROTATE_OK is False in setup.script)"
     elif norm(pk_d) > ROT_MAX and (pk_t == 0 or norm(pk_d) > ROT_PUT_MAX):
       pk_r = "rotation_too_big (at most 180 deg)"
-    elif pk_t == 1 and (pk_g < 0 or pk_g >= RQ_MISS_POS or pk_m < 0 or pk_m >= RQ_MISS_POS):
+    elif pk_n >= 5 and (pk_g < 0 or pk_g >= RQ_MISS_POS or pk_m < 0 or pk_m >= RQ_MISS_POS):
       pk_r = "bad_opening"
     elif pk_t == 1 and not tray_fits(pk_x, pk_y, pk_d, pk_g):
       pk_r = "tray_wall (the open fingers do not fit there)"
@@ -1848,7 +1857,7 @@ end
 # PLACEAT#x#y#  or  PLACEAT#x#y#a#: put the held object down at (x, y) with the gripper turned a degrees (no a: the way it was picked,
 # pick_deg - so the object lies at the angle it had; another a sets its final angle): up / down and across as the arm stands now, a turn on the
 # spot if needed, a guarded descent to the height it was picked at, open, lift 50 mm - and after a turned put-down straight up to the above
-# height and back to REF. PLACEAT#x#y#a#g#: in the TRAY, from the TRAY pose and back to it, opening to g. Every check (with a turn: the joints along the whole path) BEFORE anything moves.
+# height and back to REF. PLACEATG#x#y#a#g#: the same, opening only to g; answers with the word PLACEAT too. PLACEAT#x#y#a#g#: in the TRAY, from the TRAY pose and back to it, opening to g. Every check (with a turn: the joints along the whole path) BEFORE anything moves.
 def do_place_at(cmd):
   cmd_begin(Z_PICK_MIN)
   pc_r = arm_pre(1)
@@ -1857,7 +1866,14 @@ def do_place_at(cmd):
   pc_a = 0
   pc_t = 0                                           # 1 = in the tray (4 numbers: the turn and the gripper position to open to)
   pc_o = RQ_OPEN
-  if parse_nums(cmd, 8, 4):
+  if str_find(cmd, "PLACEATG#") == 0:                # the TABLE, opening to g: always 4 numbers
+    if parse_nums(cmd, 9, 4):
+      pc_n = 3
+      pc_a = arg[2]
+      pc_o = arg[3]
+      opn[0] = pc_o
+    end
+  elif parse_nums(cmd, 8, 4):
     pc_n = 3
     pc_t = 1
     pc_a = arg[2]
@@ -1873,7 +1889,7 @@ def do_place_at(cmd):
   if pc_r != "":
     say(str_cat(str_cat("ERR PLACEAT ", pc_r), rep_tail()))
   elif pc_n == 0:
-    say(str_cat("ERR PLACEAT bad_arguments (PLACEAT#x#y# or PLACEAT#x#y#a#, whole mm and degrees)", rep_tail()))
+    say(str_cat("ERR PLACEAT bad_arguments (PLACEAT#x#y#, PLACEAT#x#y#a#, PLACEATG#x#y#a#g# or in the tray PLACEAT#x#y#a#g#, whole mm and degrees)", rep_tail()))
   elif st[S_HELD] != 1:
     say(str_cat("ERR PLACEAT nothing_held (PICK first)", rep_tail()))
   else:
@@ -1888,7 +1904,7 @@ def do_place_at(cmd):
       pc_r = "rotation_disabled (ROTATE_OK is False in setup.script)"
     elif norm(pc_d) > ROT_PUT_MAX:
       pc_r = "rotation_too_big (at most 270 deg)"
-    elif pc_t == 1 and (pc_o < 0 or pc_o >= gp[0]):
+    elif opn[0] != RQ_OPEN and (pc_o < 0 or pc_o >= gp[0]):
       pc_r = "bad_opening (it would not let go)"
     elif pc_t == 1 and not tray_fits(pc_x, pc_y, pc_d, pc_o):
       pc_r = "tray_wall (the open fingers do not fit there)"

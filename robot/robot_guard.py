@@ -29,6 +29,8 @@ other allow_*:
     PICK#x#y#dz#a#g#          in the TRAY (dz above its floor), g = gripper position to open to. v12: from the TRAY pose and back to it (v11: from HOME)
     PICK#x#y#dz#a#g#m#        v12: ... m = the lowest gripper position accepted after closing (0 = any): lower = "caught more than one"
     PLACEAT#x#y#a#g#          put down in the TRAY, open to g (v12: from the TRAY pose and back to it)
+    PICKG#x#y#dz#a#g#m#       v12: PICK on the TABLE, opening only to g, with the check m (always 6 numbers)
+    PLACEATG#x#y#a#g#         v12: PLACEAT on the TABLE, opening only to g (always 4 numbers)
     TDIP#x#y#a#               empty test descent into the tray (v12: the same)
     PLACEAT#x#y#a#            the same, put down with the gripper turned a degrees (the object's final angle; needs ROTATE_OK)
     VIEW#n#                   v10: go to fixed camera view pose n (1..3); the joints are written in the robot script, the PC cannot send any
@@ -52,6 +54,8 @@ MOTION_PATTERNS = (re.compile(r"\AMOVEABOVE#-?[0-9]{1,4}#-?[0-9]{1,4}#\Z"),
                    re.compile(r"\ATDIP#-?[0-9]{1,4}#-?[0-9]{1,4}#-?[0-9]{1,3}#\Z"),            # v11: the empty descent into the tray
                    re.compile(r"\APICK#-?[0-9]{1,4}#-?[0-9]{1,4}#([1-9]|[1-5][0-9]|60)#(-?[0-9]{1,3}#([0-9]{1,3}#){0,2})?\Z"),       # 5 / 6 numbers: in the tray
                    re.compile(r"\APLACEAT#-?[0-9]{1,4}#-?[0-9]{1,4}#(-?[0-9]{1,3}#([0-9]{1,3}#)?)?\Z"),
+                   re.compile(r"\APICKG#-?[0-9]{1,4}#-?[0-9]{1,4}#([1-9]|[1-5][0-9]|60)#-?[0-9]{1,3}#[0-9]{1,3}#[0-9]{1,3}#\Z"),   # v12: the table, opening to g
+                   re.compile(r"\APLACEATG#-?[0-9]{1,4}#-?[0-9]{1,4}#-?[0-9]{1,3}#[0-9]{1,3}#\Z"),
                    re.compile(r"\AVIEW#[123]#\Z"),                     # v10: a fixed view pose by number, never joints
                    re.compile(r"\A(LOWER|HOME)\Z"))
 STOP_WORDS = ("STOP", "HB")                  # HB = heartbeat of the stop channel (robot v9 stops a move when it goes silent)

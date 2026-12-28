@@ -24,7 +24,7 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2"      # these tests run the newest script (v12)
+OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1"      # these tests run the newest script (v12)
 
 
 class Rig(ScriptRobot):

@@ -178,6 +178,69 @@ class ArmSide(Tray):
                 self.assertAlmostEqual(h, 0.100)
 
 
+class TableOpening(Tray):
+    """PICKG / PLACEATG: the table PICK / PLACEAT with another opening, nothing else."""
+
+    def path(self, r):
+        return [(m[0], [round(float(v), 6) for v in m[2]], m[3], m[4]) for m in r.moves]
+
+    def test_a_put_down_is_the_old_one_opening_to_g(self):
+        old = self.run_rig("PICK#-300#100#2#40#", "PLACEAT#-250#150#0#", q=CAP_Q, harsh=False)
+        new = self.run_rig("PICK#-300#100#2#40#", "PLACEATG#-250#150#0#130#", q=CAP_Q, harsh=False)
+        self.assertTrue(all(s.startswith("OK") for s in lines(new)), lines(new))
+        self.assertEqual(self.path(new), self.path(old))
+        self.assertEqual((positions(old), positions(new)), ([0, 255, 0], [0, 255, 130]))
+        self.assertTrue(lines(new)[1].startswith("OK PLACEAT x=-250 y=150"))
+
+    def test_a_pick_goes_down_as_the_old_one_opening_to_g(self):
+        for deg in (0, 40, -20):
+            old = self.run_rig("PICK#-300#100#2#%d#" % deg, q=CAP_Q, harsh=False)
+            new = self.run_rig("PICKG#-300#100#2#%d#140#180#" % deg, q=CAP_Q, harsh=False)
+            self.assertTrue(lines(new)[0].startswith("OK PICK pos=200 z=-12.14 dz=2"), lines(new))
+            self.assertEqual(self.path(new)[:-1], self.path(old)[:-1])           # all but the lift
+            self.assertEqual(self.path(new)[-1][1][:2], self.path(old)[-1][1][:2])
+            self.assertEqual((positions(old), positions(new)), ([0, 255], [140, 255]))
+
+    def test_a_miss_and_more_than_one_end_the_same_way_turned_back_above_the_spot(self):
+        miss = self.run_rig("PICKG#-300#100#2#40#140#201#", q=CAP_Q, harsh=False, at=None)
+        many = self.run_rig("PICKG#-300#100#2#40#140#201#", "PICKG#-300#100#2#40#140#0#", q=CAP_Q, harsh=False)
+        self.assertTrue(lines(miss)[0].startswith("MISS pos=228"), lines(miss))
+        self.assertTrue(lines(many)[0].startswith("ERR PICK caught_more pos=200 held=0"), lines(many))
+        self.assertTrue(lines(many)[1].startswith("OK PICK"), lines(many))       # REF again, nothing held: the next pick just goes
+        n = len(miss.moves)
+        self.assertEqual(self.path(many)[:n], self.path(miss))
+        self.assertEqual(positions(many)[:3], [140, 255, 140])
+
+    def test_stop_while_letting_go_of_two_says_held(self):
+        r = KinRig(["PICKG#-300#100#2#40#140#201#"], q=CAP_Q, harsh=False)
+        real = r.gripper.set
+
+        def put(line):
+            if "POS 140" in line and any("POS 255" in s for s in r.gripper.sets):
+                r.gripper.moving = 10 ** 6                                       # the fingers are still opening when STOP comes
+                real(line)
+                r.stop_in.put("STOP")
+            else:
+                real(line)
+        r.gripper.set = put
+        r.run()
+        self.assertRegex(lines(r)[0], "^ERR PICK release (stopped|still_moving) held=1")
+
+    def test_refusals(self):
+        for cmd, why in (("PICKG#-300#100#2#40#225#0#", "bad_opening"), ("PICKG#-300#100#2#40#140#225#", "bad_opening"),
+                         ("PICKG#-300#100#2#40#140#", "bad_arguments"), ("PICKG#-300#100#2#", "bad_arguments"), ("PICKG#-300#100#61#40#140#0#", "dz_out")):
+            r = self.run_rig(cmd, q=CAP_Q)
+            self.assertEqual((r.moves, r.gripper.sets), ([], []), cmd)
+            self.assertIn("ERR PICK " + why, lines(r)[0])
+        for cmd, why in (("PLACEATG#-250#150#0#200#", "bad_opening"), ("PLACEATG#-250#150#0#", "bad_arguments"), ("PLACEATG#-250#150#", "bad_arguments")):
+            r = self.run_rig("PICK#-300#100#2#", cmd, q=CAP_Q, harsh=False)
+            self.assertIn("ERR PLACEAT " + why, lines(r)[1])
+            self.assertIn("held=1", lines(r)[1])
+            self.assertEqual(positions(r), [0, 255])
+        r = self.run_rig("PICKG#%s#2#0#140#0#" % SPOT)                           # from TRAY: not in the REF orientation
+        self.assertIn("ERR PICK orientation_not_ref", lines(r)[0])
+
+
 class Refusals(Tray):
     def refused(self, command, why, **kw):
         r = self.run_rig(command, **kw)
@@ -347,6 +410,14 @@ class Scripts(unittest.TestCase):
     def test_the_guard_lets_the_six_numbers_through(self):
         self.assertTrue(is_allowed("PICK#-294#-94#2#90#150#180#", allow_motion=True))
         for bad in ("PICK#-294#-94#2#90#150#180#1#", "PICK#-294#-94#2#90#150#-1#", "PICK#-294#-94#2#90#150#1800#", "PICK#-294#-94#2#90#150#180"):
+            self.assertFalse(is_allowed(bad, allow_motion=True), bad)
+        for good in ("PICKG#-300#100#2#-40#150#180#", "PLACEATG#-300#100#-140#150#"):
+            self.assertTrue(is_allowed(good, allow_motion=True), good)
+            for kw in ({}, {"allow_arm": True}, {"allow_watch": True}, {"allow_gripper": True}, {"allow_motion": True, "allow_gripper": True}):
+                self.assertFalse(is_allowed(good, **kw), kw)
+        for bad in ("PICKG#-300#100#2#40#150#", "PICKG#-300#100#2#40#", "PICKG#-300#100#0#40#150#0#", "PICKG#-300#100#61#40#150#0#", "PICKG#-300#100#2#40#-1#0#",
+                    "PICKG#-300#100#2#40#150#0#1#", "PICKG#-300#100#2#40#150#0", "pickg#-300#100#2#40#150#0#", "PLACEATG#-300#100#40#", "PLACEATG#-300#100#",
+                    "PLACEATG#-300#100#40#150#1#", "PLACEATG#-300#100#40#-5#", "PLACEATG#-300#100#40#1500#", "XPICKG#-300#100#2#40#150#0#", "PICKG", "PLACEATG"):
             self.assertFalse(is_allowed(bad, allow_motion=True), bad)
 
 
