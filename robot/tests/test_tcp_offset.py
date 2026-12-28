@@ -292,7 +292,7 @@ class Rtde(unittest.TestCase):
 
 class RtdeGuard(unittest.TestCase):
     def test_inputs_and_every_other_packet_type_are_refused(self):
-        from robot_guard import SafetyViolation, guarded_rtde_send
+        from robot.robot_guard import SafetyViolation, guarded_rtde_send
 
         class Conn:
             sent = []
