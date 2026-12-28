@@ -216,8 +216,10 @@ class RobotLink:
         and giving up would send STOP in the middle of it): while quiet the PC sends PING every `keepalive` s, which script v9 answers
         during a move. `max_total` caps the whole wait."""
         word = cmd.split("#", 1)[0]
-        if word not in ("MOVEABOVE", "PICK", "PLACEAT", "LOWER", "HOME"):
-            raise ValueError("only MOVEABOVE, PICK, PLACEAT, LOWER and HOME")
+        if word not in ("MOVEABOVE", "PICK", "PLACEAT", "LOWER", "HOME", "VIEW"):
+            raise ValueError("only MOVEABOVE, PICK, PLACEAT, LOWER, HOME and VIEW")
+        if word == "VIEW" and "-view" not in (self.version or ""):
+            return False, "ERR VIEW needs robot script v10 (it is %s)" % (self.version or "unknown")
         parts = [x for x in cmd.split("#") if x]
         turned = (word == "PICK" and len(parts) == 5) or (word == "PLACEAT" and len(parts) == 4)
         if turned and "-rot" not in (self.version or ""):              # capability check: an older script cannot turn the gripper

@@ -27,6 +27,7 @@ other allow_*:
                               unless ROTATE_OK is True in its script)
     PLACEAT#x#y#              put the held object down at x, y (whole mm), at the height it was picked, turned as it was picked
     PLACEAT#x#y#a#            the same, put down with the gripper turned a degrees (the object's final angle; needs ROTATE_OK)
+    VIEW#n#                   v10: go to fixed camera view pose n (1..3); the joints are written in the robot script, the PC cannot send any
     HOME                      up to TABLE_Z + 100 mm if lower, then the capture pose (never touches the gripper)
 STOP never goes through guarded_send: it has its own socket (guarded_stop_send below: only the words STOP and HB).
 
@@ -46,6 +47,7 @@ ARM_PATTERNS = (re.compile(r"\AHOME\Z"),
 MOTION_PATTERNS = (re.compile(r"\AMOVEABOVE#-?[0-9]{1,4}#-?[0-9]{1,4}#\Z"),
                    re.compile(r"\APICK#-?[0-9]{1,4}#-?[0-9]{1,4}#([1-9]|[1-5][0-9]|60)#(-?[0-9]{1,3}#)?\Z"),
                    re.compile(r"\APLACEAT#-?[0-9]{1,4}#-?[0-9]{1,4}#(-?[0-9]{1,3}#)?\Z"),
+                   re.compile(r"\AVIEW#[123]#\Z"),                     # v10: a fixed view pose by number, never joints
                    re.compile(r"\A(LOWER|HOME)\Z"))
 STOP_WORDS = ("STOP", "HB")                  # HB = heartbeat of the stop channel (robot v9 stops a move when it goes silent)
 GRIPPER_PATTERNS = (re.compile(r"\A(HOME|GRIP|RELEASE)\Z"),

@@ -113,9 +113,9 @@ class KinematicRobot(Rig):
     """The v9 script on nominal UR3e kinematics: joints, forward and inverse kinematics are the real robot's (to about 1-2 mm), a movel is a
     straight line with the orientation turned the shortest way, and the two PC connections are real sockets."""
 
-    def __init__(self, pc_port, stop_port, step_s=0.0, edit=None, start_tcp=CAPTURE_TCP, at_capture_joints=False):
+    def __init__(self, pc_port, stop_port, step_s=0.0, edit=None, start_tcp=CAPTURE_TCP, at_capture_joints=False, version="v9"):
         """at_capture_joints: stand at exactly CAP_Q (the TCP is then where the nominal kinematics put it, about 1 mm from start_tcp)."""
-        super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port)
+        super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port, version=version)
         self._klock = threading.RLock()
         self.gripper = WorldGripper(self)
         if at_capture_joints:

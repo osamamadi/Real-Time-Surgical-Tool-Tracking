@@ -30,8 +30,8 @@ OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1"
 class Rig(ScriptRobot):
     """A v9 robot at the capture pose, with a heartbeat from a pretend PC (stop it with .silence())."""
 
-    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, **kw):
-        super().__init__(version="v9", commands=commands, step_s=step_s, edit=edit, **kw)
+    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, version="v9", **kw):
+        super().__init__(version=version, commands=commands, step_s=step_s, edit=edit, **kw)
         self.tcp = P(start_tcp)
         # real-looking joints: at the capture pose they ARE the capture joints (the fake maps joints to the TCP 1:1 plus this bias)
         self.joint_bias = [c - b for c, b in zip(CAP_Q, joints_of(self.flange()))]
