@@ -12,7 +12,7 @@
 # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
 # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
 
-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view"
+global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop"
 global PC_IP   = "192.168.1.142"
 global PC_PORT = 50007
 
@@ -285,7 +285,7 @@ global VIEW_Q3    = [-0.519585, -1.467996, 0.523599, -0.65223, -1.526814, 4.1757
 global VIEW_TOL   = 0.017453   # rad (1 deg): VIEW starts only with EVERY joint this close to the capture pose or to one of the poses above
 global DZ_VIEW    = 0.200      # a VIEW move keeps the TCP at least this far above the table all along the joint path (the tray rim is at 0.058)
 
-global HB_MAX    = 8          # STOP-channel silence (loop turns of about 0.1-0.6 s): after this a move is stopped
+global HB_MAX    = 8          # STOP-channel silence in loop turns of about 0.2 s: a move is stopped after about 1.9 s (was 5.5 s: longer than a VIEW move)
 global HB_OK     = 4          # ... and no move STARTS when it is already more than this silent
 global STOP_PORT = 50008      # the PC listens here; this robot connects to it in setup (a second socket, only for STOP)
 global Z_ABOVE   = TABLE_Z + DZ_ABOVE
@@ -329,33 +329,35 @@ global sp_hd   = 0                                   # handle of the stop thread
 global fz_hd   = 0                                   # handle of the force thread
 global arg     = [0, 0, 0, 0, 0]                     # parsed numbers of a command; arg[4] = 1 = parsed ok
 
-# why == "contact": the force guard (the command may still retreat); anything else is a STOP: nothing more moves in this command
+# why == "contact": the force guard (the command may still retreat); anything else is a STOP: nothing more moves in this command.
+# The robot lets only ONE thread command the arm ("Runtime error: Another thread is already controlling the robot", lab 28 Dec 2026): the
+# moving thread is ended FIRST, then this one stops the arm. Only the caller that ended it stops the arm; when nothing moves, nobody does.
 def arm_halt(why):
+  ah_mine = False
+  enter_critical                                     # flags, check and kill in one piece: the motion thread cannot end in between
   if why != "contact":
     st[S_USER] = 1
   end
-  st[S_STOP] = 1                                     # first the flag: the motion thread issues no further movel
-  stopl(A_STOP)                                      # then the arm decelerates at once
-  ah_killed = False
-  enter_critical                                     # check + kill in one piece: the motion thread cannot end in between
+  st[S_STOP] = 1                                     # first the flag: no further motion is issued
+  st[S_ABOVE] = 0
   if st[S_RUN] == 1:
-    kill mv_hd                                       # the motion thread can never send another movel
-    st[S_RUN] = 0
-    ah_killed = True
+    kill mv_hd                                       # the motion thread can never command the arm again
+    st[S_RUN] = 0                                    # a second STOP / contact / lost heartbeat now finds nothing to stop
+    ah_mine = True
   end
   exit_critical
-  if ah_killed:
-    stopl(A_STOP)                                    # ... and anything it started in between is stopped too
+  if ah_mine:
+    sync()                                           # one control cycle for the robot to release the ended thread's motion
+    stopl(A_STOP)                                    # kill alone may leave the arm moving. NOT inside a critical section
+    st[S_DONE] = 1                                   # only now may the main program command the arm again
   end
-  st[S_DONE] = 1
-  st[S_ABOVE] = 0
   textmsg("STOP: ", why)
 end
 
 # the stop thread: ONLY it reads the stop socket. PC messages: <STOP> and <HB> (heartbeat every 0.25 s).
 thread stop_thread():
   while True:
-    stc = clean(socket_read_string("stop", prefix="<", suffix=">", timeout=0.5))
+    stc = clean(socket_read_string("stop", prefix="<", suffix=">", timeout=0.1))
     if stc == "STOP":
       st[S_AGE] = 0
       arm_halt("STOP")
@@ -423,8 +425,10 @@ thread motion_thread():
     end
     movej(mv_q, a=JA_HOME, v=mt_j)
   end
+  enter_critical
   st[S_RUN] = 0
   st[S_DONE] = 1
+  exit_critical
 end
 
 # run the n legs in mv_pts (+ the joint move if joint == 1) and wait. While it moves, PING is still answered and every other command
@@ -434,14 +438,21 @@ def arm_run(n, joint):
     st[S_USER] = 1
     st[S_STOP] = 1
   end
-  if st[S_STOP] == 1:
-    return 1
-  end
   mv_cfg[0] = n
   mv_cfg[1] = joint
-  st[S_DONE] = 0
-  st[S_RUN] = 1
-  mv_hd = run motion_thread()
+  ar_go = False
+  enter_critical                                     # nothing can slip in between "may I start?" and "started"
+  if st[S_STOP] == 0 and st[S_USER] == 0:            # S_USER too: a STOP just before a contact retreat must not be forgotten
+    ar_go = True
+    st[S_DONE] = 0
+    mv_hd = run motion_thread()
+    st[S_RUN] = 1
+  end
+  exit_critical
+  if not ar_go:
+    st[S_STOP] = 1
+    return 1
+  end
   while st[S_DONE] == 0:
     bc = clean(socket_read_string("pc", prefix="<", suffix=">", timeout=0.1))
     if bc == "PING":

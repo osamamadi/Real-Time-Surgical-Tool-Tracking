@@ -1,7 +1,7 @@
 """VIEW#n# (robot script v10) and the view_test tool, against the fake robot on nominal UR3e kinematics, over real sockets."""
-import difflib
 import math
 import os
+import re
 import tempfile
 import threading
 import time
@@ -224,57 +224,54 @@ class Refusals(Lab):
         self.assertTrue(s.locked)
 
 
-class FirstHomeFromU1(Lab):
-    def put(self, deg):
-        q = [math.radians(v) for v in deg]
-        with self.robot._klock:
-            self.robot.q, self.robot.tcp = q, self.robot.get_forward_kin(q)
-            self.robot._q_for = list(self.robot.tcp)
+class TheThreeStopTests(Lab):
+    def test_space_in_the_space_test_stops_without_ending_the_session(self):
+        s = self.lab(step_s=0.05)
+        out = {}
+        th = threading.Thread(target=lambda: out.update(s.move("A", spacetest=True)))
+        th.start()
+        time.sleep(0.4)
+        s.stop("SPACE pressed")
+        th.join(10)
+        self.assertEqual((out["ok"], out.get("stopped_by"), s.locked), (True, "SPACE", ""), out)
+        self.assertTrue(s.move("HOME")["ok"])
+        self.assertEqual(self.robot.runtime_error, "")
 
-    def test_the_first_move_may_be_home_from_u1(self):
-        s = self.lab()
-        self.put([v + 0.5 for v in VT.FIRST_HOME_FROM])
-        res = s.move("HOME")
-        self.assertTrue(res["ok"], res)
-        self.assertEqual(res["command"], "HOME")
-        self.at("HOME")
-        self.assertTrue(s.move("A")["ok"])
-
-    def test_view_from_u1_stays_refused_by_the_pc_and_by_the_robot(self):
-        s = self.lab()
-        self.put(VT.FIRST_HOME_FROM)
-        for name in ("A", "B2", "C"):
-            self.assertIn("not at HOME or a view pose", s.move(name)["error"])
-        self.assertIn("not_at_home_or_a_view_pose", self.raw("VIEW#1#")[1])
-        self.assertEqual(self.robot.joint_moves, [])
-
-    def test_more_than_1_deg_from_u1_is_refused(self):
-        s = self.lab()
-        for j in range(6):
-            q = list(VT.FIRST_HOME_FROM)
-            q[j] += 1.5
-            self.put(q)
-            self.assertIn("not at HOME or a view pose", s.move("HOME")["error"], j)
-        self.assertEqual(self.robot.joint_moves, [])
-
-    def test_only_the_first_move_of_the_session(self):
-        s = self.lab()
-        self.assertTrue(s.move("A")["ok"])
-        self.put(VT.FIRST_HOME_FROM)                              # the arm is at U1 again later in the session
-        self.assertIn("unexpected joint value", s.move("HOME")["error"])
+    def test_a_chat_stop_during_the_space_test_still_ends_the_session(self):
+        s = self.lab(step_s=0.05)
+        th = threading.Thread(target=lambda: s.move("A", spacetest=True))
+        th.start()
+        time.sleep(0.4)
+        s.stop("STOP from the chat")
+        th.join(10)
         self.assertTrue(s.locked)
 
-    def test_the_predicted_clearance_from_u1_is_over_40_mm(self):
-        import json
-        from or_dashboard import paths, viewpose as V
-        he = os.path.join(paths.CALIB_DIR, "hand_eye.json")
-        if not os.path.exists(he):
-            self.skipTest("data/ is only on the lab PC")
-        with open(he, encoding="utf-8") as f:
-            doc = json.load(f)
-        got = VT.clearance(VT.FIRST_HOME_FROM, POSES["HOME"], V.flange_cam(doc), float(doc["table_z_mm"]))
-        for name in ("tool-forearm", "tool-upper arm", "tool-base", "tool over rim"):
-            self.assertGreater(got[name], 40, (name, got))
+    def test_the_heartbeat_test_stops_the_arm_mid_way_then_home_works(self):
+        s = self.lab(step_s=0.15)
+        res = s.move("A", hbtest=True)
+        self.assertEqual((res["ok"], res.get("stopped_by")), (True, "heartbeat stopped"), res)
+        self.assertTrue(10 < res["percent_of_the_way"] < 95, res)
+        self.assertFalse(s.muted)
+        self.assertTrue(s.move("HOME")["ok"])
+        self.assertEqual(self.robot.runtime_error, "")
+
+    def test_the_stop_test_twice_in_one_session(self):
+        s = self.lab(step_s=0.03)
+        for _ in range(2):
+            res = s.move("A", stoptest=True)
+            self.assertTrue(res["ok"], res)
+            self.assertTrue(s.move("HOME")["ok"])
+
+    def test_the_slider_is_shown_and_never_refuses_a_move(self):
+        s = self.lab()
+        for value in (1.0, 0.1, None):
+            s.slider = lambda v=value: v
+            self.assertEqual(s.status()["slider_percent"], None if value is None else round(value * 100))
+            self.assertTrue(s.move("A")["ok"])
+            self.assertTrue(s.move("HOME")["ok"])
+        s.slider = lambda: 0.1
+        plan = s.plan("A")
+        self.assertAlmostEqual(plan["about_seconds"], 10 * plan["seconds_at_100"], delta=0.6)
 
 
 class OldScript(Lab):
@@ -302,12 +299,26 @@ class Batch(Lab):
 
 
 class Unchanged(unittest.TestCase):
-    def test_v10_only_adds_to_v9(self):
-        for name in ("setup", "wait_cmd", "collect", "report"):
-            old, new = (open(os.path.join(REPO, "robot", "versions", v, name + ".script"), encoding="utf-8").read().splitlines()
-                        for v in ("v9", "v10"))
-            removed = [l for l in difflib.ndiff(old, new) if l.startswith("- ")]
-            self.assertEqual(removed, ['- global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1"'] if name == "setup" else [], name)
+    def blocks(self, version):
+        """{name: text} of every def / thread of setup.script."""
+        with open(os.path.join(REPO, "robot", "versions", version, "setup.script"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        out, name = {}, None
+        for line in lines:
+            m = re.match(r"^(?:def|thread) (\w+)", line)
+            if m:
+                name = m.group(1)
+                out[name] = []
+            if name:
+                out[name].append(line.split("#")[0].rstrip())
+                if line == "end":
+                    name = None
+        return {k: "\n".join(x for x in v if x) for k, v in out.items()}
+
+    def test_only_the_stop_machinery_changed_and_view_was_added(self):
+        old, new = self.blocks("v9"), self.blocks("v10")
+        self.assertEqual(sorted(n for n in old if old[n] != new.get(n)), ["arm_halt", "arm_run", "motion_thread", "stop_thread"])
+        self.assertEqual(sorted(set(new) - set(old)), ["do_view", "view_at", "view_load", "view_start"])
 
 
 if __name__ == "__main__":

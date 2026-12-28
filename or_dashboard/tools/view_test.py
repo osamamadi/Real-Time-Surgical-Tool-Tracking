@@ -5,6 +5,9 @@
                                                         SPACE in that window = STOP (and the session takes no more moves).
     python -m or_dashboard.tools.view_test --send move A            to the running session: move A | B2 | C | HOME
     python -m or_dashboard.tools.view_test --send stoptest A        move, and send STOP half way (an expected stop)
+    python -m or_dashboard.tools.view_test --send spacetest A       move; YOU press SPACE in the window (an expected stop)
+    python -m or_dashboard.tools.view_test --send hbtest A          move, and stop the heartbeat early: the robot must stop by itself
+    python -m or_dashboard.tools.view_test --send plan A            read only: the speed slider and how long the move should take
     python -m or_dashboard.tools.view_test --send capture NAME      10 still colour + depth pictures
     python -m or_dashboard.tools.view_test --send batch A,HOME,...  at most 12 moves, pictures at every view pose
     python -m or_dashboard.tools.view_test --send status | stop | quit
@@ -18,6 +21,7 @@ import math
 import os
 import re
 import socket
+import struct
 import sys
 import threading
 import time
@@ -34,7 +38,7 @@ POSES = ("HOME", "A", "B2", "C")        # VIEW#1# = A, VIEW#2# = B2, VIEW#3# = C
 NEAR_DEG, ARRIVED_DEG = 1.0, 0.1
 STALE_S = 1.0
 BATCH_MAX = 12
-FIRST_HOME_FROM = (9.8, -66.76, 25.04, -48.73, -81.39, 285.42)      # U1: where the arm stood on 28 Dec; FIRST move only, HOME only
+SCRIPT_SPEED, SCRIPT_ACC = 0.3, 0.3     # rad/s, rad/s^2: the joint move of HOME and VIEW (setup.script), before the speed slider
 RIM_ABOVE_TABLE_MM = 58.0               # measured 28 Dec (data/reports/tray_pose)
 
 
@@ -98,6 +102,34 @@ def dry_run(say=print):
         say("  %-4s joints %s  <- %s" % (name, [round(v, 2) for v in q[name]], "HOME" if name == "HOME" else "VIEW#%d#" % POSES.index(name)))
 
 
+def read_slider(ip, port=30004, timeout=3.0):
+    """The tablet's speed slider as 0..1 (an RTDE output, read only), or None."""
+    from robot.robot_guard import guarded_rtde_send
+    from robot.tcp_offset import _rtde_expect, _rtde_packet
+    try:
+        with socket.create_connection((ip, port), timeout=timeout) as s:
+            guarded_rtde_send(s, 86, struct.pack(">H", 2))
+            _rtde_expect(s, 86, timeout)
+            guarded_rtde_send(s, 79, struct.pack(">d", 10.0) + b"target_speed_fraction")
+            if b"DOUBLE" not in _rtde_expect(s, 79, timeout):
+                return None
+            guarded_rtde_send(s, 83)
+            _rtde_expect(s, 83, timeout)
+            while True:
+                ptype, payload = _rtde_packet(s, timeout)
+                if ptype == 85:
+                    return struct.unpack(">d", payload[1:9])[0]
+    except Exception:                                              # noqa: BLE001  (only information for the operator)
+        return None
+
+
+def seconds_for(a_deg, b_deg, slider):
+    """About how long the joint move a -> b takes at the script's speed and acceleration, scaled by the slider (None if unknown)."""
+    d = math.radians(max(abs(x - y) for x, y in zip(a_deg, b_deg)))
+    t = d / SCRIPT_SPEED + SCRIPT_SPEED / SCRIPT_ACC if d >= SCRIPT_SPEED ** 2 / SCRIPT_ACC else 2.0 * math.sqrt(d / SCRIPT_ACC)
+    return None if not slider else round(t / slider, 1)
+
+
 # ------------------------------------------------------------------------------------------------ the session
 def near(q, p, tol):
     return q is not None and max(abs(a - b) for a, b in zip(q, p)) <= tol
@@ -106,14 +138,18 @@ def near(q, p, tol):
 class Session:
     """One lab session. link: RobotLink, stop: StopChannel, joints(): (six joints in deg, age in s) or None, camera: newest frames."""
 
-    def __init__(self, link, stop, joints, pose_table, camera=None, out=OUT, log=print, sample=None):
+    def __init__(self, link, stop, joints, pose_table, camera=None, out=OUT, log=print, sample=None, slider=lambda: None):
         self.link, self.stop_ch, self.joints, self.poses = link, stop, joints, pose_table
         self.camera, self.out, self.log, self.sample = camera, out, log, sample
         self.locked = ""                  # why no more moves are allowed ("" = allowed)
         self.expect = None                # the joints the arm must be at before the next move (None: not known yet)
         self.after_stoptest = False
         self.moving = threading.Lock()
-        self.asked_stop = False
+        self.slider = slider
+        self.space_armed, self.space_used = False, False
+        self.muted = False                 # the heartbeat test only
+        real_send = stop.send
+        stop.send = lambda word, quiet=False: False if (word == "HB" and self.muted) else real_send(word, quiet=quiet)
 
     def lock(self, why):
         if not self.locked:
@@ -121,8 +157,10 @@ class Session:
             self.log("SESSION ENDED: %s. No more moves." % why)
 
     def stop(self, why="STOP"):
-        self.asked_stop = True
         sent = self.stop_ch.send("STOP")
+        if why == "SPACE pressed" and self.space_armed:           # the Space test asked for exactly this
+            self.space_used = True
+            return {"ok": sent, "stop_sent": sent}
         self.lock(why)
         return {"ok": sent, "stop_sent": sent}
 
@@ -140,7 +178,20 @@ class Session:
         q = self.now()
         return {"ok": True, "at": self.where(q), "joints_deg": None if q is None else [round(v, 3) for v in q], "locked": self.locked,
                 "robot_linked": self.link.conn is not None, "stop_channel": self.stop_ch.connected(), "script": self.link.version,
-                "moving": self.moving.locked()}
+                "moving": self.moving.locked(), "slider_percent": self.percent()}
+
+    def percent(self):
+        s = self.slider()
+        return None if s is None else round(100.0 * s)
+
+    def plan(self, to):
+        """Read only: what a move to `to` would be."""
+        to, q = str(to).upper(), self.now()
+        if to not in POSES or q is None:
+            return {"ok": False, "error": "unknown pose or no joint reading"}
+        s = self.slider()
+        return {"ok": True, "from": self.where(q) or [round(v, 2) for v in q], "to": to, "slider_percent": self.percent(),
+                "about_seconds": seconds_for(q, self.poses[to], s), "seconds_at_100": seconds_for(q, self.poses[to], 1.0)}
 
     def not_ready(self, to):
         if self.locked:
@@ -149,20 +200,19 @@ class Session:
             return "unknown pose %r" % to
         if self.link.conn is None or not self.stop_ch.connected():
             return "the robot is not connected (press Play on test.urp)"
-        if "-view" not in (self.link.version or ""):
-            return "the robot script is %s: VIEW needs v10" % (self.link.version or "unknown")
+        if "-safestop" not in (self.link.version or ""):          # the v10 with the fixed STOP routine, no other
+            return "the robot script is %s: VIEW needs v10 with the STOP fix" % (self.link.version or "unknown")
         q = self.now()
         if q is None:
             return "no fresh joint reading from the robot"
         if self.expect is not None and not near(q, self.expect, NEAR_DEG):
             self.lock("unexpected joint value: %s" % [round(v, 2) for v in q])
             return self.locked
-        first_home = to == "HOME" and self.expect is None and near(q, FIRST_HOME_FROM, NEAR_DEG)      # the session's first move, from U1
-        if self.where(q) is None and not (to == "HOME" and self.after_stoptest) and not first_home:
+        if self.where(q) is None and not (to == "HOME" and self.after_stoptest):
             return "the arm is not at HOME or a view pose: %s" % [round(v, 2) for v in q]
         return ""
 
-    def move(self, to, stoptest=False):
+    def move(self, to, stoptest=False, spacetest=False, hbtest=False):
         to = str(to).upper()
         if not self.moving.acquire(blocking=False):
             return {"ok": False, "error": "the arm is already moving"}
@@ -170,24 +220,33 @@ class Session:
             why = self.not_ready(to)
             if why:
                 return {"ok": False, "error": why}
-            if stoptest and to == "HOME":
-                return {"ok": False, "error": "the STOP test is made on a move to a view pose"}
+            test = stoptest or spacetest or hbtest
+            if test and to == "HOME":
+                return {"ok": False, "error": "the STOP tests are made on a move to a view pose"}
             start, target = self.now(), self.poses[to]
             cmd = "HOME" if to == "HOME" else "VIEW#%d#" % POSES.index(to)
-            self.asked_stop, done, planned = False, threading.Event(), []
+            done, planned = threading.Event(), []
+            self.space_armed, self.space_used = spacetest, False
             if stoptest:
-                threading.Thread(target=self._halfway, args=(start, target, done, planned), daemon=True).start()
-            self.log("-> %s%s" % (cmd, " (STOP test)" if stoptest else ""))
+                threading.Thread(target=self._when, args=(0.5, lambda: self.stop_ch.send("STOP"), start, target, done, planned), daemon=True).start()
+            if hbtest:                                    # early, because the robot needs about 2 s to notice the silence
+                threading.Thread(target=self._when, args=(0.1, self._mute, start, target, done, planned), daemon=True).start()
+            slider = self.percent()
+            self.log("-> %s%s, speed slider %s %%" % (cmd, " (STOP test)" if test else "", slider))
             ok, reply = self.link.motion(cmd, timeout=15.0, first_reply_timeout=8.0, keepalive=2.0)
             done.set()
-            time.sleep(0.3)
+            self.space_armed, self.muted = False, False          # the heartbeat starts again
+            time.sleep(1.0 if hbtest else 0.3)
             end = self.now()
-            res = {"ok": ok, "to": to, "command": cmd, "reply": reply, "joints_deg": None if end is None else [round(v, 3) for v in end]}
-            if stoptest:
-                if not ok and reply.startswith("ERR VIEW stopped") and planned and end is not None and not self.locked:
-                    self.expect, self.after_stoptest = end, True
-                    res.update(ok=True, stoptest="stopped half way, as asked", off_target_deg=round(max(abs(a - b) for a, b in zip(end, target)), 1))
-                    return res
+            res = {"ok": ok, "to": to, "command": cmd, "reply": reply, "slider_percent": slider,
+                   "joints_deg": None if end is None else [round(v, 3) for v in end]}
+            how = "STOP sent half way" if stoptest and planned else "SPACE" if self.space_used else "heartbeat stopped" if hbtest and planned else ""
+            if test and not ok and reply.startswith("ERR VIEW stopped") and how and end is not None and not self.locked:
+                self.expect, self.after_stoptest = end, True
+                k = int(np.argmax(np.abs(np.subtract(target, start))))
+                res.update(ok=True, stopped_by=how, percent_of_the_way=round(100.0 * (end[k] - start[k]) / (target[k] - start[k])))
+                return res
+            if stoptest or hbtest or (spacetest and self.space_used):
                 self.stop_ch.send("STOP")
                 self.lock("the STOP test did not end as expected: %s" % reply)
             elif not ok:
@@ -201,20 +260,26 @@ class Session:
             else:
                 self.expect, self.after_stoptest = end, False
                 res["off_deg"] = round(max(abs(a - b) for a, b in zip(end, target)), 3)
+                if spacetest:
+                    res["note"] = "no SPACE came: the move finished, the Space test is NOT done"
             res["ok"] = not self.locked
             res["locked"] = self.locked
             return res
         finally:
             self.moving.release()
 
-    def _halfway(self, start, target, done, planned):
+    def _mute(self):
+        self.muted = True
+
+    def _when(self, part, act, start, target, done, planned):
+        """Run `act` once the arm has covered `part` of the way (on the joint that moves most)."""
         travel = [t - s for s, t in zip(start, target)]
         k = int(np.argmax(np.abs(travel)))
         while not done.wait(0.02):
             q = self.now()
-            if q is not None and abs(q[k] - start[k]) >= 0.5 * abs(travel[k]):
+            if q is not None and abs(q[k] - start[k]) >= part * abs(travel[k]):
                 planned.append(True)
-                self.stop_ch.send("STOP")
+                act()
                 return
 
     def capture(self, name, n=10):
@@ -291,8 +356,10 @@ def serve(session, port=CONTROL_PORT, quit_evt=None):
                     out = session.status()
                 elif what == "stop":
                     out = session.stop("STOP from the chat")
-                elif what in ("move", "stoptest"):
-                    out = session.move(args[0], stoptest=what == "stoptest")
+                elif what in ("move", "stoptest", "spacetest", "hbtest"):
+                    out = session.move(args[0], stoptest=what == "stoptest", spacetest=what == "spacetest", hbtest=what == "hbtest")
+                elif what == "plan":
+                    out = session.plan(args[0])
                 elif what == "capture":
                     out = session.capture(args[0])
                 elif what == "batch":
@@ -352,7 +419,8 @@ def live(robot_ip):
         s = pose.latest_sample()
         return None if s is None else ([math.degrees(v) for v in s["q"]], time.time() - s["t"])
 
-    session = Session(link.start(), stop.start(), joints, poses(), camera=cam, log=say, sample=pose.latest_sample)
+    session = Session(link.start(), stop.start(), joints, poses(), camera=cam, log=say, sample=pose.latest_sample,
+                      slider=lambda: read_slider(robot_ip))
     quit_evt = threading.Event()
     srv = serve(session, quit_evt=quit_evt)
     print("\n  view_test session, LIVE. SPACE = STOP. Press Play on test.urp now. Keep this window in front while the arm moves.\n")

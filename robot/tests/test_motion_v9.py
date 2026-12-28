@@ -24,13 +24,13 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1"
+OK_VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop"      # these tests run the newest script (v10)
 
 
 class Rig(ScriptRobot):
     """A v9 robot at the capture pose, with a heartbeat from a pretend PC (stop it with .silence())."""
 
-    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, version="v9", **kw):
+    def __init__(self, commands, step_s=0.0, edit=None, heartbeat=True, start_tcp=CAPTURE_TCP, version="v10", **kw):
         super().__init__(version=version, commands=commands, step_s=step_s, edit=edit, **kw)
         self.tcp = P(start_tcp)
         # real-looking joints: at the capture pose they ARE the capture joints (the fake maps joints to the TCP 1:1 plus this bias)
@@ -517,7 +517,7 @@ class Stop(unittest.TestCase):
         r.run()
         self.assertEqual(r.stop_out, ["STOPPED"])
         self.assertEqual(r.says(), ["ERR MOVEABOVE stopped", "OK PING " + OK_VERSION, "ERR LOWER not_at_an_above_point (MOVEABOVE first)"])
-        self.assertGreaterEqual(len(r.stopls), 2)                                           # stopl, kill_thread, stopl
+        self.assertEqual((len(r.stopls), r.runtime_error), (1, ""))                          # kill_thread, THEN one stopl
         self.assertEqual(len(r.killed_threads), 1)
         self.assertEqual(r.threads[r.killed_threads[0]]._target_name, "motion_thread")     # the MOTION thread, not the stop thread
         self.assertLessEqual(len([m for m in r.moves if m[0] == "movel"]), 1)               # the descent never started
@@ -581,7 +581,7 @@ class NotUrscript(unittest.TestCase):
     def test_the_fake_refuses_a_name_that_is_not_a_urscript_builtin(self):
         for old, new, name in (("sp_hd = run stop_thread()", "sp_hd = start_thread(stop_thread)", "start_thread"),
                                ("    kill mv_hd", "    kill_thread(mv_hd)", "kill_thread"),
-                               ("stopl(A_STOP)                                      # then", "abs(A_STOP)                                      # then", "abs")):
+                               ("    stopl(A_STOP)", "    abs(A_STOP)", "abs")):
             with self.assertRaises(AssertionError) as cm:
                 Rig(["PING"], edit=self.setup_edit(old, new))
             self.assertIn(name, str(cm.exception))

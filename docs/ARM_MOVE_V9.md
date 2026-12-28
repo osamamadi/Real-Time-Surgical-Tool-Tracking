@@ -1,5 +1,16 @@
 # Click-to-move and pick (robot script v9) - how it works, reach and limits, deploy and lab test
 
+## KNOWN PROBLEM in v9 (found in the lab, 28 Dec 2026): STOP crashes the robot program
+
+`arm_halt` calls `stopl` while the motion thread is still moving the arm. The controller allows one thread only and answers
+`Runtime error (3811:5): Another thread is already controlling the robot`: the program stops and both connections drop. The arm does come to
+a stop, but by the crash, not by a controlled STOP. It affects every path into `arm_halt`: the STOP button and Space, a lost heartbeat, and
+the force guard's contact stop. It was seen with a STOP during a joint move (v10 test, same routine).
+
+**Until a fixed script has passed the lab STOP test:** do not run the dashboard with `--live` on v9. The tablet's e-stop is the stop.
+Also in v9: HOVER, PLACE, NUDGE and LOCATE / WATCH move the arm in the main thread, where STOP cannot reach them.
+The fix is in `robot/versions/v10` (`arm_halt`: end the motion thread first, then `stopl`); tests: `robot/tests/test_stop_v10.py`.
+
 > **v10 (`feat/v10-integration`) changes this:** the page starts as a DRY RUN (`--live` to move) and works from the fixed HOME pose; any-pose is `--any-pose`. See `V10_INTEGRATION.md`.
 
 **Status, 21 Dec 2026 evening.** Branch `v9-click-to-move`, not merged until the lab test passes. **The robot still needs a redeploy**: the script on it (deployed 16:15)

@@ -143,7 +143,7 @@ class ForceGuard(unittest.TestCase):
         r.run()
         self.assertTrue(r.says()[0].startswith("ERR PICK contact held=0"), r.says())
         self.assertEqual(r.gripper.sets, [OPEN])                                  # never closed
-        self.assertGreaterEqual(len(r.stopls), 2)
+        self.assertEqual((len(r.stopls), r.runtime_error), (1, ""))             # the motion thread is ended, then ONE stopl
         self.assertEqual([r.threads[h]._target_name for h in r.killed_threads], ["motion_thread"])   # kill mv_hd kills the motion thread
         self.assertGreater(r.tcp[2], TABLE_Z + 0.050)                              # it stands above where it touched: 20 mm up
         last = r.moves[-1]

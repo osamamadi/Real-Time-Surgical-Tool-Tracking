@@ -9,6 +9,7 @@ After a problem it never tries again by itself: it waits for you to press Enter.
 """
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -40,8 +41,9 @@ def connected(state):
 
 
 def open_dashboard():
-    """In its own window, which stays open so its messages can be read. LIVE: the page can move the arm."""
-    subprocess.Popen(["cmd", "/k", sys.executable, "-m", "or_dashboard", "--live"], cwd=REPO, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    """In its own window, which stays open so its messages can be read. DRY RUN since 28 Dec 2026: the robot's v9 script crashes on STOP
+    (docs/ARM_MOVE_V9.md). Add "--live" again only with a script whose STOP has passed the lab test."""
+    subprocess.Popen(["cmd", "/k", sys.executable, "-m", "or_dashboard"], cwd=REPO, creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 
 def connect_robot():
@@ -65,8 +67,18 @@ def connect_robot():
 SCRIPTS_DIR = os.path.join(config.HERE, "versions", "v9")
 
 
-def robot_needs_scripts():
-    """True when the robot's copy of any script differs from the one on this PC."""
+def version_of(text):
+    m = re.search(r'^\s*global VERSION\s*=\s*"([^"]*)"', text, re.M)
+    return m.group(1) if m else "unknown"
+
+
+def looks_newer(robot_version, pc_version):
+    """True when the robot's script names a feature this PC's script does not have (the names are -joined feature words)."""
+    return bool(set(robot_version.split("-")) - set(pc_version.split("-")))
+
+
+def compare_scripts():
+    """None when the robot has exactly these scripts, else (the robot's VERSION, this PC's VERSION). Reads only."""
     env = config.load_env()
     files, _notes = deploy.read_local_scripts(SCRIPTS_DIR)
     ssh = deploy.Ssh(env)
@@ -74,10 +86,24 @@ def robot_needs_scripts():
         for name, data in files.items():
             code, out, _err = ssh.run("sha256sum " + deploy.q(config.REMOTE_DIR + "/" + name), check=False)
             if code != 0 or out.decode().split()[0] != deploy.sha256(data):
-                return True
+                break
+        else:
+            return None
+        code, out, _err = ssh.run("cat " + deploy.q(config.REMOTE_DIR + "/setup.script"), check=False)
+        theirs = version_of(out.decode(errors="replace")) if code == 0 else "unknown"
+        return theirs, version_of(files["setup.script"].decode("utf-8", "replace"))
     finally:
         ssh.close()
-    return False
+
+
+def may_replace(theirs, ours):
+    """Never replaced without a typed yes: a script can be newer, or fixed, without this program knowing."""
+    print("\nThe robot's scripts are NOT the same as this PC's (versions/v9).")
+    print("  on the robot: %s" % theirs)
+    print("  on this PC  : %s" % ours)
+    if looks_newer(theirs, ours):
+        print("  WARNING: the robot's script looks NEWER than this PC's. Replacing it would remove features or fixes.")
+    return input('Type "yes" to replace the robot\'s scripts with this PC\'s, or just press Enter to KEEP the robot\'s: ').strip().lower() == "yes"
 
 
 def copy_scripts():
@@ -99,7 +125,7 @@ def run():
     else:
         print("A dashboard is already open. If the software was changed, close that window and start this again.")
     say("Turn on the tablet and the robot. Waiting ...")
-    need = None                                  # None = not compared yet; False = the robot has these scripts
+    need = None                                  # None = not compared yet; False = nothing to copy; True = the person said yes
     while True:
         if need is False and connected(page_state()):
             break
@@ -111,7 +137,10 @@ def run():
                     say(f"The robot is starting ({mode}). Waiting ...")
                 elif need is not False:
                     if need is None:
-                        need = robot_needs_scripts()
+                        differ = compare_scripts()
+                        need = bool(differ and may_replace(*differ))
+                        if differ and not need:
+                            print("Keeping the robot's scripts. Nothing was copied.")
                     if need and ask("programState").upper().startswith("STOPPED"):
                         say("Copying the new robot scripts to the robot ...")
                         if not copy_scripts():
@@ -119,7 +148,7 @@ def run():
                             raise start_robot.Stop("the robot scripts were not copied (see the lines above)")
                         need = False
                     if need:
-                        say("There are new robot scripts. Press Stop on the tablet and I will copy them.")
+                        say("Press Stop on the tablet and I will copy the scripts.")
                     else:
                         continue
                 elif ask("is in remote control").lower() == "true":

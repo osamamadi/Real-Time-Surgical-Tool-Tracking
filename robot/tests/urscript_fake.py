@@ -1,6 +1,7 @@
 """A fake robot that RUNS our .script files (translated line by line to Python), with a fake arm, camera and
 gripper. It tests the logic of the real script text; it is not a URScript compiler (PolyScope is the judge of that).
 """
+import contextlib
 import math
 import os
 import queue
@@ -94,7 +95,7 @@ def to_python(text):
         if m:
             body = "_%s(%s)" % m.groups()
         if body in ("enter_critical", "exit_critical"):
-            body = "pass"
+            body = "_%s()" % body
         body = re.sub(r"^global\s+", "", body)
         while True:                                            # p[...] -> P([...])
             m = re.search(r"\bp\[", body)
@@ -210,7 +211,7 @@ class FakeGripper:
 
 # Names the fake gives to the script besides the URScript builtins: our own helpers and Python glue. Everything else a script
 # CALLS or READS must be a real URScript builtin (BUILTINS = the PolyScope 5.22 manual) or be defined by the scripts themselves.
-GLUE = {"P", "Halt", "_run", "_kill", "_join",
+GLUE = {"P", "Halt", "_run", "_kill", "_join", "_enter_critical", "_exit_critical",
         "EyesWorkpCount", "EyesWorkpPose", "EyesWorkpiece"}      # variables the OnRobot Eyes URCap's node puts in scope (collect.script), not builtins
 
 
@@ -277,6 +278,10 @@ class ScriptRobot:
         self.threads, self.shutdown = [], False
         self._movers, self._stopped = set(), set()            # threads with a motion running / motions a stopl() has ended
         self.stopls, self.killed_threads, self.texts = [], [], []
+        # the controller's rule (lab, 28 Dec 2026): only ONE live thread may command the arm (movel / movej / stopl)
+        self._ctl, self._ctl_lock, self.runtime_error = None, threading.Lock(), ""
+        self._crit = threading.RLock()                       # enter_critical / exit_critical
+        self._just_started = None                            # the motion thread the main program has just started
         # the flange force sensor: force_fn(robot) = the true vertical force (N); zero_ftsensor() subtracts the reading at that moment
         self.force_fn, self.f_zero, self.zero_works, self.zeros, self._main = None, 0.0, True, 0, None
 
@@ -331,6 +336,8 @@ class ScriptRobot:
             raise ThreadKilled()
 
     def socket_read_string(self, name, prefix, suffix, timeout):
+        if self.runtime_error and threading.current_thread() is self._main:
+            raise Halt()
         if name == "stop":                                      # the stop thread's socket: whatever the test queued
             while not self.shutdown:
                 self._check_killed()
@@ -397,17 +404,63 @@ class ScriptRobot:
         finally:
             self._movers.discard(me)
 
+    @contextlib.contextmanager
+    def controlling(self):
+        """Around every motion command. A second live thread is what the real robot answers with a runtime error: the program dies."""
+        me = threading.current_thread()
+        with self._ctl_lock:
+            other = self._ctl
+            if other is not None and other is not me and other.is_alive() and not getattr(other, "killed", False):
+                self._crash("Another thread is already controlling the robot")
+            self._ctl = me
+        try:
+            yield
+        finally:
+            with self._ctl_lock:
+                if self._ctl is me:
+                    self._ctl = None
+
+    def _crash(self, why):
+        self.runtime_error = why
+        self.shutdown = True
+        self._stopped |= set(self._movers)                   # a stopped program moves nothing
+        if self.sock:
+            try:
+                self.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        raise Halt() if threading.current_thread() is self._main else ThreadKilled()
+
+    def _enter_critical(self):
+        self._crit.acquire()
+        if getattr(threading.current_thread(), "killed", False):     # killed while it waited for the section: it runs no more
+            self._crit.release()
+            raise ThreadKilled()
+
+    def _exit_critical(self):
+        self._crit.release()
+        # As on the robot, a thread started in the section runs now. An INSTANT fake move (step_s 0) is waited for, however busy the PC
+        # is: a timed guess let the next queued command arrive "during" it and be answered busy (a flaky test, 28 Dec 2026).
+        if threading.current_thread() is self._main:
+            started, self._just_started = self._just_started, None
+            if started is not None and self.step_s <= 0:
+                started.join(2.0)
+            else:
+                time.sleep(0.003)
+
     def movel(self, pose, a, v):
         if self.on_move:
             self.on_move(self, pose)
-        self.moves.append(("movel", P(self.tcp), P(pose), a, v))
-        self._travel(pose)
+        with self.controlling():
+            self.moves.append(("movel", P(self.tcp), P(pose), a, v))
+            self._travel(pose)
 
     def movej(self, q, a, v):
         to = self.get_forward_kin(q, self.offset)
-        self.moves.append(("movej", P(self.tcp), to, a, v))
-        self.joint_moves = getattr(self, "joint_moves", []) + [list(q)]
-        self._travel(to)
+        with self.controlling():
+            self.moves.append(("movej", P(self.tcp), to, a, v))
+            self.joint_moves = getattr(self, "joint_moves", []) + [list(q)]
+            self._travel(to)
 
     def true_fz(self):
         return float(self.force_fn(self)) if self.force_fn else 0.0
@@ -422,6 +475,8 @@ class ScriptRobot:
 
     def _pause(self, s=0.0005):
         """sleep() / sync() of a thread: give the other fake threads a turn (the main program's sleeps stay instant)."""
+        if threading.current_thread() is self._main and self.runtime_error:
+            raise Halt()
         if threading.current_thread() is not self._main:
             self._check_killed()
             if self.shutdown:
@@ -441,6 +496,8 @@ class ScriptRobot:
         t.killed = False
         t._target_name = getattr(fn, "__name__", "?")
         self.threads.append(t)
+        if t._target_name == "motion_thread":
+            self._just_started = t
         t.start()
         return len(self.threads) - 1
 
@@ -449,8 +506,11 @@ class ScriptRobot:
         self.threads[handle].killed = True
 
     def stopl(self, a):
-        self.stopls.append(a)
-        self._stopped |= set(self._movers)
+        with self.controlling():
+            self.stopls.append(a)
+            self._stopped |= set(self._movers)
+            if self.step_s > 0:
+                time.sleep(2 * self.step_s)                  # decelerating takes time: nothing else may command the arm meanwhile
 
     def run(self):
         self._main = threading.current_thread()
@@ -460,6 +520,7 @@ class ScriptRobot:
             "textmsg": lambda *a: None, "socket_open": self.socket_open, "socket_send_line": self.socket_send_line,
             "socket_read_string": self.socket_read_string, "socket_close": lambda name: None,
             "socket_get_var": self.socket_get_var, "socket_read_byte_list": self.socket_read_byte_list,
+            "_enter_critical": self._enter_critical, "_exit_critical": self._exit_critical,
             "str_cat": lambda a, b: fmt(a) + fmt(b), "str_find": lambda s, sub: s.find(sub), "str_len": len,
             "str_at": lambda s, i: s[i], "str_sub": lambda s, i, n: s[i:i + n],
             "pose_trans": pose_trans, "pose_inv": pose_inv, "interpolate_pose": interpolate_pose,
