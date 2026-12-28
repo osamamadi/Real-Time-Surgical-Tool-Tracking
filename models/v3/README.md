@@ -1,40 +1,58 @@
-# v3 - v2 fine-tuned on the Overlap pictures (plan, not trained yet)
+# v3 - v2 fine-tuned with the Overlap pictures (default)
 
-**Idea:** v2 is weak on clutter / stacked scenes and on tools lying across each other. 168 Overlap shots (56 scenes x 3, 2 to 6 tools,
-`data/collect_overlap/20261221`) are labelled by hand in CVAT (`docs/LABELLING_OVERLAP.md`); v3 = v2 fine-tuned on the old v2 data + them.
+Trained by **Qasem** on **2026-12-23** (Colab), starting from v2.
 
-## Where v2 was trained
-On **Colab (T4 GPU)** with `train_yolo26_v2_6tools.ipynb` (a copy is in `Downloads` on the PC; the data and results are on Google Drive):
-the data is in the shared Drive folder `for_osama` (`secondDataset.zip` USB, `dataset.zip` old Eyes, `surgical_v1_best.pt`), the results were
-saved to `MyDrive/surgical_yolo_v2/<date_time>/` (`surgical_v2_best.pt`, `summary.md`, ...). v2 was fine-tuned from v1, 150 epochs,
-imgsz 640, `degrees=180, fliplr=flipud=0.5, scale=0.3, translate=0.1`. Labels: filled outlines (no ring holes); pieces of one tool joined
-into one instance. v2's data is NOT on this PC (only on Drive).
+- **Model:** YOLO26s-seg, `surgical_v3_overlap_winner.pt` (git-ignored). Classes, same order as v2: `0 stick, 1 scissors,
+  2 round box, 3 scissors_large, 4 scissors_small, 5 tweezers`. `surgical_v3_overlap_last.pt` is the other file of the run.
+- **Data:** `dataset_v3_merged.zip`: 229 train, 51 val, 36 test pictures, already cut to the v2 crop **39,31,604,387**.
+- **Settings** (read from the weights file): 100 epochs, imgsz 640, batch 16, AdamW lr0 0.0005, `mask_ratio=4,
+  overlap_mask=False, copy_paste=0.3, scale=0.5, degrees=180`.
+- **Saved with ultralytics 8.4.254**; loads and runs on this repo's 8.4.216 without warnings.
 
-## Steps
-1. **Label** (both of us): `labelling/make_overlap_pack.py --people osama qasem` made `overlap_pack_osama.zip` / `overlap_pack_qasem.zip`.
-   Follow `docs/LABELLING_OVERLAP.md`, export each task as COCO 1.0.
-2. **Convert on the PC** (joins pieces into one instance, splits by scene, ~85 % train / 15 % test):
+## Numbers measured in this repo (2026-12-28)
 
-       .venv\Scripts\python labelling/overlap_to_yolo.py --coco osama_export.zip qasem_export.zip --shots data/collect_overlap/20261221 --out data/overlap_yolo --zip
+"Flat" = threshold 0.35 for every tool. "Sliders" = the page's per-tool values saved on 2026-12-21 (stick 0.65, scissors 0.30,
+round box 0.85, scissors_large 0.75, scissors_small 0.70, tweezers 0.45).
 
-   Read `data/overlap_yolo/report.json` (pictures, tools per class, skipped polygons). Put `data/overlap_yolo.zip` in Drive:
-   `MyDrive/overlap_data/overlap_yolo.zip` (or upload it when the notebook asks).
-3. **Train on Colab:** upload `models/v3/train_yolo26_v3_overlap.ipynb` to Colab (File -> Upload notebook), Runtime -> T4 GPU -> Run all.
-   Sign in to Drive when asked. It finds `surgical_v2_best.pt` in `MyDrive/surgical_yolo_v2/*/` (or asks you to upload it), downloads the
-   old data by the same file IDs as the v2 notebook, and trains **two runs**: `A_default` and `B_mask2_nooverlap`
-   (`mask_ratio=2, overlap_mask=False`). Settings are in cell 2 (`EPOCHS` 100, `LR0` 0.001, `IMGSZ` 640, `RUNS`).
-   Results: `MyDrive/surgical_yolo_v3/<date_time>/` (`surgical_v3_<run>.pt`, `summary.md`, `split.json`).
-4. **Judge on the PC:** download the `.pt` files into `models/v3/` and run
+| | v2 flat | v3 flat | v2 sliders | v3 sliders |
+|---|---|---|---|---|
+| old held-out set: exact count of 45 frames | 39 | **42** | 36 | 36 |
+| overlap clean, 15 pictures: tools found of 48 | 39 | **46** | 33 | **38** |
+| overlap clean: pictures with exact count | 10 | **13** | 7 | **9** |
+| overlap all, 21 pictures: tools found of 81 | 56 | **70** | 44 | **56** |
+| overlap all: pictures with exact count | 10 | **14** | 7 | **9** |
 
-       .venv\Scripts\python -m or_dashboard.tools.eval_overlap --models v2/surgical_v2_best.pt v3/surgical_v3_A_default.pt v3/surgical_v3_B_mask2_nooverlap.pt --overlap-yolo data/overlap_yolo
+CPU time per frame (this laptop, approximate, other work running): v2 135 ms, v3 131 ms.
 
-   It prints found %, exact count and the groups for (a) the overlap TEST scenes and (b) the old held-out set (15 TEST scenes x 3 shots = 45
-   frames of `data/raw_usb`): clutter / on_top / stacked first. Take v3 only if (b) does not get worse and (a) gets clearly better.
-5. If good: put the weights + this README's numbers in `models/v3/`, then see `models/README.md` ("Adding v3"). The crop stays
-   `39,31,604,387`, so `TRAIN_CROP` does not change.
+The sliders hide many tools that v3 does find: use **Reset to 0.35** in the Thresholds panel.
 
-## Rules that keep the numbers honest
-* **Split by scene.** The 3 shots of a scene look almost the same; they are always together. The overlap test scenes (`split.json`) are never
-  trained on and never used for validation. Training validates on the old USB val set, as v2 did (so `best.pt` is not picked on the overlap test).
-* The old held-out set is the 15 TEST scenes of the 2026-12-14 data (`or_dashboard/tools/analyze_batch.py`), scored by the card's counts.
-* Unlabelled pictures are skipped, never used as "empty" examples.
+## Known weaknesses
+
+- **Crossed tweezers:** tweezers crossed by or lying against other tools are often missed (with the sliders: 4 of 14 test
+  tweezers; v2 missed 5) or cut into thin pieces. A lower threshold does not bring them back. Alone or touching they are fine.
+- **Small scissors under other tools:** 5 of 12 missed at 0.35 on the 21 overlap pictures.
+- Not tried yet: `mask_ratio=2`, and more training pictures of crossed tweezers.
+
+## How far to trust the numbers
+
+- **Small bias:** the winner was chosen between `best.pt` and `last.pt` on the 15 clean overlap pictures, the same pictures it
+  is scored on above.
+- The 3 shots of a scene are almost the same: the clean set is really 5 scenes, the full overlap set 7. The old-set gain
+  (39 -> 42) is one clutter scene.
+- Three labels in the 21-picture set are incomplete (scenes 020 and 036, not in the clean set): one ring of scissors_large in
+  `scene_020_shot_2`, part of a ring in `scene_036_shot_2`, one arm of the tweezers in `scene_036_shot_1`.
+- Ultralytics `val` shows overlap box recall 0.96 (v2) against 0.86 (v3). It picks a separate threshold for each model (v2
+  precision 0.74, v3 0.94). At equal thresholds from 0.05 to 0.50, v3 found more tools than v2.
+
+Full tables and side-by-side pictures: `data/reports/v3_check/` (on the lab PC, not in git).
+
+## Where the data came from
+
+The overlap pictures (`data/collect_overlap/20261221`) were labelled by hand in CVAT (`docs/LABELLING_OVERLAP.md`) and
+converted with `labelling/overlap_to_yolo.py`. `train_yolo26_v3_overlap.ipynb` in this folder is the notebook planned for the
+training; the settings listed above are the ones stored in the weights and differ from its two runs. No test picture with
+tools is in the train or val pictures (checked 2026-12-28).
+
+## How to repeat the old-set check
+
+    .venv\Scripts\python -m or_dashboard.tools.eval_overlap --models v2/surgical_v2_best.pt v3/surgical_v3_overlap_winner.pt

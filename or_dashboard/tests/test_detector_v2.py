@@ -90,9 +90,9 @@ class NamesTest(unittest.TestCase):
         finally:
             D.YoloDetector = real
 
-    def test_default_weights_are_v2(self):
+    def test_default_weights_are_v3(self):
         from or_dashboard.detector import DEFAULT_WEIGHTS
-        self.assertEqual(DEFAULT_WEIGHTS, "v2/surgical_v2_best.pt")
+        self.assertEqual(DEFAULT_WEIGHTS, "v3/surgical_v3_overlap_winner.pt")
 
 
 class CropTest(unittest.TestCase):
