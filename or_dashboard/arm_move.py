@@ -65,6 +65,7 @@ NEEDS_PUT = "-put"               # ... and this for PLACEAT
 NEEDS_DZ1 = "-dz1"               # ... and this for a grasp height below 3 mm: older scripts clamp it UP to 3 mm without refusing
 NEEDS_ROT = "-rot"               # ... and this for anything with a turned gripper
 from . import grasp_height as GH
+from . import tray as TR
 DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = GH.DEFAULT_MM, GH.MIN_MM, GH.MAX_MM     # LIVE grasp height above TABLE_Z (the robot clamps to the same range); a dry run may plan 0 ... 2 too
 TOOL_TOP_MM = 8.0                # a tool's top above the table, when its own depth cannot be used ...
 TOOL_TOP_BY_CLASS = {"scissors_small": 4.0, "scissors_large": 4.0, "scissors": 4.0}       # ... thinner: measured 0.4 - 5.4 mm on saved depth
@@ -514,6 +515,8 @@ class ArmMove:
             lim, err = self.limits()
             if lim is None:
                 self._refuse("Not calibrated - see the log", err, P.BAD)
+            if self.at_tray():
+                self._refuse("At the tray: picking here is not ready yet - press Home", "a click at the TRAY pose")
             f, T = self._view(lim)
             intr = dict(f.intr)
             w, h = int(intr.get("width") or 640), int(intr.get("height") or 480)
@@ -618,6 +621,8 @@ class ArmMove:
         base = self._view_correction(lim, f, base[:2])
         x_mm, y_mm = int(round(base[0])), int(round(base[1]))
         code = R.lookup(self.reach_map(), x_mm, y_mm)
+        if not refused and TR.in_tray(x_mm, y_mm, TR.footprint(os.path.join(os.path.dirname(self.path), "tray_position.json"))):
+            refused, sentence = "x %d, y %d mm is on the tray" % (x_mm, y_mm), "That is in the tray - tray picking is not ready yet"
         if not refused:
             refused = check_xy(x_mm, y_mm, lim)
             sentence = "Outside the work area" if refused else ""
@@ -888,6 +893,30 @@ class ArmMove:
             self.plan_ = None
             return self._start("HOME", "HOME", {})
 
+    # -- the tray: a second view pose (robot script v10, VIEW#3#). Nothing is picked or placed in it yet.
+    def joints_now(self):
+        """The six joints in degrees (None without a fresh robot position)."""
+        s = getattr(self.cam, "current_sample", lambda: None)()
+        return None if s is None or "q" not in s else [math.degrees(v) for v in s["q"]]
+
+    def at_tray(self):
+        return TR.near(self.joints_now(), TR.joints_deg(), TR.AT_DEG)
+
+    def tray(self):
+        """The Tray button: to the TRAY view pose, from HOME (or TRAY). The robot makes the same checks as for HOME and refuses while the
+        gripper holds something."""
+        with self.lock:
+            if self.busy():
+                raise ArmError("the arm or the gripper is moving")
+            self.plan_ = None
+            if not self.dry_run:
+                q = self.joints_now()
+                if q is not None and not (TR.near(q, self.capture.get("joints_deg"), TR.NEAR_DEG) or TR.near(q, TR.joints_deg(), TR.NEAR_DEG)):
+                    self._refuse("Press Home first", "Tray starts only from HOME or TRAY")
+                if self.holding():
+                    self._refuse("Empty the gripper first", "Tray is refused while holding")
+            return self._start("VIEW", TR.COMMAND, {})
+
     def gripper(self, word):
         """Open (RELEASE) or Close (GRIP): the fingers only. Any time the arm is not moving."""
         if word not in ("GRIP", "RELEASE"):
@@ -1113,6 +1142,8 @@ class ArmMove:
         st = self.cam.status()
         if not st["have_pose"]:
             return line("No robot position", P.BAD)
+        if st["still"] and self.at_tray():
+            return line("At the tray", P.OK)
         if st["still"] and not st.get("at_pose", True):
             return line("Holding %s - press Home" % P.tool(self.held_name) if self.holding() else "Not at HOME - press Home", P.WARN)
         if self.holding():
@@ -1134,7 +1165,7 @@ class ArmMove:
             return {"present": True, "enabled": lim is not None, "reason": err, "dry_run": self.dry_run, "ready": not why, "not_ready": why,
                     "status": self.status(), "view": self.view(), "holding": self.holding(), "held_turn": self._held().get("rot", 0),
                     "gripper": self.gripper_view(),
-                    "gripping": bool(self.gripping), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [DZ_MIN_MM, DZ_MAX_MM],
+                    "gripping": bool(self.gripping), "at_tray": self.at_tray(), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [DZ_MIN_MM, DZ_MAX_MM],
                     "cycle": self.cycle.step or None, "cycle_result": self.cycle.result, "fixed": self.sequences,
                     "stop_channel": None if self.stop_ch is None else {"connected": self.stop_ch.connected(), "error": self.stop_ch.error},
                     "robot_script": None if link is None else link.get("script"),
@@ -1167,6 +1198,8 @@ class ArmMove:
                 return answer({"ok": True, "cancelled": self.cancel()})
             if act == "home":
                 return answer(dict(ok=True, **self.home()))
+            if act == "tray":
+                return answer(dict(ok=True, **self.tray()))
             if act == "stop":
                 r = self.stop()
                 return answer(dict(ok=r["sent"], **r))

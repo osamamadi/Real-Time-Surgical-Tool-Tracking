@@ -40,10 +40,13 @@ def connected(state):
     return any(c.get("key") == "robot" and c.get("ok") is True for c in (state or {}).get("chips", []))
 
 
+DASHBOARD = []                                   # the dashboard this app started (empty: one was already open)
+
+
 def open_dashboard():
-    """In its own window, which stays open so its messages can be read. DRY RUN since 28 Dec 2026: the robot's v9 script crashes on STOP
-    (docs/ARM_MOVE_V9.md). Add "--live" again only with a script whose STOP has passed the lab test."""
-    subprocess.Popen(["cmd", "/k", sys.executable, "-m", "or_dashboard"], cwd=REPO, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    """In THIS window, so closing the window closes the dashboard (its camera helper ends with it, and the ports are freed). LIVE: the
+    page can move the arm (v10: STOP proven on the robot on 28 Dec 2026; the lost-heartbeat stop is not yet)."""
+    DASHBOARD.append(subprocess.Popen([sys.executable, "-m", "or_dashboard", "--live"], cwd=REPO))
 
 
 def connect_robot():
@@ -64,7 +67,7 @@ def connect_robot():
     return ask, s.close
 
 
-SCRIPTS_DIR = os.path.join(config.HERE, "versions", "v9")
+SCRIPTS_DIR = os.path.join(config.HERE, "versions", "v10")
 
 
 def version_of(text):
@@ -98,7 +101,7 @@ def compare_scripts():
 
 def may_replace(theirs, ours):
     """Never replaced without a typed yes: a script can be newer, or fixed, without this program knowing."""
-    print("\nThe robot's scripts are NOT the same as this PC's (versions/v9).")
+    print("\nThe robot's scripts are NOT the same as this PC's (versions/v10).")
     print("  on the robot: %s" % theirs)
     print("  on this PC  : %s" % ours)
     if looks_newer(theirs, ours):
@@ -171,6 +174,9 @@ def run():
     if ((page_state() or {}).get("arm_move") or {}).get("dry_run"):
         say("NOTE: this dashboard is in dry run, the arm will not move. Close the dashboard window and start again.")
     webbrowser.open(URL)
+    if DASHBOARD:
+        print("\nKeep this window open while you work. CLOSING IT closes the dashboard. Do not close it while the arm moves.")
+        DASHBOARD[0].wait()
 
 
 def main():

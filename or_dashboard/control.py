@@ -19,6 +19,8 @@ import threading
 import time
 
 from . import pick_order as PO
+from .tools import tray_view as TV
+import cv2
 from . import plain as P
 from .detector import ClassNamesError, count_tools, list_weights
 from .thresholds import Thresholds
@@ -223,7 +225,21 @@ class ControlApp:
     def visible(self, det):
         """The detections that pass their class threshold, and their count."""
         shown = [d for d in det.get("detections") or [] if self.thresholds.passes(d["class"], d["score"])]
+        inside = self._tray_only()
+        if inside is not None:
+            shown = [d for d in shown if inside(((d["box"][0] + d["box"][2]) / 2.0, (d["box"][1] + d["box"][3]) / 2.0))]
         return shown, count_tools(shown, self.detector.info().get("known"))
+
+    def _tray_only(self):
+        """At the TRAY pose only what lies inside the tray counts: -> (point -> bool), or None elsewhere."""
+        arm = self.arm_move
+        if arm is None or not hasattr(arm, "at_tray") or not arm.at_tray():
+            return None
+        f = arm.cam.newest()
+        if f is None:
+            return None
+        cnt = TV.tray_outline(f.color)
+        return lambda p: cnt is not None and cv2.pointPolygonTest(cnt, (float(p[0]), float(p[1])), False) >= 0
 
     def shown_tools(self):
         """The newest detections that pass their threshold, WITH their masks (click-to-pick needs them; never sent to the page)."""

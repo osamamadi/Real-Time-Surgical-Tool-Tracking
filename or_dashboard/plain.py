@@ -14,7 +14,7 @@ def tool(name):
 def doing(cmd, name=None):
     """While the arm (or gripper) is busy."""
     return {"PICK": "Picking %s..." % tool(name), "PLACEAT": "Placing %s..." % tool(name), "MOVEABOVE": "Moving there...",
-            "HOME": "Going home...", "GRIP": "Closing...", "RELEASE": "Opening..."}.get(cmd, "Working...")
+            "HOME": "Going home...", "VIEW": "Going to the tray...", "GRIP": "Closing...", "RELEASE": "Opening..."}.get(cmd, "Working...")
 
 
 def countdown(kind, name=None, along=False):
@@ -42,11 +42,13 @@ def holding(name):
 
 def done(cmd, name=None):
     """After a successful command (None = fall back to the idle text)."""
-    return {"PLACEAT": "Placed", "HOME": "At home", "MOVEABOVE": "Ready", "GRIP": "Gripper closed", "RELEASE": "Gripper open"}.get(cmd)
+    return {"PLACEAT": "Placed", "HOME": "At home", "VIEW": "At the tray", "MOVEABOVE": "Ready", "GRIP": "Gripper closed", "RELEASE": "Gripper open"}.get(cmd)
 
 
 # (part of the robot's reply, what the page says, kind); the first match wins
 _ERRORS = (
+    ("not_at_home_or_a_view_pose", "Press Home first", WARN),
+    ("holding_object", "Empty the gripper first", WARN),
     ("rotation_disabled", "Gripper rotation is off on the robot", WARN),
     ("rotation needs a newer", "The robot needs the new script - redeploy", BAD),
     ("rotation_too_big", "Can't turn the gripper that far", WARN),

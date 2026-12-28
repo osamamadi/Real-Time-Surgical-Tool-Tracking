@@ -160,7 +160,8 @@ def build(argv=None):
         rtde = RtdePose(ip, port=a.rtde_port, log=say).start()                 # outputs only: nothing can be written to the robot
         capture = load_capture(a.capture_pose or paths.CAPTURE_POSE)
         fixed = capture is not None and not a.any_pose
-        page_cam = still = StillGate(cam, rtde, capture_q_deg=capture["joints_deg"] if fixed else None).start()
+        from . import tray
+        page_cam = still = StillGate(cam, rtde, capture_q_deg=capture["joints_deg"] if fixed else None, also_q_deg=[tray.joints_deg()]).start()
         say("camera: %s (reads the robot on %s:%d, read only)" % (
             "pictures count only at the capture pose (fixed mode)" if fixed else "EXPERIMENTAL any-pose mode: pictures count whenever the arm is still",
             ip, a.rtde_port))

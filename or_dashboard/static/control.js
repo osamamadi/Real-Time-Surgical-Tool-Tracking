@@ -289,6 +289,10 @@
     planInfo = null; cutNote = ""; stopCount(); redraw();
     armPost("/api/arm/home", {}).then(function (r) { answered(r); });
   });
+  $("arm-tray").addEventListener("click", function () {
+    planInfo = null; cutNote = ""; stopCount(); redraw();
+    armPost("/api/arm/tray", {}).then(function (r) { answered(r); });
+  });
   function drawArm(a) {
     A = a && a.present ? a : null;
     var on = !!A;
@@ -304,6 +308,7 @@
     $("arm-dz").disabled = busy;                              // no height change while the arm moves; the camera stays visible
     $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
+    $("arm-tray").disabled = busy || !A.enabled || A.holding || A.at_tray || (!A.dry_run && !A.ready);
     if (A.reach_key && A.reach_key !== reach.key) loadReach(A.reach_key);
   }
 

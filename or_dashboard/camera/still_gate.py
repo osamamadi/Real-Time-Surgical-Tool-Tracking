@@ -61,9 +61,10 @@ class PosedFrame:
 class StillGate:
     """Same reading methods as the camera (newest / wait_new / alive; everything else is the camera's own)."""
 
-    def __init__(self, cam, pose, clock=time.time, still_s=STILL_S, capture_q_deg=None):
+    def __init__(self, cam, pose, clock=time.time, still_s=STILL_S, capture_q_deg=None, also_q_deg=()):
         self._cam, self.pose, self._clock, self.still_s = cam, pose, clock, still_s
         self.capture_q_deg = None if capture_q_deg is None else [float(v) for v in capture_q_deg]
+        self.also_q_deg = [[float(v) for v in q] for q in also_q_deg if q is not None]     # fixed mode: other official view poses
         self._cv = threading.Condition()
         self._good = None
         self._stop = threading.Event()
@@ -108,6 +109,9 @@ class StillGate:
         if self.capture_q_deg is None:
             return False, ""
         from .pose_gate import joint_diff
+        for pose in self.also_q_deg:
+            if max(abs(joint_diff(math.degrees(a), b)) for a, b in zip(sample["q"], pose)) <= CAPTURE_TOL_DEG:
+                return False, ""
         d = [abs(joint_diff(math.degrees(a), b)) for a, b in zip(sample["q"], self.capture_q_deg)]
         worst = max(range(6), key=lambda i: d[i])
         return (True, "J%d is %.2f deg off the capture pose" % (worst + 1, d[worst])) if d[worst] > CAPTURE_TOL_DEG else (False, "")
