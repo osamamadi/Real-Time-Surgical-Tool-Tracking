@@ -5,7 +5,7 @@
 - UR3e (192.168.1.2) + Robotiq 2F-85 + RealSense D415 on the wrist. 6 tools: stick, scissors, round box,
   scissors_large, scissors_small, tweezers. Model v3, thresholds 0.35.
 - Poses: HOME (table) and TRAY (VIEW#3#). Started from the desktop icon (robot/tracker_app.py ->
-  or_dashboard --live). The robot still runs script v11; v12 (robot/versions/v12) is approved, hashes frozen, NOT deployed yet.
+  or_dashboard --live). The robot runs script v12 (robot/versions/v12, hashes frozen), deployed 29 Dec 2026, not yet proven on the arm.
   The page needs v12.
 - DEFAULT FLOW "Tray -> Table" (switch on the page, remembered in data/app/arm_direction.json): at TRAY click a tool -> pick,
   look, HOME by itself holding it -> click a free spot on the table -> put down straight (handles at the bottom, Flip 180 before
