@@ -1,0 +1,42 @@
+overlap_test_clean | v2     | box P 0.741 R 0.958 mAP50 0.918 | mask P 0.751 R 0.778 mAP50 0.774
+      stick           box recall 1.00  mask recall 1.00
+      scissors        box recall 1.00  mask recall 1.00
+      round box       box recall 1.00  mask recall 1.00
+      scissors_large  box recall 0.89  mask recall 0.67
+      scissors_small  box recall 1.00  mask recall 0.67
+      tweezers        box recall 0.86  mask recall 0.33
+overlap_test_clean | v3win  | box P 0.943 R 0.862 mAP50 0.956 | mask P 0.870 R 0.825 mAP50 0.836
+      stick           box recall 0.92  mask recall 1.00
+      scissors        box recall 1.00  mask recall 1.00
+      round box       box recall 1.00  mask recall 1.00
+      scissors_large  box recall 0.78  mask recall 0.78
+      scissors_small  box recall 0.81  mask recall 0.84
+      tweezers        box recall 0.67  mask recall 0.33
+overlap_test_clean | v3last | box P 0.891 R 0.856 mAP50 0.941 | mask P 0.848 R 0.819 mAP50 0.819
+      stick           box recall 0.89  mask recall 0.99
+      scissors        box recall 0.97  mask recall 0.98
+      round box       box recall 1.00  mask recall 1.00
+      scissors_large  box recall 0.78  mask recall 0.78
+      scissors_small  box recall 0.83  mask recall 0.83
+      tweezers        box recall 0.67  mask recall 0.33
+overlap_test | v2     | box P 0.839 R 0.695 mAP50 0.827 | mask P 0.813 R 0.649 mAP50 0.659
+      stick           box recall 0.81  mask recall 0.77
+      scissors        box recall 0.67  mask recall 0.67
+      round box       box recall 1.00  mask recall 1.00
+      scissors_large  box recall 0.67  mask recall 0.60
+      scissors_small  box recall 0.58  mask recall 0.42
+      tweezers        box recall 0.44  mask recall 0.44
+overlap_test | v3win  | box P 0.933 R 0.730 mAP50 0.878 | mask P 0.854 R 0.706 mAP50 0.786
+      stick           box recall 0.94  mask recall 1.00
+      scissors        box recall 0.67  mask recall 0.67
+      round box       box recall 1.00  mask recall 1.00
+      scissors_large  box recall 0.71  mask recall 0.73
+      scissors_small  box recall 0.50  mask recall 0.50
+      tweezers        box recall 0.56  mask recall 0.33
+overlap_test | v3last | box P 0.902 R 0.752 mAP50 0.891 | mask P 0.879 R 0.743 mAP50 0.788
+      stick           box recall 0.94  mask recall 1.00
+      scissors        box recall 0.89  mask recall 0.89
+      round box       box recall 1.00  mask recall 1.00
+      scissors_large  box recall 0.73  mask recall 0.73
+      scissors_small  box recall 0.50  mask recall 0.50
+      tweezers        box recall 0.44  mask recall 0.33

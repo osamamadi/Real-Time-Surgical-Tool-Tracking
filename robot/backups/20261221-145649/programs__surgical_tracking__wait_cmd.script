@@ -1,0 +1,192 @@
+# wait_cmd.script  -  first node in Robot Program (Program Loops Forever = ON)
+# v9: v7 plus MOVEABOVE#x#y# (x, y whole mm, base frame), LOWER and a NEW HOME (rise to TABLE_Z+100 mm if lower, then the capture pose
+# joints). The old HOME (back to the Eyes camera pose) is replaced: Eyes is not connected, so it could only answer "no_camera_pose".
+# HOME does not need the gripper (it is the way out); MOVEABOVE and LOWER do. Every command is logged (textmsg) before it is looked at. STOP is NOT a command of this loop: it has its own socket and thread
+# (setup.script), so it works while the arm moves. Orientation is always REF; the PC cannot send one.
+# v7: v4 plus GRIP, RELEASE (Robotiq) and NUDGE#axis#mm# (axis x / y / z in the BASE frame, mm = -20..20, not 0).
+# NUDGE: one straight line, only from the camera pose or an earlier nudge of it (never more than 20 mm from it).
+# v4: EXACT command match. Allowed: PING, LOCATE, WATCH, QUIT, HOME, HOVER#k#L<look># (k = 1..10, look = the
+# number of the latest LOCATE/WATCH of this run), PLACE#n# (n = 1..N_SLOTS; N_SLOTS = 0, so none yet).
+# WATCH: only if the arm is already at the camera pose (else ERR WATCH not_at_camera_pose, no motion).
+# LOCATE never lifts the arm any more (the lift-up after a stop is part of HOME).
+# Anything else, including the old MOVE, any text that merely CONTAINS a command ("REMOVE"), lower case or
+# extra characters, is answered "ERR unknown_command" and nothing moves.
+# The arm only HOVERS above tools: it never descends to touch one. GRIP / RELEASE move the fingers only. Every target and path is
+# checked for an IK solution first. On LOCATE / WATCH it exits so the Eyes Locate block below runs.
+
+waiting = True
+while waiting:
+  cmd = clean(socket_read_string("pc", prefix="<", suffix=">", timeout=30))
+  if cmd != "":
+    textmsg("cmd: ", cmd)
+  end
+
+  if cmd == "":
+    sync()
+
+  elif cmd == "PING":
+    say(str_cat("OK PING ", VERSION))
+
+  elif cmd == "LOCATE" or cmd == "WATCH":
+    if hovered:
+      say(str_cat(str_cat("ERR ", cmd), " arm_not_home (send HOME first)"))
+    elif cmd == "WATCH" and not at_camera_pose():
+      say("ERR WATCH not_at_camera_pose")       # monitor mode: never travel during automatic looks
+    else:
+      look_cmd = cmd
+      look_id = look_id + 1
+      scene_fresh = False
+      eyes_found = False
+      more = True
+      n_items = 0
+      say("STEP Eyes Locate")
+      waiting = False
+    end
+
+  elif cmd == "HOME":
+    do_home()
+
+  elif str_find(cmd, "MOVEABOVE#") == 0:
+    do_moveabove(cmd)
+
+  elif cmd == "LOWER":
+    do_lower()
+
+  elif str_find(cmd, "HOVER#") == 0:
+    sel = -1
+    stale = False
+    k = 1
+    while k <= 10:
+      if cmd == str_cat(str_cat(str_cat("HOVER#", k), "#L"), str_cat(look_id, "#")):
+        sel = k - 1
+      elif str_find(cmd, str_cat(str_cat("HOVER#", k), "#L")) == 0:
+        stale = True                              # a well-formed HOVER for another (older) look
+      end
+      k = k + 1
+    end
+    if stale and sel < 0:
+      say(str_cat("ERR HOVER stale (latest look is ", str_cat(look_id, ")")))
+    elif sel < 0:
+      say(str_cat("ERR unknown_command ", cmd))
+    elif not scene_fresh:
+      say("ERR HOVER no_fresh_look (run LOCATE first)")
+    elif hovered:
+      say("ERR HOVER arm_not_home (send HOME first)")
+    elif sel >= n_items:
+      say("ERR HOVER bad_item_number")
+    elif not at_camera_pose():
+      say("ERR HOVER not_at_camera_pose")
+    else:
+      hz = HOVER_Z
+      if hz < items_z[sel] + TOOL_CLEAR:
+        hz = items_z[sel] + TOOL_CLEAR
+      end
+      # stage 1: the camera pose's own orientation (no yaw turn), one straight line from the camera pose down
+      hover = p[items_x[sel], items_y[sel], hz, scan_p[3], scan_p[4], scan_p[5]]
+      reason = guide_check(hover)
+      if reason == "" and not line_ok(get_actual_tcp_pose(), hover):
+        reason = "unreachable"
+      end
+      if reason != "":
+        say(str_cat("ERR HOVER ", reason))
+      else:
+        scene_fresh = False                     # the tool will be taken: this look is no longer valid
+        say(str_cat("STEP Arm -> above item ", sel + 1))
+        movel(hover, a=G_LA, v=G_LV)
+        hovered = True
+        say(str_cat("OK HOVER item=", sel + 1))
+      end
+    end
+
+  elif str_find(cmd, "PLACE#") == 0:
+    sel = -1
+    k = 1
+    while k <= N_SLOTS:
+      if cmd == str_cat(str_cat("PLACE#", k), "#"):
+        sel = k - 1
+      end
+      k = k + 1
+    end
+    if sel < 0:
+      say(str_cat("ERR unknown_command ", cmd))
+    elif not hovered:
+      say("ERR PLACE not_above_a_tool (HOVER first)")
+    else:
+      cur = get_actual_tcp_pose()
+      slot = p[SLOT_X[sel], SLOT_Y[sel], HOVER_Z, cur[3], cur[4], cur[5]]
+      reason = guide_check(slot)
+      if reason == "" and not line_ok(cur, slot):
+        reason = "unreachable"
+      end
+      if reason != "":
+        say(str_cat("ERR PLACE ", reason))
+      else:
+        say(str_cat("STEP Arm -> place slot ", sel + 1))
+        movel(slot, a=G_LA, v=G_LV)
+        say(str_cat("OK PLACE slot=", sel + 1))
+      end
+    end
+
+  elif cmd == "GRIP":
+    say("STEP Gripper closing")
+    gripper_move("GRIP", True)
+
+  elif cmd == "RELEASE":
+    say("STEP Gripper opening")
+    gripper_move("RELEASE", False)
+
+  elif str_find(cmd, "NUDGE#") == 0:
+    nudge_ax = -1
+    nudge_mm = 0
+    nudge_v = -20
+    while nudge_v <= 20:
+      if nudge_v != 0:
+        if cmd == str_cat(str_cat("NUDGE#x#", nudge_v), "#"):
+          nudge_ax = 0
+          nudge_mm = nudge_v
+        elif cmd == str_cat(str_cat("NUDGE#y#", nudge_v), "#"):
+          nudge_ax = 1
+          nudge_mm = nudge_v
+        elif cmd == str_cat(str_cat("NUDGE#z#", nudge_v), "#"):
+          nudge_ax = 2
+          nudge_mm = nudge_v
+        end
+      end
+      nudge_v = nudge_v + 1
+    end
+    if nudge_ax < 0:
+      say(str_cat("ERR unknown_command ", cmd))
+    elif not have_scan:
+      say("ERR NUDGE no_camera_pose (run LOCATE first)")
+    elif hovered:
+      say("ERR NUDGE arm_not_home (send HOME first)")
+    else:
+      cur = get_actual_tcp_pose()
+      nudge_t = [cur[0], cur[1], cur[2]]
+      nudge_t[nudge_ax] = nudge_t[nudge_ax] + nudge_mm / 1000.0
+      nudge_p = p[nudge_t[0], nudge_t[1], nudge_t[2], cur[3], cur[4], cur[5]]
+      reason = guide_check(nudge_p)
+      if not near_camera(cur) or not near_camera(nudge_p):
+        reason = "too_far_from_camera_pose"
+      elif reason == "" and not line_ok(cur, nudge_p):
+        reason = "unreachable"
+      end
+      if reason != "":
+        say(str_cat("ERR NUDGE ", reason))
+      else:
+        scene_fresh = False                       # the arm moves: the last look is no longer valid
+        say("STEP Arm -> nudge")
+        movel(nudge_p, a=G_LA, v=G_LV)
+        say(str_cat("OK ", str_cat("NUDGE cmd=", cmd)))
+      end
+    end
+
+  elif cmd == "QUIT":
+    say("OK QUIT")
+    socket_close("pc")
+    halt
+
+  else:
+    say(str_cat("ERR unknown_command ", cmd))
+  end
+end

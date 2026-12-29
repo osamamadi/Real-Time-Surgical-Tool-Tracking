@@ -1,0 +1,118 @@
+{
+ "n": 138,
+ "category": "touching",
+ "card": {
+  "category": "touching",
+  "label": "Touching",
+  "title": "TOUCHING PAIR",
+  "hint": "",
+  "tools": [
+   "stick",
+   "scissors_large"
+  ],
+  "relations": [
+   {
+    "a": "stick",
+    "b": "scissors_large",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "stick": 0,
+   "scissors_large": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "touching",
+    "text": "stick + large scissors"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "touching",
+  "sketch": [
+   {
+    "tool": "stick",
+    "u": 312.1,
+    "v": 193.0,
+    "angle": 303.3,
+    "layer": 0
+   },
+   {
+    "tool": "scissors_large",
+    "u": 393.6,
+    "v": 154.2,
+    "angle": 1.7,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "touching",
+  "relations": [
+   {
+    "a": "stick",
+    "b": "scissors_large",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "stick": 0,
+   "scissors_large": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:52:10"
+}

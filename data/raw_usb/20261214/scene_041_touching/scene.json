@@ -1,0 +1,162 @@
+{
+ "n": 41,
+ "category": "touching",
+ "card": {
+  "category": "touching",
+  "label": "Touching",
+  "title": "TOUCHING PAIRS",
+  "hint": "",
+  "tools": [
+   "scissors",
+   "stick",
+   "tweezers",
+   "scissors_large"
+  ],
+  "relations": [
+   {
+    "a": "scissors",
+    "b": "stick",
+    "kind": "touching"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors_large",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "scissors": 0,
+   "stick": 0,
+   "tweezers": 0,
+   "scissors_large": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "touching",
+    "text": "scissors + stick"
+   },
+   {
+    "k": "touching",
+    "text": "tweezers + large scissors"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "touching",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 230.0,
+    "v": 296.5,
+    "angle": 129.2,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 204.3,
+    "v": 193.0,
+    "angle": 172.9,
+    "layer": 0
+   },
+   {
+    "tool": "tweezers",
+    "u": 481.6,
+    "v": 289.9,
+    "angle": 62.0,
+    "layer": 0
+   },
+   {
+    "tool": "scissors_large",
+    "u": 421.4,
+    "v": 216.9,
+    "angle": 93.4,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "touching",
+  "relations": [
+   {
+    "a": "scissors",
+    "b": "stick",
+    "kind": "touching"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors_large",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "scissors": 0,
+   "stick": 0,
+   "tweezers": 0,
+   "scissors_large": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:29:18"
+}

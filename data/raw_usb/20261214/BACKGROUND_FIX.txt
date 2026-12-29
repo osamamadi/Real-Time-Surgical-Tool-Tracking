@@ -1,0 +1,4 @@
+2026-12-14T16:57:37: the operator had NO dark matte sheet; every picture of this day was taken on the same (normal) mat.
+The program had planned a dark sheet for the low-contrast tweezers, so 14 scene(s) were flagged background=dark.
+All set to light (scene.json, shot.json, index.csv). Step-0 'dark' profile entries removed: refs.dark, tweezers.dark.
+Scenes changed: scene_008_step0, scene_009_step0, scene_016_apart, scene_026_apart, scene_037_on_top, scene_050_apart, scene_061_clutter, scene_074_clutter, scene_088_touching, scene_098_stacked, scene_110_clutter, scene_121_apart, scene_143_on_top, scene_156_alone

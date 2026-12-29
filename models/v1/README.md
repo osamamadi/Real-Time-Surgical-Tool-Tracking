@@ -22,8 +22,8 @@ is why the app marks it **TEMPORARY**.
 
 ## Files
 
-- `surgical_v1_best.pt`: the weights (git-ignored).
-- `surgical_v3_stick.pt`: an Eyes-era test model that knows only `stick` (git-ignored).
+- `surgical_v1_best.pt`: the weights.
+- `surgical_v3_stick.pt`: an Eyes-era test model that knows only `stick`.
 - `infer_robot.py`: the original inference script (`predict_clean`: imgsz 640, conf 0.35, same-class mask-IoU de-dup 0.5).
   The app's `or_dashboard/detector.py` uses the same function, unchanged.
 - `test_images/`, `v1_test_predictions/`, `v1_test_eval/`: the 16 test pictures, the model's predictions on them, and the

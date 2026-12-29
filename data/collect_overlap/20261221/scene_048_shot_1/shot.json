@@ -1,0 +1,53 @@
+{
+ "kind": "overlap_shot",
+ "scene": 48,
+ "shot": 1,
+ "shots_per_scene": 3,
+ "tools_on_card": [
+  "round box",
+  "scissors_large",
+  "scissors_small"
+ ],
+ "card_note": "the card lists the tools that were asked for; it is NOT a label",
+ "time": "2026-12-21T20:03:37.903",
+ "robot": {
+  "joints_deg": [
+   -72.5806,
+   -92.6688,
+   41.5982,
+   -37.2609,
+   -87.0086,
+   285.4217
+  ],
+  "capture_pose_deg": [
+   -72.58,
+   -92.67,
+   41.6,
+   -37.26,
+   -87.01,
+   285.42
+  ],
+  "max_diff_deg": 0.002,
+  "note": "the arm stood at the saved capture pose (pose gate); it did not move"
+ },
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ],
+  "note": "the training crop of the current model; color.png is the FULL frame"
+ },
+ "files": {
+  "color": "color.png",
+  "depth": "depth_mm.png",
+  "intrinsics": "intrinsics.json",
+  "prelabels": "prelabels.json (prelabel - not ground truth)"
+ },
+ "prelabel_error": null
+}

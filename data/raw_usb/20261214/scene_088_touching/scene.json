@@ -1,0 +1,164 @@
+{
+ "n": 88,
+ "category": "touching",
+ "card": {
+  "category": "touching",
+  "label": "Touching",
+  "title": "TOUCHING PAIRS",
+  "hint": "",
+  "tools": [
+   "scissors",
+   "tweezers",
+   "scissors_small",
+   "scissors_large"
+  ],
+  "relations": [
+   {
+    "a": "scissors",
+    "b": "tweezers",
+    "kind": "touching"
+   },
+   {
+    "a": "scissors_small",
+    "b": "scissors_large",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "scissors": 0,
+   "tweezers": 0,
+   "scissors_small": 0,
+   "scissors_large": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "touching",
+    "text": "scissors + tweezers"
+   },
+   {
+    "k": "touching",
+    "text": "small scissors + large scissors"
+   }
+  ],
+  "notes": [
+   "Put the DARK MATTE SHEET on the tray first (white / shiny tools show up better on it)."
+  ],
+  "top": null,
+  "under": null,
+  "relation": "touching",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 539.5,
+    "v": 272.5,
+    "angle": 85.8,
+    "layer": 0
+   },
+   {
+    "tool": "tweezers",
+    "u": 474.6,
+    "v": 272.2,
+    "angle": 59.5,
+    "layer": 0
+   },
+   {
+    "tool": "scissors_small",
+    "u": 176.1,
+    "v": 211.5,
+    "angle": 12.1,
+    "layer": 0
+   },
+   {
+    "tool": "scissors_large",
+    "u": 220.8,
+    "v": 275.7,
+    "angle": 40.0,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "touching",
+  "relations": [
+   {
+    "a": "scissors",
+    "b": "tweezers",
+    "kind": "touching"
+   },
+   {
+    "a": "scissors_small",
+    "b": "scissors_large",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "scissors": 0,
+   "tweezers": 0,
+   "scissors_small": 0,
+   "scissors_large": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:42:59"
+}

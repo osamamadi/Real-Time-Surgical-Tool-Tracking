@@ -1,0 +1,71 @@
+{
+ "n": 70,
+ "category": "touching",
+ "card": {
+  "category": "touching",
+  "label": "Touching",
+  "title": "SCISSORS TOUCH STICK",
+  "hint": "",
+  "tools": [
+   "scissors",
+   "stick"
+  ],
+  "top": null,
+  "under": null,
+  "relation": "touching",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 331.9,
+    "v": 261.3,
+    "angle": 83.1,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 285.1,
+    "v": 281.6,
+    "angle": 90.6,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "tool": "scissors"
+   },
+   {
+    "type": 1,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "touching"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T11:04:01"
+}

@@ -1,0 +1,106 @@
+{
+ "n": 137,
+ "category": "apart",
+ "card": {
+  "category": "apart",
+  "label": "All apart",
+  "title": "ALL APART",
+  "hint": "",
+  "tools": [
+   "round box",
+   "stick"
+  ],
+  "relations": [],
+  "layers": {
+   "round box": 0,
+   "stick": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "apart",
+    "text": "round box, stick"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "apart",
+  "sketch": [
+   {
+    "tool": "round box",
+    "u": 360.4,
+    "v": 126.7,
+    "angle": 136.5,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 165.1,
+    "v": 165.0,
+    "angle": 352.7,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "apart",
+  "relations": [],
+  "layers": {
+   "round box": 0,
+   "stick": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:52:03"
+}

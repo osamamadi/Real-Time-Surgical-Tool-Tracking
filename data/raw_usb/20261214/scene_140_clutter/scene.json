@@ -1,0 +1,223 @@
+{
+ "n": 140,
+ "category": "clutter",
+ "card": {
+  "category": "clutter",
+  "label": "Cluttered",
+  "title": "CLUTTERED TRAY",
+  "hint": "",
+  "tools": [
+   "round box",
+   "scissors_large",
+   "scissors",
+   "tweezers",
+   "stick"
+  ],
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "round box",
+    "kind": "on"
+   },
+   {
+    "a": "scissors",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors",
+    "kind": "through"
+   },
+   {
+    "a": "stick",
+    "b": "round box",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "round box": 0,
+   "scissors_large": 1,
+   "scissors": 2,
+   "tweezers": 3,
+   "stick": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "3 \u00b7 top",
+    "text": "scissors"
+   },
+   {
+    "k": "2 \u00b7 middle",
+    "text": "large scissors"
+   },
+   {
+    "k": "1 \u00b7 bottom",
+    "text": "round box"
+   },
+   {
+    "k": "through the ring",
+    "text": "tweezers \u2192 scissors"
+   },
+   {
+    "k": "touching",
+    "text": "stick + round box"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "cluttered",
+  "sketch": [
+   {
+    "tool": "round box",
+    "u": 301.1,
+    "v": 192.5,
+    "angle": 76.7,
+    "layer": 0
+   },
+   {
+    "tool": "scissors_large",
+    "u": 253.7,
+    "v": 181.4,
+    "angle": 148.7,
+    "layer": 1
+   },
+   {
+    "tool": "scissors",
+    "u": 236.3,
+    "v": 187.0,
+    "angle": 110.1,
+    "layer": 2
+   },
+   {
+    "tool": "tweezers",
+    "u": 246.1,
+    "v": 258.7,
+    "angle": 186.8,
+    "layer": 3
+   },
+   {
+    "tool": "stick",
+    "u": 350.6,
+    "v": 217.6,
+    "angle": 95.2,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "cluttered",
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "round box",
+    "kind": "on"
+   },
+   {
+    "a": "scissors",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors",
+    "kind": "through"
+   },
+   {
+    "a": "stick",
+    "b": "round box",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "round box": 0,
+   "scissors_large": 1,
+   "scissors": 2,
+   "tweezers": 3,
+   "stick": 0
+  },
+  "tops": [
+   "tweezers",
+   "scissors",
+   "scissors_large"
+  ],
+  "unders": [
+   "round box",
+   "scissors",
+   "scissors_large"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "round box",
+   "stick",
+   "scissors_large",
+   "scissors",
+   "tweezers"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:52:29"
+}

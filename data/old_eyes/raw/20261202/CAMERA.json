@@ -1,0 +1,5 @@
+{
+ "camera": "OnRobot Eyes (picture over the robot's network, 2D only, no depth)",
+ "different_from": "dataset/raw_usb (Intel RealSense D415 on the PC, colour + depth)",
+ "marked": "2026-12-14T15:47:05"
+}

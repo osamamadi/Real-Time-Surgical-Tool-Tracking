@@ -1,0 +1,114 @@
+{
+ "time": "2026-12-14T16:32:20.964",
+ "shot": 2,
+ "scene": "overlap",
+ "category": "clutter",
+ "card": "CLUTTERED TRAY",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "cluttered",
+  "relations": [
+   {
+    "a": "round box",
+    "b": "scissors",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "round box",
+    "kind": "on"
+   },
+   {
+    "a": "stick",
+    "b": "tweezers",
+    "kind": "touching"
+   },
+   {
+    "a": "stick",
+    "b": "scissors_large",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "scissors": 0,
+   "round box": 1,
+   "scissors_small": 2,
+   "tweezers": 0,
+   "stick": 1,
+   "scissors_large": 0
+  },
+  "tops": [
+   "scissors_small",
+   "round box",
+   "stick"
+  ],
+  "unders": [
+   "round box",
+   "scissors",
+   "scissors_large"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors",
+   "tweezers",
+   "scissors_large",
+   "round box",
+   "stick",
+   "scissors_small"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

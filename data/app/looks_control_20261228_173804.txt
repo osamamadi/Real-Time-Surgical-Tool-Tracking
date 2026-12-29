@@ -1,0 +1,20 @@
+==== or_dashboard started 2026-12-28 17:38:04 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.668791,41.599967,-37.260667,-87.009715,285.420819 err_deg=0.001009 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=206 z=-13.14 dz=1 rot=88 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.669419,41.599066,-37.261278,-87.010371,285.419535 err_deg=0.000978 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-454 y=127 z=-11.14 rot=88 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580613,-92.668791,41.597673,-37.26039,-87.009524,285.420109 err_deg=0.002027 hb_max=0

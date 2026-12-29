@@ -1,0 +1,67 @@
+{
+ "time": "2026-12-14T16:53:48.144",
+ "shot": 1,
+ "scene": "overlap",
+ "category": "on_top",
+ "card": "MINI-SCISSORS ON SCISSORS",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   }
+  ],
+  "top": 5,
+  "top_tool": "scissors_small",
+  "under_tool": "scissors",
+  "relation": "on",
+  "relations": [
+   {
+    "a": "scissors_small",
+    "b": "scissors",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "scissors_small": 1,
+   "scissors": 0
+  },
+  "tops": [
+   "scissors_small"
+  ],
+  "unders": [
+   "scissors"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors",
+   "scissors_small"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

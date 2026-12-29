@@ -1,0 +1,4 @@
+==== or_dashboard started 2026-12-28 13:50:58 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick)
+<- ERR HOME above_z_limit

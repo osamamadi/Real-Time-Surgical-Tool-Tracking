@@ -1,0 +1,83 @@
+{
+ "n": 48,
+ "category": "on_top",
+ "card": {
+  "category": "on_top",
+  "label": "On top",
+  "title": "BOX ON STICK",
+  "hint": "",
+  "tools": [
+   "round box",
+   "stick",
+   "scissors"
+  ],
+  "top": "round box",
+  "under": "stick",
+  "relation": "on",
+  "sketch": [
+   {
+    "tool": "stick",
+    "u": 294.6,
+    "v": 196.9,
+    "angle": 83.6,
+    "layer": 0
+   },
+   {
+    "tool": "round box",
+    "u": 294.6,
+    "v": 196.9,
+    "angle": 13.3,
+    "layer": 1
+   },
+   {
+    "tool": "scissors",
+    "u": 534.0,
+    "v": 190.8,
+    "angle": 82.6,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "tool": "round box"
+   },
+   {
+    "type": 1,
+    "tool": "stick"
+   },
+   {
+    "type": 2,
+    "tool": "scissors"
+   }
+  ],
+  "top": 3,
+  "top_tool": "round box",
+  "under_tool": "stick",
+  "relation": "on"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T10:25:17"
+}

@@ -1,0 +1,134 @@
+{
+ "full": [
+  {
+   "x": 181,
+   "class": "scissors_large",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.916699367761612
+  },
+  {
+   "x": 271,
+   "class": "tweezers",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.7333950340747833
+  },
+  {
+   "x": 328,
+   "class": "stick",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8355080306529998
+  },
+  {
+   "x": 332,
+   "class": "round box",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.9274151682853699
+  },
+  {
+   "x": 408,
+   "class": "scissors_small",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8975261747837067
+  },
+  {
+   "x": 495,
+   "class": "scissors",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8156069219112396
+  }
+ ],
+ "train_crop": [
+  {
+   "x": 182,
+   "class": "scissors_large",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8936253905296325
+  },
+  {
+   "x": 270,
+   "class": "tweezers",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.5543544083833695
+  },
+  {
+   "x": 324,
+   "class": "stick",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8312625885009766
+  },
+  {
+   "x": 331,
+   "class": "round box",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.9557182133197785
+  },
+  {
+   "x": 406,
+   "class": "scissors_small",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.9041920483112336
+  },
+  {
+   "x": 496,
+   "class": "scissors",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.7689283072948456
+  }
+ ],
+ "tray_crop": [
+  {
+   "x": 181,
+   "class": "scissors_large",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.916699367761612
+  },
+  {
+   "x": 271,
+   "class": "tweezers",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.7333950340747833
+  },
+  {
+   "x": 328,
+   "class": "stick",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8355080306529998
+  },
+  {
+   "x": 332,
+   "class": "round box",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.9274151682853699
+  },
+  {
+   "x": 408,
+   "class": "scissors_small",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8975261747837067
+  },
+  {
+   "x": 495,
+   "class": "scissors",
+   "found": 10,
+   "shown": 10,
+   "conf": 0.8156069219112396
+  }
+ ]
+}

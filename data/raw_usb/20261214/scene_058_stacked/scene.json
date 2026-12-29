@@ -1,0 +1,181 @@
+{
+ "n": 58,
+ "category": "stacked",
+ "card": {
+  "category": "stacked",
+  "label": "Stacked (3 levels)",
+  "title": "STACK OF THREE",
+  "hint": "",
+  "tools": [
+   "scissors_large",
+   "round box",
+   "tweezers",
+   "scissors"
+  ],
+  "relations": [
+   {
+    "a": "round box",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "tweezers",
+    "b": "round box",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "scissors_large": 0,
+   "round box": 1,
+   "tweezers": 2,
+   "scissors": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "3 \u00b7 top",
+    "text": "tweezers"
+   },
+   {
+    "k": "2 \u00b7 middle",
+    "text": "round box"
+   },
+   {
+    "k": "1 \u00b7 bottom",
+    "text": "large scissors"
+   },
+   {
+    "k": "apart",
+    "text": "scissors"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "stacked",
+  "sketch": [
+   {
+    "tool": "scissors_large",
+    "u": 276.8,
+    "v": 198.1,
+    "angle": 123.1,
+    "layer": 0
+   },
+   {
+    "tool": "round box",
+    "u": 325.5,
+    "v": 232.1,
+    "angle": 182.7,
+    "layer": 1
+   },
+   {
+    "tool": "tweezers",
+    "u": 297.3,
+    "v": 258.0,
+    "angle": 237.4,
+    "layer": 2
+   },
+   {
+    "tool": "scissors",
+    "u": 414.5,
+    "v": 163.5,
+    "angle": 127.4,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "stacked",
+  "relations": [
+   {
+    "a": "round box",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "tweezers",
+    "b": "round box",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "scissors_large": 0,
+   "round box": 1,
+   "tweezers": 2,
+   "scissors": 0
+  },
+  "tops": [
+   "tweezers",
+   "round box"
+  ],
+  "unders": [
+   "round box",
+   "scissors_large"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors_large",
+   "scissors",
+   "round box",
+   "tweezers"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:34:22"
+}

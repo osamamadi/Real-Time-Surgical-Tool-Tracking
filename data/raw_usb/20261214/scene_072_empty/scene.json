@@ -1,0 +1,71 @@
+{
+ "n": 72,
+ "category": "empty",
+ "card": {
+  "category": "empty",
+  "label": "Empty tray",
+  "title": "EMPTY TRAY",
+  "hint": "",
+  "tools": [],
+  "relations": [],
+  "layers": {},
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "tray",
+    "text": "nothing on the tray"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "empty",
+  "sketch": []
+ },
+ "truth": {
+  "on_tray": [],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "empty",
+  "relations": [],
+  "layers": {},
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:38:24"
+}

@@ -1,0 +1,83 @@
+{
+ "n": 24,
+ "category": "touching",
+ "card": {
+  "category": "touching",
+  "label": "Touching",
+  "title": "BOX TOUCHES SCISSORS",
+  "hint": "",
+  "tools": [
+   "round box",
+   "scissors",
+   "stick"
+  ],
+  "top": null,
+  "under": null,
+  "relation": "touching",
+  "sketch": [
+   {
+    "tool": "round box",
+    "u": 314.8,
+    "v": 291.3,
+    "angle": 41.5,
+    "layer": 0
+   },
+   {
+    "tool": "scissors",
+    "u": 285.4,
+    "v": 214.7,
+    "angle": 48.0,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 523.0,
+    "v": 190.1,
+    "angle": 52.0,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "tool": "round box"
+   },
+   {
+    "type": 2,
+    "tool": "scissors"
+   },
+   {
+    "type": 1,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "touching"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T10:13:03"
+}

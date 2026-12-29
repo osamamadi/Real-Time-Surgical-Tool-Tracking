@@ -1,0 +1,153 @@
+{
+ "n": 26,
+ "category": "apart",
+ "card": {
+  "category": "apart",
+  "label": "All apart",
+  "title": "ALL APART",
+  "hint": "",
+  "tools": [
+   "stick",
+   "scissors",
+   "round box",
+   "tweezers",
+   "scissors_small"
+  ],
+  "relations": [],
+  "layers": {
+   "stick": 0,
+   "scissors": 0,
+   "round box": 0,
+   "tweezers": 0,
+   "scissors_small": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "apart",
+    "text": "stick, scissors, round box, tweezers, small scissors"
+   }
+  ],
+  "notes": [
+   "Put the DARK MATTE SHEET on the tray first (white / shiny tools show up better on it)."
+  ],
+  "top": null,
+  "under": null,
+  "relation": "apart",
+  "sketch": [
+   {
+    "tool": "stick",
+    "u": 542.2,
+    "v": 259.4,
+    "angle": 95.1,
+    "layer": 0
+   },
+   {
+    "tool": "scissors",
+    "u": 295.4,
+    "v": 175.3,
+    "angle": 32.9,
+    "layer": 0
+   },
+   {
+    "tool": "round box",
+    "u": 162.5,
+    "v": 285.7,
+    "angle": 140.1,
+    "layer": 0
+   },
+   {
+    "tool": "tweezers",
+    "u": 298.6,
+    "v": 277.8,
+    "angle": 36.1,
+    "layer": 0
+   },
+   {
+    "tool": "scissors_small",
+    "u": 155.6,
+    "v": 158.9,
+    "angle": 44.4,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "apart",
+  "relations": [],
+  "layers": {
+   "stick": 0,
+   "scissors": 0,
+   "round box": 0,
+   "tweezers": 0,
+   "scissors_small": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:24:29"
+}

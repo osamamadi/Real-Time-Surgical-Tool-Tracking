@@ -1,0 +1,12 @@
+path: /content/dataset
+train: images/train
+val: images/val
+test: overlap_test.txt
+nc: 6
+names:
+- stick
+- scissors
+- round box
+- scissors_large
+- scissors_small
+- tweezers

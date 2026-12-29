@@ -1,0 +1,4 @@
+# Stored byte for byte: no line-ending changes
+data/** -text
+models/** -text
+robot/backups/** -text

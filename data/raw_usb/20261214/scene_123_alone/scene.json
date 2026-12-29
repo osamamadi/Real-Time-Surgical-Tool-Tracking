@@ -1,0 +1,91 @@
+{
+ "n": 123,
+ "category": "alone",
+ "card": {
+  "category": "alone",
+  "label": "One alone",
+  "title": "SCISSORS ALONE",
+  "hint": "",
+  "tools": [
+   "scissors"
+  ],
+  "relations": [],
+  "layers": {
+   "scissors": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "alone",
+    "text": "scissors"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "alone",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 457.7,
+    "v": 277.7,
+    "angle": 53.8,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "alone",
+  "relations": [],
+  "layers": {
+   "scissors": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:49:58"
+}

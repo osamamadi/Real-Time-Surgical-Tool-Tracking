@@ -1,0 +1,1 @@
+{"n": 1, "pixel": [91.0, 37.8], "predicted_mm": [-473.5, -52.9, -13.6], "real_mm": [-351.2, 149.6, -12.9], "diff_mm": [122.3, 202.5, 0.7], "xy_mm": 236.6, "total_mm": 236.6, "time": "2026-12-21T14:00:30", "invalid": true, "invalid_reason": "fingertip was at point 9, not at the clicked spot (pixel 91,37.8); not an accuracy result. Marked 2026-12-21, original values kept."}

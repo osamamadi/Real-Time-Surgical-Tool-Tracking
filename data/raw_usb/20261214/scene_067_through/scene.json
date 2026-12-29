@@ -1,0 +1,145 @@
+{
+ "n": 67,
+ "category": "through",
+ "card": {
+  "category": "through",
+  "label": "Through a ring",
+  "title": "FORCEPS THROUGH RING",
+  "hint": "",
+  "tools": [
+   "scissors_large",
+   "scissors_small",
+   "tweezers"
+  ],
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "scissors_small",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "scissors_large": 1,
+   "scissors_small": 0,
+   "tweezers": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "through the ring",
+    "text": "large scissors \u2192 small scissors"
+   },
+   {
+    "k": "apart",
+    "text": "tweezers"
+   }
+  ],
+  "notes": [],
+  "top": "scissors_large",
+  "under": "scissors_small",
+  "relation": "through",
+  "sketch": [
+   {
+    "tool": "scissors_large",
+    "u": 288.9,
+    "v": 309.3,
+    "angle": 176.0,
+    "layer": 1
+   },
+   {
+    "tool": "scissors_small",
+    "u": 288.8,
+    "v": 245.5,
+    "angle": 98.6,
+    "layer": 0
+   },
+   {
+    "tool": "tweezers",
+    "u": 434.0,
+    "v": 219.7,
+    "angle": 145.5,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   }
+  ],
+  "top": 4,
+  "top_tool": "scissors_large",
+  "under_tool": "scissors_small",
+  "relation": "through",
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "scissors_small",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "scissors_large": 1,
+   "scissors_small": 0,
+   "tweezers": 0
+  },
+  "tops": [
+   "scissors_large"
+  ],
+  "unders": [
+   "scissors_small"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors_small",
+   "tweezers",
+   "scissors_large"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:37:11"
+}

@@ -1,0 +1,72 @@
+{
+ "time": "2026-12-14T16:29:44.156",
+ "shot": 3,
+ "scene": "apart",
+ "category": "apart",
+ "card": "ALL APART",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "apart",
+  "relations": [],
+  "layers": {
+   "tweezers": 0,
+   "round box": 0,
+   "scissors_large": 0,
+   "scissors_small": 0,
+   "stick": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

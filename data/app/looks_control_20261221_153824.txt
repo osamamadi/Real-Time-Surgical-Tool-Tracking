@@ -1,0 +1,17 @@
+==== or_dashboard started 2026-12-21 15:38:24 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move)
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- OK MOVEABOVE x=-347 y=46 z=85.86 hb_max=0
+<- STEP Arm -> lowering
+<- OK LOWER z=0.005873
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- OK MOVEABOVE x=-345 y=-40 z=85.86 hb_max=0
+<- STEP Arm -> lowering
+<- OK LOWER z=0.005846
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+gripper: cannot read the gripper driver from this PC (invalid literal for int() with base 10: '?')

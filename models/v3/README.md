@@ -2,7 +2,7 @@
 
 Trained by **Qasem** on **2026-12-23** (Colab), starting from v2.
 
-- **Model:** YOLO26s-seg, `surgical_v3_overlap_winner.pt` (git-ignored). Classes, same order as v2: `0 stick, 1 scissors,
+- **Model:** YOLO26s-seg, `surgical_v3_overlap_winner.pt`. Classes, same order as v2: `0 stick, 1 scissors,
   2 round box, 3 scissors_large, 4 scissors_small, 5 tweezers`. `surgical_v3_overlap_last.pt` is the other file of the run.
 - **Data:** `dataset_v3_merged.zip`: 229 train, 51 val, 36 test pictures, already cut to the v2 crop **39,31,604,387**.
 - **Settings** (read from the weights file): 100 epochs, imgsz 640, batch 16, AdamW lr0 0.0005, `mask_ratio=4,
@@ -44,7 +44,7 @@ The sliders hide many tools that v3 does find: use **Reset to 0.35** in the Thre
 - Ultralytics `val` shows overlap box recall 0.96 (v2) against 0.86 (v3). It picks a separate threshold for each model (v2
   precision 0.74, v3 0.94). At equal thresholds from 0.05 to 0.50, v3 found more tools than v2.
 
-Full tables and side-by-side pictures: `data/reports/v3_check/` (on the lab PC, not in git).
+Full tables and side-by-side pictures: `data/reports/v3_check/`.
 
 ## Where the data came from
 

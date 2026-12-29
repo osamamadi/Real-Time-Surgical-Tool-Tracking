@@ -1,0 +1,148 @@
+# setup.script  -  Before Start > Script (File). Runs once on Play. Start the PC program FIRST.
+# v4: monitor + arm guide. WATCH = a LOCATE that refuses to move the arm (it must already be at the camera pose).
+# HOVER stops ABOVE a tool with the camera pose's own orientation, one straight line down; HOME goes back.
+# Every target and every straight path is checked for an inverse-kinematics solution BEFORE moving
+# (get_inverse_kin_has_solution, PolyScope 5.22): an unreachable target is answered ERR <cmd> unreachable,
+# the robot never stops on it. Commands are matched EXACTLY (see wait_cmd.script).
+
+global VERSION = "v4-monitor"
+global PC_IP   = "192.168.1.142"
+global PC_PORT = 50007
+
+# motion (arm guide: slower than before)
+global G_JA  = 0.4             # movej accel (rad/s^2)   (was 0.8)
+global G_JV  = 0.25            # movej speed (rad/s)     (was 0.5)
+global G_LA  = 0.2             # movel accel (m/s^2)     (was 0.3)
+global G_LV  = 0.05            # movel speed (m/s)       (same as before)
+global LIFT  = 0.08            # used by the reach check of every detected tool (unchanged)
+global CLEAR = 0.02            # used by the reach check of every detected tool (unchanged)
+
+# arm guide limits (base frame, metres). The arm stops ABOVE; nothing below these is ever commanded.
+global HOVER_Z    = 0.100      # hover height above the table (first runs: 100 mm)
+global HOVER_MIN  = 0.050      # never hover lower than this above the table
+global SAFE_UP    = 0.200      # HOME after a stop: an arm lower than this first goes straight up to it
+global AT_POSE    = 0.010      # rad: every joint within this of the saved camera pose = "at the camera pose" (WATCH)
+global TOOL_CLEAR = 0.050      # and never closer than this above the detected tool's own height
+global MIN_R      = 0.20       # never closer than this to the robot base (horizontal)
+global MAX_R      = 0.40       # never farther than this from the robot base (horizontal)
+
+# place slots (horizontal position, metres). Filled in once, reviewed, then deployed. N_SLOTS = 0: PLACE refused.
+global N_SLOTS = 0
+global SLOT_X  = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+global SLOT_Y  = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+# workspace box, base frame (m)
+global X_MIN = -0.45
+global X_MAX =  0.45
+global Y_MIN = -0.45
+global Y_MAX =  0.45
+global Z_MIN =  0.00
+global Z_MAX =  0.50
+global REACH =  0.44           # max distance from the shoulder (m); UR3e arm limit is ~0.46 with tool down
+
+# state
+global eyes_found  = False
+global more        = False
+global n_items     = 0
+global items_x     = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # pose of every detected tool
+global items_y     = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+global items_z     = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+global items_rx    = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+global items_ry    = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+global items_rz    = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+global scene_fresh = False     # True only between a finished LOCATE and the next motion
+global look_id     = 0         # +1 on every LOCATE / WATCH in this program run; HOVER must name the latest one
+global look_cmd    = "LOCATE"  # which of the two started the current look (report.script answers with it)
+global hovered     = False     # the arm stands above a tool: PLACE allowed
+global scan_q      = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # camera pose (joints), saved after Eyes Locate
+global scan_p      = p[0, 0, 0, 0, 0, 0]              # camera pose (TCP), its height is the transit height
+global have_scan   = False
+
+def say(msg):
+  socket_send_line(msg, "pc")
+  textmsg(msg)
+end
+
+def check_pose(q):
+  if norm(q[0]) + norm(q[1]) + norm(q[2]) < 0.000001:
+    return "zero_pose"
+  elif q[0] < X_MIN or q[0] > X_MAX or q[1] < Y_MIN or q[1] > Y_MAX:
+    return "outside_xy_box"
+  elif q[2] < Z_MIN:
+    return "below_Z_MIN"
+  elif q[2] > Z_MAX:
+    return "above_Z_MAX"
+  elif sqrt(q[0]*q[0] + q[1]*q[1] + (q[2]-0.152)*(q[2]-0.152)) > REACH:
+    return "out_of_reach"
+  end
+  return ""
+end
+
+# every arm-guide target: the box and reach above, plus the horizontal ring and the minimum height
+def guide_check(q):
+  reason = check_pose(q)
+  if reason == "":
+    r = sqrt(q[0]*q[0] + q[1]*q[1])
+    if r > MAX_R:
+      reason = "beyond_MAX_R"
+    elif r < MIN_R:
+      reason = "too_close_to_base"
+    elif q[2] < HOVER_MIN:
+      reason = "below_HOVER_MIN"
+    end
+  end
+  return reason
+end
+
+# a target the arm can reach: workspace rules above AND an inverse-kinematics solution near the current joints
+def reachable(q):
+  if guide_check(q) != "":
+    return False
+  end
+  return get_inverse_kin_has_solution(q, get_actual_joint_positions())
+end
+
+# a straight line the arm can follow: 5 points along it must all be reachable
+def line_ok(a, b):
+  i = 1
+  while i <= 5:
+    if not reachable(interpolate_pose(a, b, i / 5.0)):
+      return False
+    end
+    i = i + 1
+  end
+  return True
+end
+
+# the arm stands at the saved camera pose (all joints within AT_POSE)
+def at_camera_pose():
+  if not have_scan:
+    return False
+  end
+  q = get_actual_joint_positions()
+  j = 0
+  while j < 6:
+    if norm(q[j] - scan_q[j]) > AT_POSE:
+      return False
+    end
+    j = j + 1
+  end
+  return True
+end
+
+# the PC frames every command as <WORD>; strip the brackets if the read kept them
+def clean(s):
+  n = str_len(s)
+  if n >= 2:
+    if str_at(s, 0) == "<" and str_at(s, n - 1) == ">":
+      return str_sub(s, 1, n - 2)
+    end
+  end
+  return s
+end
+
+if not socket_open(PC_IP, PC_PORT, "pc"):
+  textmsg("setup: cannot connect to PC - is the PC program running?")
+  halt
+end
+say(str_cat("HELLO test.urp ready ", VERSION))

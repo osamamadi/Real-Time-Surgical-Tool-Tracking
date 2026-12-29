@@ -1,0 +1,67 @@
+{
+ "time": "2026-12-14T16:51:58.235",
+ "shot": 3,
+ "scene": "overlap",
+ "category": "on_top",
+ "card": "BOX ON STICK",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   }
+  ],
+  "top": 3,
+  "top_tool": "round box",
+  "under_tool": "stick",
+  "relation": "on",
+  "relations": [
+   {
+    "a": "round box",
+    "b": "stick",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "round box": 1,
+   "stick": 0
+  },
+  "tops": [
+   "round box"
+  ],
+  "unders": [
+   "stick"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "stick",
+   "round box"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

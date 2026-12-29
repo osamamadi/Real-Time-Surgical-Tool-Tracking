@@ -1,0 +1,541 @@
+{
+ "created": "2026-12-20T16:58:27",
+ "capture": {
+  "saved": "2026-12-20T16:43:13",
+  "robot_ip": "192.168.1.2",
+  "joints_deg": [
+   -72.58,
+   -92.6698,
+   41.5997,
+   -37.2603,
+   -87.0098,
+   285.4199
+  ],
+  "joints_rad": [
+   -1.26676,
+   -1.617394,
+   0.726052,
+   -0.650314,
+   -1.518608,
+   4.981518
+  ],
+  "tcp_pose": [
+   -0.19949,
+   0.17132,
+   0.26575,
+   2.17739,
+   2.2573,
+   -0.0857
+  ],
+  "tolerance_deg": 0.1,
+  "still_spread_deg": 0.0059,
+  "readings": 400,
+  "note": "wrist-mounted D415 capture pose, read only from port 30013 (the TCP pose is the ACTIVE TCP of that moment: x y z in metres, rotation vector in rad). Frames are used only within tolerance_deg of joints_deg on every joint."
+ },
+ "points": [
+  {
+   "u": 471.0,
+   "v": 410.9,
+   "cam_mm": [
+    109.27,
+    117.09,
+    434.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "time": "2026-12-21T13:51:00",
+   "id": 1
+  },
+  {
+   "u": 123.4,
+   "v": 403.1,
+   "cam_mm": [
+    -141.49,
+    113.7,
+    443.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "time": "2026-12-21T13:51:02",
+   "id": 2
+  },
+  {
+   "u": 92.1,
+   "v": 34.6,
+   "cam_mm": [
+    -169.58,
+    -159.54,
+    458.0
+   ],
+   "depth": {
+    "valid": 20,
+    "of": 25,
+    "spread_mm": 1.0
+   },
+   "time": "2026-12-21T13:51:41",
+   "id": 3
+  },
+  {
+   "u": 479.7,
+   "v": 22.4,
+   "cam_mm": [
+    119.67,
+    -166.0,
+    449.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "time": "2026-12-21T13:51:43",
+   "id": 4
+  },
+  {
+   "u": 290.3,
+   "v": 20.7,
+   "cam_mm": [
+    -20.61,
+    -168.97,
+    455.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "time": "2026-12-21T13:51:45",
+   "id": 5
+  },
+  {
+   "u": 101.7,
+   "v": 211.9,
+   "cam_mm": [
+    -159.23,
+    -25.81,
+    450.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 1.0
+   },
+   "time": "2026-12-21T13:51:54",
+   "id": 6
+  },
+  {
+   "u": 479.7,
+   "v": 217.1,
+   "cam_mm": [
+    118.34,
+    -21.82,
+    444.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 1.0
+   },
+   "time": "2026-12-21T13:51:57",
+   "id": 7
+  },
+  {
+   "u": 210.3,
+   "v": 208.4,
+   "cam_mm": [
+    -79.47,
+    -28.77,
+    450.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "time": "2026-12-21T13:52:00",
+   "id": 8
+  },
+  {
+   "u": 352.9,
+   "v": 211.0,
+   "cam_mm": [
+    25.8,
+    -26.2,
+    444.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "time": "2026-12-21T13:52:01",
+   "id": 9
+  }
+ ],
+ "locked": "2026-12-21T13:52:03",
+ "intr": {
+  "width": 640,
+  "height": 480,
+  "fx": 609.2943725585938,
+  "fy": 608.269775390625,
+  "ppx": 317.60107421875,
+  "ppy": 246.88851928710938,
+  "model": "inverse_brown_conrady",
+  "coeffs": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "depth_scale_m_per_unit": 0.0010000000474974513,
+  "depth_aligned_to": "color",
+  "color_format": "bgr8",
+  "camera": "Intel RealSense D415",
+  "serial": "243622062444",
+  "firmware": "5.14.0",
+  "usb": "2.1",
+  "color_profile": [
+   640,
+   480,
+   30
+  ],
+  "depth_profile": [
+   640,
+   480,
+   30
+  ],
+  "filters": {
+   "threshold_m": [
+    0.15,
+    1.5
+   ],
+   "spatial": {
+    "magnitude": 2,
+    "smooth_alpha": 0.5,
+    "smooth_delta": 20,
+    "holes_fill": 0
+   },
+   "temporal": {
+    "smooth_alpha": 0.4,
+    "smooth_delta": 20,
+    "persistency": "disabled (0)"
+   },
+   "hole_filling": "none"
+  }
+ },
+ "robot": {
+  "1": {
+   "id": 1,
+   "robot_mm": [
+    -210.1,
+    239.54,
+    -14.82
+   ],
+   "rotvec": [
+    2.1774,
+    2.2573,
+    -0.0857
+   ],
+   "joints_deg": [
+    -74.687,
+    -88.34,
+    120.938,
+    -120.847,
+    -87.232,
+    283.549
+   ],
+   "readings": 250,
+   "still_mm": 0.04,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 0.0,
+   "warn": false,
+   "time": 1797853993.9621246
+  },
+  "2": {
+   "id": 2,
+   "robot_mm": [
+    -203.92,
+    -13.4,
+    -15.35
+   ],
+   "rotvec": [
+    2.1774,
+    2.2573,
+    -0.0857
+   ],
+   "joints_deg": [
+    -34.832,
+    -125.64,
+    145.583,
+    -110.26,
+    -86.592,
+    323.33
+   ],
+   "readings": 250,
+   "still_mm": 0.04,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 0.0,
+   "warn": false,
+   "time": 1797854027.1031795
+  },
+  "3": {
+   "id": 3,
+   "robot_mm": [
+    -474.9,
+    -51.05,
+    -13.87
+   ],
+   "rotvec": [
+    2.1774,
+    2.2573,
+    -0.0858
+   ],
+   "joints_deg": [
+    -8.637,
+    -49.108,
+    65.392,
+    -107.96,
+    -87.194,
+    349.729
+   ],
+   "readings": 251,
+   "still_mm": 0.04,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 0.0,
+   "warn": false,
+   "time": 1797854059.951913
+  },
+  "4": {
+   "id": 4,
+   "robot_mm": [
+    -492.04,
+    236.29,
+    -14.55
+   ],
+   "rotvec": [
+    2.1781,
+    2.2581,
+    -0.0859
+   ],
+   "joints_deg": [
+    -39.417,
+    -27.888,
+    24.661,
+    -86.902,
+    -86.753,
+    318.863
+   ],
+   "readings": 251,
+   "still_mm": 0.06,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 0.06,
+   "warn": false,
+   "time": 1797854104.2153387
+  },
+  "5": {
+   "id": 5,
+   "robot_mm": [
+    -491.96,
+    94.07,
+    -14.62
+   ],
+   "rotvec": [
+    2.1776,
+    2.2577,
+    -0.086
+   ],
+   "joints_deg": [
+    -25.394,
+    -43.854,
+    55.75,
+    -102.75,
+    -86.841,
+    332.947
+   ],
+   "readings": 252,
+   "still_mm": 0.05,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 0.03,
+   "warn": false,
+   "time": 1797854141.5178034
+  },
+  "6": {
+   "id": 6,
+   "robot_mm": [
+    -344.67,
+    -35.74,
+    -13.02
+   ],
+   "rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1004
+   ],
+   "joints_deg": [
+    -14.8,
+    -80.334,
+    113.455,
+    -125.67,
+    -87.03,
+    343.517
+   ],
+   "readings": 251,
+   "still_mm": 0.03,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 1.18,
+   "warn": false,
+   "time": 1797854187.7269816
+  },
+  "7": {
+   "id": 7,
+   "robot_mm": [
+    -350.39,
+    240.57,
+    -13.74
+   ],
+   "rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1003
+   ],
+   "joints_deg": [
+    -53.334,
+    -64.627,
+    90.734,
+    -116.365,
+    -86.098,
+    304.943
+   ],
+   "readings": 251,
+   "still_mm": 0.05,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 1.18,
+   "warn": false,
+   "time": 1797854235.7220564
+  },
+  "8": {
+   "id": 8,
+   "robot_mm": [
+    -347.1,
+    43.62,
+    -14.39
+   ],
+   "rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1003
+   ],
+   "joints_deg": [
+    -28.56,
+    -80.324,
+    113.534,
+    -125.024,
+    -86.514,
+    329.745
+   ],
+   "readings": 250,
+   "still_mm": 0.04,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 1.18,
+   "warn": false,
+   "time": 1797854271.1497147
+  },
+  "9": {
+   "id": 9,
+   "robot_mm": [
+    -351.21,
+    149.63,
+    -12.9
+   ],
+   "rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1004
+   ],
+   "joints_deg": [
+    -43.546,
+    -74.04,
+    104.477,
+    -121.327,
+    -86.176,
+    314.743
+   ],
+   "readings": 251,
+   "still_mm": 0.04,
+   "tcp_offset_mm": [
+    25.0,
+    0.0,
+    200.0
+   ],
+   "tcp_source": "rtde",
+   "tcp_exact": true,
+   "tcp_name": "",
+   "orient_diff_deg": 1.18,
+   "warn": false,
+   "time": 1797854352.9223893
+  }
+ }
+}

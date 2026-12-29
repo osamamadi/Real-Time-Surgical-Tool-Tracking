@@ -1,0 +1,160 @@
+==== or_dashboard started 2026-12-21 16:15:31 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick)
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick)
+<- ERR PICK gripper_not_activated
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick)
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- STEP Gripper opening
+<- MISS pos=229 z=-4.14 dz=10 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=221 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=207 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=221 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=207 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Gripper closing
+<- OK GRIP pos=207 object=yes
+<- STEP Gripper closing
+<- OK GRIP pos=207 object=yes
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=218 z=-9.14 dz=5 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- OK MOVEABOVE x=-352 y=146 z=85.86 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- ERR MOVEABOVE unreachable (tried z=65.86 ... 85.86 mm) leg=2 sample=9 x=-465.448999 y=225.933151 z=85.86 loose_ik=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- OK MOVEABOVE x=-339 y=-38 z=85.86 hb_max=0
+<- STEP Arm -> lowering
+<- STEP Arm -> descending (force guard on)
+<- OK LOWER z=0.005938
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- STEP Gripper opening
+<- MISS pos=229 z=-9.14 dz=5 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- STEP Gripper opening
+<- MISS pos=228 z=-11.14 dz=3 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- STEP Gripper opening
+<- MISS pos=228 z=-11.14 dz=3 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=104 z=5.86 dz=20 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=106 z=0.86 dz=15 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- OK MOVEABOVE x=-343 y=240 z=85.86 hb_max=0
+<- STEP Arm -> lowering
+<- STEP Arm -> descending (force guard on)
+<- OK LOWER z=0.005951
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME hb_max=0
+gripper: cannot read the gripper driver from this PC (invalid literal for int() with base 10: '?')

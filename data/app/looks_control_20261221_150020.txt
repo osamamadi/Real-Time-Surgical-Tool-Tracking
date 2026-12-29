@@ -1,0 +1,8 @@
+==== or_dashboard started 2026-12-21 15:00:20 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move)
+<- ERR MOVEABOVE gripper_not_activated
+<- ERR MOVEABOVE gripper_not_activated
+<- STEP Arm -> capture pose
+<- OK HOME
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host

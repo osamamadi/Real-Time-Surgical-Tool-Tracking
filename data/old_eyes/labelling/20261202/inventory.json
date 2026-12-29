@@ -1,0 +1,4386 @@
+{
+ "raw": "C:\\Users\\Osama Madi\\Desktop\\Real-Time-Surgical-Tool-Tracking\\tray_brain\\vision\\dataset\\raw\\20261202",
+ "made": "2026-12-02T11:10:06",
+ "clean_max_px": 1500,
+ "match_blob_px": 900,
+ "static_px": 0,
+ "tag_vs_pixels_mismatch": [],
+ "blob_px_max_between_matching_shots": 0,
+ "scenes": [
+  {
+   "scene": "scene_001_through",
+   "n": 1,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 5149,
+     "match": false
+    },
+    {
+     "shot": 3,
+     "blob_px": 5120,
+     "match": false
+    }
+   ]
+  },
+  {
+   "scene": "scene_002_touching",
+   "n": 2,
+   "category": "touching",
+   "card": {
+    "title": "SCISSORS TOUCH STICK",
+    "category": "touching",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_003_on_top",
+   "n": 3,
+   "category": "on_top",
+   "card": {
+    "title": "BOX ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": "round box",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_004_alone",
+   "n": 4,
+   "category": "alone",
+   "card": {
+    "title": "STICK ALONE",
+    "category": "alone",
+    "tools": [
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_005_apart",
+   "n": 5,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_006_empty",
+   "n": 6,
+   "category": "empty",
+   "card": {
+    "title": "EMPTY TRAY",
+    "category": "empty",
+    "tools": [],
+    "top": null,
+    "under": null,
+    "relation": "empty"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_007_apart",
+   "n": 7,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_008_on_top",
+   "n": 8,
+   "category": "on_top",
+   "card": {
+    "title": "STICK ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_009_touching",
+   "n": 9,
+   "category": "touching",
+   "card": {
+    "title": "SCISSORS TOUCH STICK",
+    "category": "touching",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_010_alone",
+   "n": 10,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_011_through",
+   "n": 11,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_012_touching",
+   "n": 12,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_013_apart",
+   "n": 13,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_014_through",
+   "n": 14,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_015_on_top",
+   "n": 15,
+   "category": "on_top",
+   "card": {
+    "title": "BOX ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": "round box",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_016_alone",
+   "n": 16,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_017_alone",
+   "n": 17,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_018_through",
+   "n": 18,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_019_empty",
+   "n": 19,
+   "category": "empty",
+   "card": {
+    "title": "EMPTY TRAY",
+    "category": "empty",
+    "tools": [],
+    "top": null,
+    "under": null,
+    "relation": "empty"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_020_touching",
+   "n": 20,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_021_on_top",
+   "n": 21,
+   "category": "on_top",
+   "card": {
+    "title": "STICK ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_022_apart",
+   "n": 22,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_023_alone",
+   "n": 23,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_024_touching",
+   "n": 24,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_025_on_top",
+   "n": 25,
+   "category": "on_top",
+   "card": {
+    "title": "SCISSORS ON STICK",
+    "category": "on_top",
+    "tools": [
+     "scissors",
+     "stick"
+    ],
+    "top": "scissors",
+    "under": "stick",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_026_through",
+   "n": 26,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_027_apart",
+   "n": 27,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_028_apart",
+   "n": 28,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_029_alone",
+   "n": 29,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_030_touching",
+   "n": 30,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_031_through",
+   "n": 31,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_032_on_top",
+   "n": 32,
+   "category": "on_top",
+   "card": {
+    "title": "SCISSORS ON STICK",
+    "category": "on_top",
+    "tools": [
+     "scissors",
+     "stick"
+    ],
+    "top": "scissors",
+    "under": "stick",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_033_touching",
+   "n": 33,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_034_on_top",
+   "n": 34,
+   "category": "on_top",
+   "card": {
+    "title": "BOX ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": "round box",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_035_empty",
+   "n": 35,
+   "category": "empty",
+   "card": {
+    "title": "EMPTY TRAY",
+    "category": "empty",
+    "tools": [],
+    "top": null,
+    "under": null,
+    "relation": "empty"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_036_apart",
+   "n": 36,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_037_through",
+   "n": 37,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_038_alone",
+   "n": 38,
+   "category": "alone",
+   "card": {
+    "title": "SCISSORS ALONE",
+    "category": "alone",
+    "tools": [
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_039_alone",
+   "n": 39,
+   "category": "alone",
+   "card": {
+    "title": "SCISSORS ALONE",
+    "category": "alone",
+    "tools": [
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_040_touching",
+   "n": 40,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_041_on_top",
+   "n": 41,
+   "category": "on_top",
+   "card": {
+    "title": "STICK ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_042_through",
+   "n": 42,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_043_apart",
+   "n": 43,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_044_touching",
+   "n": 44,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES STICK",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_045_alone",
+   "n": 45,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_046_through",
+   "n": 46,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_047_apart",
+   "n": 47,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_048_on_top",
+   "n": 48,
+   "category": "on_top",
+   "card": {
+    "title": "BOX ON STICK",
+    "category": "on_top",
+    "tools": [
+     "round box",
+     "stick",
+     "scissors"
+    ],
+    "top": "round box",
+    "under": "stick",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_049_on_top",
+   "n": 49,
+   "category": "on_top",
+   "card": {
+    "title": "BOX ON STICK",
+    "category": "on_top",
+    "tools": [
+     "round box",
+     "stick"
+    ],
+    "top": "round box",
+    "under": "stick",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_050_empty",
+   "n": 50,
+   "category": "empty",
+   "card": {
+    "title": "EMPTY TRAY",
+    "category": "empty",
+    "tools": [],
+    "top": null,
+    "under": null,
+    "relation": "empty"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_051_through",
+   "n": 51,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_052_alone",
+   "n": 52,
+   "category": "alone",
+   "card": {
+    "title": "STICK ALONE",
+    "category": "alone",
+    "tools": [
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_053_apart",
+   "n": 53,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_054_touching",
+   "n": 54,
+   "category": "touching",
+   "card": {
+    "title": "SCISSORS TOUCH STICK",
+    "category": "touching",
+    "tools": [
+     "scissors",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_055_apart",
+   "n": 55,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_056_alone",
+   "n": 56,
+   "category": "alone",
+   "card": {
+    "title": "STICK ALONE",
+    "category": "alone",
+    "tools": [
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_057_through",
+   "n": 57,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_058_touching",
+   "n": 58,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_059_on_top",
+   "n": 59,
+   "category": "on_top",
+   "card": {
+    "title": "STICK ON BOX",
+    "category": "on_top",
+    "tools": [
+     "stick",
+     "round box",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "round box",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_060_through",
+   "n": 60,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_061_apart",
+   "n": 61,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_062_alone",
+   "n": 62,
+   "category": "alone",
+   "card": {
+    "title": "SCISSORS ALONE",
+    "category": "alone",
+    "tools": [
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_063_touching",
+   "n": 63,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES SCISSORS",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_064_on_top",
+   "n": 64,
+   "category": "on_top",
+   "card": {
+    "title": "STICK ON BOX",
+    "category": "on_top",
+    "tools": [
+     "stick",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "round box",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_065_apart",
+   "n": 65,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_066_on_top",
+   "n": 66,
+   "category": "on_top",
+   "card": {
+    "title": "BOX ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": "round box",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_067_alone",
+   "n": 67,
+   "category": "alone",
+   "card": {
+    "title": "STICK ALONE",
+    "category": "alone",
+    "tools": [
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_068_empty",
+   "n": 68,
+   "category": "empty",
+   "card": {
+    "title": "EMPTY TRAY",
+    "category": "empty",
+    "tools": [],
+    "top": null,
+    "under": null,
+    "relation": "empty"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_069_through",
+   "n": 69,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_070_touching",
+   "n": 70,
+   "category": "touching",
+   "card": {
+    "title": "SCISSORS TOUCH STICK",
+    "category": "touching",
+    "tools": [
+     "scissors",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_071_on_top",
+   "n": 71,
+   "category": "on_top",
+   "card": {
+    "title": "STICK ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_072_apart",
+   "n": 72,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_073_through",
+   "n": 73,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors",
+     "round box"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_074_touching",
+   "n": 74,
+   "category": "touching",
+   "card": {
+    "title": "SCISSORS TOUCH STICK",
+    "category": "touching",
+    "tools": [
+     "scissors",
+     "stick"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_075_alone",
+   "n": 75,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_076_apart",
+   "n": 76,
+   "category": "apart",
+   "card": {
+    "title": "ALL APART",
+    "category": "apart",
+    "tools": [
+     "scissors",
+     "stick",
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "apart"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_077_alone",
+   "n": 77,
+   "category": "alone",
+   "card": {
+    "title": "BOX ALONE",
+    "category": "alone",
+    "tools": [
+     "round box"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "alone"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_078_on_top",
+   "n": 78,
+   "category": "on_top",
+   "card": {
+    "title": "BOX ON SCISSORS",
+    "category": "on_top",
+    "tools": [
+     "round box",
+     "scissors",
+     "stick"
+    ],
+    "top": "round box",
+    "under": "scissors",
+    "relation": "on"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_079_through",
+   "n": 79,
+   "category": "through",
+   "card": {
+    "title": "STICK THROUGH RING",
+    "category": "through",
+    "tools": [
+     "stick",
+     "scissors"
+    ],
+    "top": "stick",
+    "under": "scissors",
+    "relation": "through"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  },
+  {
+   "scene": "scene_080_touching",
+   "n": 80,
+   "category": "touching",
+   "card": {
+    "title": "BOX TOUCHES STICK",
+    "category": "touching",
+    "tools": [
+     "round box",
+     "stick",
+     "scissors"
+    ],
+    "top": null,
+    "under": null,
+    "relation": "touching"
+   },
+   "shots": [
+    {
+     "shot": 1,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 2,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    },
+    {
+     "shot": 3,
+     "tag": "clean",
+     "drawing_px": 0,
+     "clean": true
+    }
+   ],
+   "clean_shots": [
+    1,
+    2,
+    3
+   ],
+   "primary": 1,
+   "others": [
+    {
+     "shot": 2,
+     "blob_px": 0,
+     "match": true
+    },
+    {
+     "shot": 3,
+     "blob_px": 0,
+     "match": true
+    }
+   ]
+  }
+ ],
+ "counts": {
+  "on_top": {
+   "scenes_total": 15,
+   "scenes_with_clean": 15,
+   "clean_pictures": 45,
+   "pictures_total": 45
+  },
+  "through": {
+   "scenes_total": 15,
+   "scenes_with_clean": 15,
+   "clean_pictures": 45,
+   "pictures_total": 45
+  },
+  "touching": {
+   "scenes_total": 15,
+   "scenes_with_clean": 15,
+   "clean_pictures": 45,
+   "pictures_total": 45
+  },
+  "apart": {
+   "scenes_total": 15,
+   "scenes_with_clean": 15,
+   "clean_pictures": 45,
+   "pictures_total": 45
+  },
+  "alone": {
+   "scenes_total": 15,
+   "scenes_with_clean": 15,
+   "clean_pictures": 45,
+   "pictures_total": 45
+  },
+  "empty": {
+   "scenes_total": 5,
+   "scenes_with_clean": 5,
+   "clean_pictures": 15,
+   "pictures_total": 15
+  },
+  "_all": {
+   "scenes_total": 80,
+   "scenes_with_clean": 80,
+   "clean_pictures": 240,
+   "pictures_total": 240,
+   "sam_runs": 82
+  }
+ }
+}

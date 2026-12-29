@@ -1,0 +1,83 @@
+{
+ "n": 76,
+ "category": "apart",
+ "card": {
+  "category": "apart",
+  "label": "All apart",
+  "title": "ALL APART",
+  "hint": "",
+  "tools": [
+   "scissors",
+   "stick",
+   "round box"
+  ],
+  "top": null,
+  "under": null,
+  "relation": "apart",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 466.9,
+    "v": 267.6,
+    "angle": 54.4,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 231.9,
+    "v": 246.7,
+    "angle": 98.0,
+    "layer": 0
+   },
+   {
+    "tool": "round box",
+    "u": 578.2,
+    "v": 138.2,
+    "angle": 36.2,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "tool": "scissors"
+   },
+   {
+    "type": 1,
+    "tool": "stick"
+   },
+   {
+    "type": 3,
+    "tool": "round box"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "apart"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T11:06:05"
+}

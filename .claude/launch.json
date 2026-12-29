@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fake-lab-tray",
+      "runtimeExecutable": ".venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "or_dashboard.tests.fake_stack", "--port", "8791", "--calib", "data/calib", "--weights", "models/v3/surgical_v3_overlap_winner.pt", "--live", "--rotate", "--tray", "--step-s", "0.03", "--seconds", "900"],
+      "port": 8791
+    }
+  ]
+}

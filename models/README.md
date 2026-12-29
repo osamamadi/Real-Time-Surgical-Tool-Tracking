@@ -1,6 +1,6 @@
 # Models
 
-One folder per training version. The weights (`*.pt`) are **not in git** (too big): back them up yourself.
+One folder per training version. The weights (`*.pt`) are in git since 29 Dec 2026.
 
 | folder | weights | classes | trained on | status |
 |---|---|---|---|---|

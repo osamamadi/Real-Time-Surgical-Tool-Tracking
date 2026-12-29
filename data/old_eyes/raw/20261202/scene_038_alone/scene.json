@@ -1,0 +1,59 @@
+{
+ "n": 38,
+ "category": "alone",
+ "card": {
+  "category": "alone",
+  "label": "One alone",
+  "title": "SCISSORS ALONE",
+  "hint": "",
+  "tools": [
+   "scissors"
+  ],
+  "top": null,
+  "under": null,
+  "relation": "alone",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 263.5,
+    "v": 232.4,
+    "angle": 130.2,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "tool": "scissors"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "alone"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T10:22:00"
+}

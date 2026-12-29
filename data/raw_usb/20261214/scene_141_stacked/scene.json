@@ -1,0 +1,161 @@
+{
+ "n": 141,
+ "category": "stacked",
+ "card": {
+  "category": "stacked",
+  "label": "Stacked (3 levels)",
+  "title": "STACK OF THREE",
+  "hint": "",
+  "tools": [
+   "stick",
+   "scissors",
+   "round box"
+  ],
+  "relations": [
+   {
+    "a": "scissors",
+    "b": "stick",
+    "kind": "on"
+   },
+   {
+    "a": "round box",
+    "b": "scissors",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "stick": 0,
+   "scissors": 1,
+   "round box": 2
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "3 \u00b7 top",
+    "text": "round box"
+   },
+   {
+    "k": "2 \u00b7 middle",
+    "text": "scissors"
+   },
+   {
+    "k": "1 \u00b7 bottom",
+    "text": "stick"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "stacked",
+  "sketch": [
+   {
+    "tool": "stick",
+    "u": 531.3,
+    "v": 175.4,
+    "angle": 83.6,
+    "layer": 0
+   },
+   {
+    "tool": "scissors",
+    "u": 513.2,
+    "v": 98.9,
+    "angle": 166.8,
+    "layer": 1
+   },
+   {
+    "tool": "round box",
+    "u": 516.7,
+    "v": 136.2,
+    "angle": 256.3,
+    "layer": 2
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "stacked",
+  "relations": [
+   {
+    "a": "scissors",
+    "b": "stick",
+    "kind": "on"
+   },
+   {
+    "a": "round box",
+    "b": "scissors",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "stick": 0,
+   "scissors": 1,
+   "round box": 2
+  },
+  "tops": [
+   "round box",
+   "scissors"
+  ],
+  "unders": [
+   "scissors",
+   "stick"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "stick",
+   "scissors",
+   "round box"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:52:46"
+}

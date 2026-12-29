@@ -1,0 +1,423 @@
+diff --git a/robot/versions/v9/setup.script b/robot/versions/v10/setup.script
+index 91ff0cf..105a00e 100644
+--- a/robot/versions/v9/setup.script
++++ b/robot/versions/v10/setup.script
+@@ -12,7 +12,7 @@
+ # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
+ # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
+ 
+-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1"
++global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop"
+ global PC_IP   = "192.168.1.142"
+ global PC_PORT = 50007
+ 
+@@ -277,7 +277,15 @@ global J_LIM     = 6.10       # rad (350 deg): no joint may get beyond this on t
+ global J_STEP    = 0.6        # rad: two samples of that path may differ by at most this in any joint (more = the arm would change configuration)
+ global JOINT_TOL = 0.00035    # rad (0.02 deg): HOME ends AT the capture joints (the pose gate allows 0.1 deg)
+ global TCP_TOL   = 0.0005     # m, the active TCP offset must equal TCP_OFF within this
+-global HB_MAX    = 8          # STOP-channel silence (loop turns of about 0.1-0.6 s): after this a move is stopped
++# VIEW#n#: fixed camera view poses (tray study, 28 Dec 2026). n only SELECTS one of these joint lists; the PC can never send joints.
++global VIEW_N     = 3
++global VIEW_Q1    = [-0.515047, -1.339889, 0.349066, -0.572992, -1.522974, 4.16837]    # 1 = A  (-29.51 -76.77 20.00 -32.83 -87.26 238.83 deg)
++global VIEW_Q2    = [-0.491659, -1.299921, 0.349066, -0.594285, -1.527861, 4.182682]   # 2 = B2 (-28.17 -74.48 20.00 -34.05 -87.54 239.65 deg)
++global VIEW_Q3    = [-0.519585, -1.467996, 0.523599, -0.65223, -1.526814, 4.1757]      # 3 = C  (-29.77 -84.11 30.00 -37.37 -87.48 239.25 deg)
++global VIEW_TOL   = 0.017453   # rad (1 deg): VIEW starts only with EVERY joint this close to the capture pose or to one of the poses above
++global DZ_VIEW    = 0.200      # a VIEW move keeps the TCP at least this far above the table all along the joint path (the tray rim is at 0.058)
++
++global HB_MAX    = 8          # STOP-channel silence in loop turns of about 0.2 s: a move is stopped after about 1.9 s (was 5.5 s: longer than a VIEW move)
+ global HB_OK     = 4          # ... and no move STARTS when it is already more than this silent
+ global STOP_PORT = 50008      # the PC listens here; this robot connects to it in setup (a second socket, only for STOP)
+ global Z_ABOVE   = TABLE_Z + DZ_ABOVE
+@@ -321,33 +329,35 @@ global sp_hd   = 0                                   # handle of the stop thread
+ global fz_hd   = 0                                   # handle of the force thread
+ global arg     = [0, 0, 0, 0, 0]                     # parsed numbers of a command; arg[4] = 1 = parsed ok
+ 
+-# why == "contact": the force guard (the command may still retreat); anything else is a STOP: nothing more moves in this command
++# why == "contact": the force guard (the command may still retreat); anything else is a STOP: nothing more moves in this command.
++# The robot lets only ONE thread command the arm ("Runtime error: Another thread is already controlling the robot", lab 28 Dec 2026): the
++# moving thread is ended FIRST, then this one stops the arm. Only the caller that ended it stops the arm; when nothing moves, nobody does.
+ def arm_halt(why):
++  ah_mine = False
++  enter_critical                                     # flags, check and kill in one piece: the motion thread cannot end in between
+   if why != "contact":
+     st[S_USER] = 1
+   end
+-  st[S_STOP] = 1                                     # first the flag: the motion thread issues no further movel
+-  stopl(A_STOP)                                      # then the arm decelerates at once
+-  ah_killed = False
+-  enter_critical                                     # check + kill in one piece: the motion thread cannot end in between
++  st[S_STOP] = 1                                     # first the flag: no further motion is issued
++  st[S_ABOVE] = 0
+   if st[S_RUN] == 1:
+-    kill mv_hd                                       # the motion thread can never send another movel
+-    st[S_RUN] = 0
+-    ah_killed = True
++    kill mv_hd                                       # the motion thread can never command the arm again
++    st[S_RUN] = 0                                    # a second STOP / contact / lost heartbeat now finds nothing to stop
++    ah_mine = True
+   end
+   exit_critical
+-  if ah_killed:
+-    stopl(A_STOP)                                    # ... and anything it started in between is stopped too
++  if ah_mine:
++    sync()                                           # one control cycle for the robot to release the ended thread's motion
++    stopl(A_STOP)                                    # kill alone may leave the arm moving. NOT inside a critical section
++    st[S_DONE] = 1                                   # only now may the main program command the arm again
+   end
+-  st[S_DONE] = 1
+-  st[S_ABOVE] = 0
+   textmsg("STOP: ", why)
+ end
+ 
+ # the stop thread: ONLY it reads the stop socket. PC messages: <STOP> and <HB> (heartbeat every 0.25 s).
+ thread stop_thread():
+   while True:
+-    stc = clean(socket_read_string("stop", prefix="<", suffix=">", timeout=0.5))
++    stc = clean(socket_read_string("stop", prefix="<", suffix=">", timeout=0.1))
+     if stc == "STOP":
+       st[S_AGE] = 0
+       arm_halt("STOP")
+@@ -415,8 +425,10 @@ thread motion_thread():
+     end
+     movej(mv_q, a=JA_HOME, v=mt_j)
+   end
++  enter_critical
+   st[S_RUN] = 0
+   st[S_DONE] = 1
++  exit_critical
+ end
+ 
+ # run the n legs in mv_pts (+ the joint move if joint == 1) and wait. While it moves, PING is still answered and every other command
+@@ -426,14 +438,21 @@ def arm_run(n, joint):
+     st[S_USER] = 1
+     st[S_STOP] = 1
+   end
+-  if st[S_STOP] == 1:
+-    return 1
+-  end
+   mv_cfg[0] = n
+   mv_cfg[1] = joint
+-  st[S_DONE] = 0
+-  st[S_RUN] = 1
+-  mv_hd = run motion_thread()
++  ar_go = False
++  enter_critical                                     # nothing can slip in between "may I start?" and "started"
++  if st[S_STOP] == 0 and st[S_USER] == 0:            # S_USER too: a STOP just before a contact retreat must not be forgotten
++    ar_go = True
++    st[S_DONE] = 0
++    mv_hd = run motion_thread()
++    st[S_RUN] = 1
++  end
++  exit_critical
++  if not ar_go:
++    st[S_STOP] = 1
++    return 1
++  end
+   while st[S_DONE] == 0:
+     bc = clean(socket_read_string("pc", prefix="<", suffix=">", timeout=0.1))
+     if bc == "PING":
+@@ -1155,6 +1174,127 @@ def do_home():
+   end
+ end
+ 
++# ------------------------------------------------------------------ VIEW#n#: go to a fixed camera view pose (joints only from the lists above)
++def view_load(vl_n):                                 # the joints of view pose vl_n into mv_q
++  vl_j = 0
++  while vl_j < 6:
++    if vl_n == 1:
++      mv_q[vl_j] = VIEW_Q1[vl_j]
++    elif vl_n == 2:
++      mv_q[vl_j] = VIEW_Q2[vl_j]
++    else:
++      mv_q[vl_j] = VIEW_Q3[vl_j]
++    end
++    vl_j = vl_j + 1
++  end
++end
++
++# True: every joint within VIEW_TOL of mv_q. Whole turns are NOT ignored: the cable must be wound as it is at that pose.
++def view_at():
++  va_q = get_actual_joint_positions()
++  va_j = 0
++  va_r = True
++  while va_j < 6:
++    if norm(va_q[va_j] - mv_q[va_j]) > VIEW_TOL:
++      va_r = False
++    end
++    va_j = va_j + 1
++  end
++  return va_r
++end
++
++# True: the arm stands at the capture pose (HOME) or at one of the view poses
++def view_start():
++  vs_j = 0
++  while vs_j < 6:
++    mv_q[vs_j] = CAP_Q[vs_j]
++    vs_j = vs_j + 1
++  end
++  vs_r = view_at()
++  vs_n = 1
++  while vs_n <= VIEW_N and not vs_r:
++    view_load(vs_n)
++    vs_r = view_at()
++    vs_n = vs_n + 1
++  end
++  return vs_r
++end
++
++def do_view(cmd):
++  cmd_begin(Z_LOW)
++  vw_n = 0                                           # exact words only: nothing is parsed out of the command
++  if cmd == "VIEW#1#":
++    vw_n = 1
++  elif cmd == "VIEW#2#":
++    vw_n = 2
++  elif cmd == "VIEW#3#":
++    vw_n = 3
++  end
++  vw_r = ""
++  if vw_n == 0:
++    vw_r = "unknown_view (VIEW#1#, VIEW#2# or VIEW#3#)"
++  else:
++    vw_r = arm_pre(0)                                # stop channel, heartbeat, not busy, the calibrated TCP: as HOME
++  end
++  if vw_r == "":
++    if st[S_HELD] == 1 or gripper_holding():
++      vw_r = "holding_object"
++    elif not view_start():
++      vw_r = "not_at_home_or_a_view_pose"
++    end
++  end
++  if vw_r == "":
++    view_load(vw_n)
++    vw_qa = get_actual_joint_positions()
++    vw_j = 0
++    while vw_j < 6:
++      if norm(mv_q[vw_j]) > J_LIM or norm(vw_qa[vw_j]) > J_LIM:
++        vw_r = "joint_limit"
++      end
++      vw_j = vw_j + 1
++    end
++    vw_k = 0                                         # the joint move is not a straight line: sample it, stay high above the table
++    while vw_k <= 20 and vw_r == "":
++      vw_qs = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
++      vw_j = 0
++      while vw_j < 6:
++        vw_qs[vw_j] = vw_qa[vw_j] + (mv_q[vw_j] - vw_qa[vw_j]) * vw_k / 20.0
++        vw_j = vw_j + 1
++      end
++      vw_f = get_forward_kin(vw_qs)
++      if vw_f[2] < TABLE_Z + DZ_VIEW:
++        vw_r = "joint_path_too_low"
++      end
++      vw_k = vw_k + 1
++    end
++  end
++  if vw_r != "":
++    say(str_cat("ERR VIEW ", vw_r))
++  else:
++    st[S_ABOVE] = 0
++    say(str_cat(str_cat(str_cat("STEP Arm -> view pose ", vw_n), str_cat(" ch=", st[S_CH])), str_cat(" hb_age=", st[S_AGE])))
++    if arm_run(0, 1) == 1:                           # one joint move at JV_HOME (HOME's speed and caps), stoppable
++      say(str_cat(str_cat("ERR VIEW stopped", joints_text()), str_cat(" hb_max=", st[S_HBMAX])))
++    else:
++      vw_err = home_error()
++      vw_try = 0
++      while vw_err > JOINT_TOL and vw_try < 2 and st[S_STOP] == 0:
++        vw_try = vw_try + 1
++        if arm_run(0, 1) == 0:
++          vw_err = home_error()
++        end
++      end
++      if st[S_STOP] == 1:
++        say(str_cat(str_cat("ERR VIEW stopped", joints_text()), str_cat(" hb_max=", st[S_HBMAX])))
++      elif vw_err > JOINT_TOL:
++        say(str_cat(str_cat("ERR VIEW not_at_pose err_deg=", r2d(vw_err)), str_cat(joints_text(), str_cat(" hb_max=", st[S_HBMAX]))))
++      else:
++        say(str_cat(str_cat(str_cat("OK VIEW ", vw_n), joints_text()), str_cat(str_cat(" err_deg=", r2d(vw_err)), str_cat(" hb_max=", st[S_HBMAX]))))
++      end
++    end
++  end
++end
++
+ # the grasp part of PICK, after every check passed: open, go above (legs in mv_pts), down, close, lift. pr_deg = the gripper's turn from REF
+ def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg):
+   say("STEP Gripper opening")
+diff --git a/robot/versions/v9/wait_cmd.script b/robot/versions/v10/wait_cmd.script
+index 2fcb24b..12bdbb9 100644
+--- a/robot/versions/v9/wait_cmd.script
++++ b/robot/versions/v10/wait_cmd.script
+@@ -6,6 +6,8 @@
+ # (setup.script), so it works while the arm moves. Orientation is always REF; the PC cannot send one.
+ # v7: v4 plus GRIP, RELEASE (Robotiq) and NUDGE#axis#mm# (axis x / y / z in the BASE frame, mm = -20..20, not 0).
+ # NUDGE: one straight line, only from the camera pose or an earlier nudge of it (never more than 20 mm from it).
++# v10: LOCATE, WATCH, HOVER, PLACE and NUDGE are DISABLED (their moves could not be stopped); what follows about them is history.
++# v10: VIEW#n# (n = 1..3) goes to a fixed camera view pose written in setup.script; only from HOME or another view pose.
+ # v4: EXACT command match. Allowed: PING, LOCATE, WATCH, QUIT, HOME, HOVER#k#L<look># (k = 1..10, look = the
+ # number of the latest LOCATE/WATCH of this run), PLACE#n# (n = 1..N_SLOTS; N_SLOTS = 0, so none yet).
+ # WATCH: only if the arm is already at the camera pose (else ERR WATCH not_at_camera_pose, no motion).
+@@ -28,105 +30,20 @@ while waiting:
+   elif cmd == "PING":
+     say(str_cat("OK PING ", VERSION))
+ 
+-  elif cmd == "LOCATE" or cmd == "WATCH":
+-    if hovered:
+-      say(str_cat(str_cat("ERR ", cmd), " arm_not_home (send HOME first)"))
+-    elif cmd == "WATCH" and not at_camera_pose():
+-      say("ERR WATCH not_at_camera_pose")       # monitor mode: never travel during automatic looks
+-    else:
+-      look_cmd = cmd
+-      look_id = look_id + 1
+-      scene_fresh = False
+-      eyes_found = False
+-      more = True
+-      n_items = 0
+-      say("STEP Eyes Locate")
+-      waiting = False
+-    end
+-
+   elif cmd == "HOME":
+     do_home()
+ 
++  elif str_find(cmd, "VIEW#") == 0:
++    do_view(cmd)
++
+   elif str_find(cmd, "MOVEABOVE#") == 0:
+     do_moveabove(cmd)
+ 
+   elif cmd == "LOWER":
+     do_lower()
+ 
+-  elif str_find(cmd, "HOVER#") == 0:
+-    sel = -1
+-    stale = False
+-    k = 1
+-    while k <= 10:
+-      if cmd == str_cat(str_cat(str_cat("HOVER#", k), "#L"), str_cat(look_id, "#")):
+-        sel = k - 1
+-      elif str_find(cmd, str_cat(str_cat("HOVER#", k), "#L")) == 0:
+-        stale = True                              # a well-formed HOVER for another (older) look
+-      end
+-      k = k + 1
+-    end
+-    if stale and sel < 0:
+-      say(str_cat("ERR HOVER stale (latest look is ", str_cat(look_id, ")")))
+-    elif sel < 0:
+-      say(str_cat("ERR unknown_command ", cmd))
+-    elif not scene_fresh:
+-      say("ERR HOVER no_fresh_look (run LOCATE first)")
+-    elif hovered:
+-      say("ERR HOVER arm_not_home (send HOME first)")
+-    elif sel >= n_items:
+-      say("ERR HOVER bad_item_number")
+-    elif not at_camera_pose():
+-      say("ERR HOVER not_at_camera_pose")
+-    else:
+-      hz = HOVER_Z
+-      if hz < items_z[sel] + TOOL_CLEAR:
+-        hz = items_z[sel] + TOOL_CLEAR
+-      end
+-      # stage 1: the camera pose's own orientation (no yaw turn), one straight line from the camera pose down
+-      hover = p[items_x[sel], items_y[sel], hz, scan_p[3], scan_p[4], scan_p[5]]
+-      reason = guide_check(hover)
+-      if reason == "" and not line_ok(get_actual_tcp_pose(), hover):
+-        reason = "unreachable"
+-      end
+-      if reason != "":
+-        say(str_cat("ERR HOVER ", reason))
+-      else:
+-        scene_fresh = False                     # the tool will be taken: this look is no longer valid
+-        say(str_cat("STEP Arm -> above item ", sel + 1))
+-        movel(hover, a=G_LA, v=G_LV)
+-        hovered = True
+-        say(str_cat("OK HOVER item=", sel + 1))
+-      end
+-    end
+-
+-  elif str_find(cmd, "PLACE#") == 0:
+-    sel = -1
+-    k = 1
+-    while k <= N_SLOTS:
+-      if cmd == str_cat(str_cat("PLACE#", k), "#"):
+-        sel = k - 1
+-      end
+-      k = k + 1
+-    end
+-    if sel < 0:
+-      say(str_cat("ERR unknown_command ", cmd))
+-    elif not hovered:
+-      say("ERR PLACE not_above_a_tool (HOVER first)")
+-    else:
+-      cur = get_actual_tcp_pose()
+-      slot = p[SLOT_X[sel], SLOT_Y[sel], HOVER_Z, cur[3], cur[4], cur[5]]
+-      reason = guide_check(slot)
+-      if reason == "" and not line_ok(cur, slot):
+-        reason = "unreachable"
+-      end
+-      if reason != "":
+-        say(str_cat("ERR PLACE ", reason))
+-      else:
+-        say(str_cat("STEP Arm -> place slot ", sel + 1))
+-        movel(slot, a=G_LA, v=G_LV)
+-        say(str_cat("OK PLACE slot=", sel + 1))
+-      end
+-    end
++  elif cmd == "LOCATE" or cmd == "WATCH" or str_find(cmd, "HOVER#") == 0 or str_find(cmd, "PLACE#") == 0 or str_find(cmd, "NUDGE#") == 0:
++    say(str_cat(str_cat("ERR ", cmd), " disabled_in_v10"))      # these moved the arm in the MAIN thread, where STOP cannot reach it
+ 
+   elif str_find(cmd, "PICK#") == 0:
+     do_pick(cmd)
+@@ -144,52 +61,6 @@ while waiting:
+     say("STEP Gripper opening")
+     gripper_move("RELEASE", False)
+ 
+-  elif str_find(cmd, "NUDGE#") == 0:
+-    nudge_ax = -1
+-    nudge_mm = 0
+-    nudge_v = -20
+-    while nudge_v <= 20:
+-      if nudge_v != 0:
+-        if cmd == str_cat(str_cat("NUDGE#x#", nudge_v), "#"):
+-          nudge_ax = 0
+-          nudge_mm = nudge_v
+-        elif cmd == str_cat(str_cat("NUDGE#y#", nudge_v), "#"):
+-          nudge_ax = 1
+-          nudge_mm = nudge_v
+-        elif cmd == str_cat(str_cat("NUDGE#z#", nudge_v), "#"):
+-          nudge_ax = 2
+-          nudge_mm = nudge_v
+-        end
+-      end
+-      nudge_v = nudge_v + 1
+-    end
+-    if nudge_ax < 0:
+-      say(str_cat("ERR unknown_command ", cmd))
+-    elif not have_scan:
+-      say("ERR NUDGE no_camera_pose (run LOCATE first)")
+-    elif hovered:
+-      say("ERR NUDGE arm_not_home (send HOME first)")
+-    else:
+-      cur = get_actual_tcp_pose()
+-      nudge_t = [cur[0], cur[1], cur[2]]
+-      nudge_t[nudge_ax] = nudge_t[nudge_ax] + nudge_mm / 1000.0
+-      nudge_p = p[nudge_t[0], nudge_t[1], nudge_t[2], cur[3], cur[4], cur[5]]
+-      reason = guide_check(nudge_p)
+-      if not near_camera(cur) or not near_camera(nudge_p):
+-        reason = "too_far_from_camera_pose"
+-      elif reason == "" and not line_ok(cur, nudge_p):
+-        reason = "unreachable"
+-      end
+-      if reason != "":
+-        say(str_cat("ERR NUDGE ", reason))
+-      else:
+-        scene_fresh = False                       # the arm moves: the last look is no longer valid
+-        say("STEP Arm -> nudge")
+-        movel(nudge_p, a=G_LA, v=G_LV)
+-        say(str_cat("OK ", str_cat("NUDGE cmd=", cmd)))
+-      end
+-    end
+-
+   elif cmd == "QUIT":
+     say("OK QUIT")
+     socket_close("pc")

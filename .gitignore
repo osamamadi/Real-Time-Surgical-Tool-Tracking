@@ -2,8 +2,7 @@
 robot/.env
 .env
 
-# Copies of the robot's files downloaded before deploys
-robot/backups/
+# The robot's SSH host keys (this PC only)
 robot/known_hosts
 log_*.txt
 
@@ -12,16 +11,11 @@ __pycache__/
 *.pyc
 .venv*/
 
-# Local Claude Code settings and agent notes
-.claude/
+# Local Claude Code settings and agent notes (launch.json is shared)
+.claude/*
+!.claude/launch.json
 
-# Datasets and run-time output live in data/ (never in git; data/README.md says what is where)
-/data/*
-!/data/README.md
-
-# Model weights and zipped datasets (large, not source): models/<version>/*.pt
-*.pt
-models/*/dataset.zip
+# data/, models/*.pt and robot/backups/ ARE in git since 29 Dec 2026 (nothing only on one PC)
 
 # Installers (Intel RealSense SDK / Viewer)
 *.exe

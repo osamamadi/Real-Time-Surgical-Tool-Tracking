@@ -1,0 +1,138 @@
+{
+ "note": "prelabel - not ground truth",
+ "model": {
+  "name": "surgical_v2_best.pt",
+  "weights": "C:\\Users\\Osama Madi\\Desktop\\Real-Time-Surgical-Tool-Tracking\\models\\v2\\surgical_v2_best.pt",
+  "conf": 0.25,
+  "crop_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ]
+ },
+ "instances": [
+  {
+   "class": "scissors",
+   "class_id": 1,
+   "score": 0.889,
+   "box_x0_y0_x1_y1": [
+    93.8,
+    208.7,
+    358.1,
+    312.5
+   ],
+   "polygon": [
+    [
+     97,
+     221
+    ],
+    [
+     100,
+     225
+    ],
+    [
+     96,
+     244
+    ],
+    [
+     100,
+     250
+    ],
+    [
+     130,
+     259
+    ],
+    [
+     134,
+     264
+    ],
+    [
+     130,
+     273
+    ],
+    [
+     108,
+     279
+    ],
+    [
+     96,
+     289
+    ],
+    [
+     98,
+     303
+    ],
+    [
+     114,
+     311
+    ],
+    [
+     128,
+     309
+    ],
+    [
+     135,
+     303
+    ],
+    [
+     139,
+     282
+    ],
+    [
+     149,
+     275
+    ],
+    [
+     358,
+     268
+    ],
+    [
+     358,
+     264
+    ],
+    [
+     241,
+     249
+    ],
+    [
+     227,
+     249
+    ],
+    [
+     212,
+     257
+    ],
+    [
+     143,
+     254
+    ],
+    [
+     137,
+     249
+    ],
+    [
+     136,
+     234
+    ],
+    [
+     130,
+     225
+    ],
+    [
+     108,
+     218
+    ]
+   ]
+  }
+ ],
+ "error": "",
+ "scene": 18,
+ "shot": 3,
+ "image": "color.png",
+ "image_size": [
+  640,
+  480
+ ],
+ "polygon_coordinates": "pixels of the FULL color.png"
+}

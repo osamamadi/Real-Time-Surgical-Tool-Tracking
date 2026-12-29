@@ -1,0 +1,67 @@
+{
+ "time": "2026-12-14T16:55:10.260",
+ "shot": 2,
+ "scene": "overlap",
+ "category": "on_top",
+ "card": "TWEEZERS ON FORCEPS",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   }
+  ],
+  "top": 6,
+  "top_tool": "tweezers",
+  "under_tool": "scissors_large",
+  "relation": "on",
+  "relations": [
+   {
+    "a": "tweezers",
+    "b": "scissors_large",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "tweezers": 1,
+   "scissors_large": 0
+  },
+  "tops": [
+   "tweezers"
+  ],
+  "unders": [
+   "scissors_large"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors_large",
+   "tweezers"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

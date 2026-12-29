@@ -3,7 +3,7 @@
 > **TO DO (Osama):** download `for_osama/v2` from Google Drive into this folder: the Colab notebook, `data.yaml`, `summary.md`
 > and the results / test pictures. Then add the training date, the data split and the numbers from `summary.md` below.
 
-- **Model:** YOLO26s-seg, `surgical_v2_best.pt` (git-ignored). Classes: `0 stick, 1 scissors, 2 round box, 3 scissors_large,
+- **Model:** YOLO26s-seg, `surgical_v2_best.pt`. Classes: `0 stick, 1 scissors, 2 round box, 3 scissors_large,
   4 scissors_small, 5 tweezers`.
 - **Data:** the USB-camera dataset of 2026-12-14 (`data/raw_usb/`, 156 scenes × 3 shots). Only shot 2 of each scene was labelled
   (CVAT / Roboflow, from `labelling/make_usb_pack.py`).

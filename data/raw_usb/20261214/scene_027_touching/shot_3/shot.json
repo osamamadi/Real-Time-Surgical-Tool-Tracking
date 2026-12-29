@@ -1,0 +1,77 @@
+{
+ "time": "2026-12-14T16:24:40.369",
+ "shot": 3,
+ "scene": "touching",
+ "category": "touching",
+ "card": "TOUCHING PAIRS",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "touching",
+  "relations": [
+   {
+    "a": "round box",
+    "b": "scissors_small",
+    "kind": "touching"
+   },
+   {
+    "a": "scissors",
+    "b": "tweezers",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "round box": 0,
+   "scissors_small": 0,
+   "scissors": 0,
+   "tweezers": 0
+  },
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

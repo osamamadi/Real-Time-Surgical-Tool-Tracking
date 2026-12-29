@@ -1,0 +1,440 @@
+a,b,meet_px,overlap_px,n_a,n_b,top,dh,why,scene,type,shot,truth_top,truth_kind,layer_a,layer_b
+round box,scissors_small,114,0,0,0,,,too little depth where they meet,10,touching,1,,,0,0
+round box,scissors_small,115,0,0,0,,,too little depth where they meet,10,touching,2,,,0,0
+round box,scissors_small,117,0,0,0,,,too little depth where they meet,10,touching,3,,,0,0
+round box,scissors,2534,141,943,1055,scissors,-2.761322613490279,,12,stacked,1,,,0,2
+scissors,scissors_small,1167,0,166,156,scissors,4.064173129290168,,12,stacked,1,scissors,on,2,1
+round box,scissors,2565,143,988,1108,scissors,-2.7322343015556783,,12,stacked,2,,,0,2
+scissors,scissors_small,1186,0,177,141,scissors,4.5465446948291515,,12,stacked,2,scissors,on,2,1
+round box,scissors,2522,124,977,1063,scissors,-2.4814275758757276,,12,stacked,3,,,0,2
+scissors,scissors_small,1147,0,163,164,,1.8212649618013472,heights within 2 mm,12,stacked,3,scissors,on,2,1
+round box,tweezers,513,0,136,52,round box,28.021735958472846,,13,clutter,1,round box,on,1,0
+round box,tweezers,311,0,81,26,round box,27.820818600748765,,13,clutter,1,round box,on,1,0
+scissors,stick,1327,0,252,339,,-1.5000894504055395,heights within 2 mm,13,clutter,1,stick,through,2,3
+tweezers,tweezers,1943,383,390,459,,0.05968891186043379,heights within 2 mm,13,clutter,1,,,0,0
+round box,tweezers,520,0,141,55,round box,28.4386984452953,,13,clutter,2,round box,on,1,0
+round box,tweezers,311,0,81,26,round box,28.539237248299656,,13,clutter,2,round box,on,1,0
+scissors,stick,1340,0,254,337,,-1.861564666457184,heights within 2 mm,13,clutter,2,stick,through,2,3
+tweezers,tweezers,1944,384,395,470,,0.11259267817504792,heights within 2 mm,13,clutter,2,,,0,0
+round box,tweezers,487,0,112,51,round box,28.178969299712293,,13,clutter,3,round box,on,1,0
+round box,tweezers,282,0,59,22,round box,27.744494739276547,,13,clutter,3,round box,on,1,0
+scissors,stick,1333,0,253,339,,-1.3382642931914006,heights within 2 mm,13,clutter,3,stick,through,2,3
+tweezers,tweezers,1933,385,392,447,,0.07739765972331725,heights within 2 mm,13,clutter,3,,,0,0
+scissors,scissors_large,2566,284,575,1345,,-0.057449861984537165,heights within 2 mm,14,through,1,scissors_large,through,0,1
+scissors,scissors_large,2536,204,491,1341,,0.0461849883049581,heights within 2 mm,14,through,2,scissors_large,through,0,1
+scissors,scissors_large,2499,297,592,1297,,-0.04831229391521674,heights within 2 mm,14,through,3,scissors_large,through,0,1
+scissors_small,tweezers,787,0,179,87,,1.34907341826613,heights within 2 mm,18,on_top,1,scissors_small,on,1,0
+scissors_small,tweezers,787,0,179,87,,1.374267480134563,heights within 2 mm,18,on_top,2,scissors_small,on,1,0
+scissors_small,tweezers,769,0,167,81,,1.3755785214919456,heights within 2 mm,18,on_top,3,scissors_small,on,1,0
+scissors,stick,41,0,0,0,,,too little depth where they meet,20,touching,1,stick,touching,0,0
+scissors,stick,41,0,0,0,,,too little depth where they meet,20,touching,2,stick,touching,0,0
+scissors,stick,43,0,0,0,,,too little depth where they meet,20,touching,3,stick,touching,0,0
+scissors_small,scissors,397,0,10,9,,,too little depth where they meet,21,clutter,1,,,2,0
+scissors_small,scissors_large,1056,0,299,256,,0.983566564855721,heights within 2 mm,21,clutter,1,scissors_small,on,2,1
+scissors_small,scissors_large,1277,1,400,335,,1.101919191011035,heights within 2 mm,21,clutter,1,scissors_small,on,2,1
+stick,scissors_large,1709,0,656,272,,1.7506955888448203,heights within 2 mm,21,clutter,1,stick,through,2,1
+scissors,scissors_large,491,2,116,108,,-1.5871173191686978,heights within 2 mm,21,clutter,1,scissors_large,on,0,1
+scissors,scissors_large,575,0,99,108,,-1.0273510357493194,heights within 2 mm,21,clutter,1,scissors_large,on,0,1
+scissors_large,scissors_large,4115,1277,1576,1421,,-0.2950460245416764,heights within 2 mm,21,clutter,1,,,1,1
+scissors_small,scissors,398,0,15,11,,,too little depth where they meet,21,clutter,2,,,2,0
+scissors_small,scissors_large,1010,0,256,215,,0.7181616858196662,heights within 2 mm,21,clutter,2,scissors_small,on,2,1
+scissors_small,scissors_large,1381,0,395,321,,0.7394986349067949,heights within 2 mm,21,clutter,2,scissors_small,on,2,1
+stick,scissors_large,1729,0,672,279,,1.872840325964745,heights within 2 mm,21,clutter,2,stick,through,2,1
+scissors,scissors_large,441,0,99,99,,-0.9448728801639277,heights within 2 mm,21,clutter,2,scissors_large,on,0,1
+scissors,scissors_large,693,0,104,111,,-0.886964004472901,heights within 2 mm,21,clutter,2,scissors_large,on,0,1
+scissors_large,scissors_large,4026,1250,1545,1427,,-0.23444647782514494,heights within 2 mm,21,clutter,2,,,1,1
+scissors_small,scissors,398,0,15,11,,,too little depth where they meet,21,clutter,3,,,2,0
+scissors_small,scissors_large,1010,0,256,215,,1.2974967719586061,heights within 2 mm,21,clutter,3,scissors_small,on,2,1
+scissors_small,scissors_large,1381,0,395,321,,1.2401914426805547,heights within 2 mm,21,clutter,3,scissors_small,on,2,1
+stick,scissors_large,1729,0,672,279,,1.5136806167944599,heights within 2 mm,21,clutter,3,stick,through,2,1
+scissors,scissors_large,441,0,99,99,,-0.9811353812418133,heights within 2 mm,21,clutter,3,scissors_large,on,0,1
+scissors,scissors_large,693,0,104,111,,-0.9361249440343045,heights within 2 mm,21,clutter,3,scissors_large,on,0,1
+scissors_large,scissors_large,4026,1250,1545,1427,,-0.33349050252934376,heights within 2 mm,21,clutter,3,,,1,1
+scissors_large,tweezers,579,0,113,76,,0.49377458555105136,heights within 2 mm,23,stacked,1,scissors_large,on,2,1
+scissors_large,tweezers,579,0,114,76,,-0.31660428524315876,heights within 2 mm,23,stacked,2,scissors_large,on,2,1
+scissors_large,tweezers,579,0,113,76,,0.5201953169169826,heights within 2 mm,23,stacked,3,scissors_large,on,2,1
+scissors,round box,2950,17,887,1200,scissors,3.836667547219747,,25,on_top,1,scissors,on,1,0
+scissors,round box,2948,23,909,1194,scissors,4.244133648586455,,25,on_top,2,scissors,on,1,0
+scissors,round box,2948,23,881,1178,scissors,4.142304288237057,,25,on_top,3,scissors,on,1,0
+round box,tweezers,66,0,0,0,,,too little depth where they meet,27,touching,1,,,0,0
+round box,tweezers,63,0,0,0,,,too little depth where they meet,27,touching,2,,,0,0
+round box,tweezers,49,0,0,0,,,too little depth where they meet,27,touching,3,,,0,0
+scissors_large,scissors_small,969,0,63,173,scissors_small,-2.1553769268387555,,29,on_top,1,scissors_small,on,0,1
+scissors_large,scissors_small,1001,0,68,189,scissors_small,-2.7647929396229074,,29,on_top,2,scissors_small,on,0,1
+scissors_large,scissors_small,1001,0,68,190,scissors_small,-2.5381753778061693,,29,on_top,3,scissors_small,on,0,1
+scissors,stick,86,0,0,0,,,too little depth where they meet,30,through,1,stick,through,0,1
+scissors,stick,86,0,0,0,,,too little depth where they meet,30,through,2,stick,through,0,1
+scissors,stick,84,0,0,0,,,too little depth where they meet,30,through,3,stick,through,0,1
+round box,stick,650,1,210,154,stick,-3.8339805167333054,,31,clutter,1,stick,touching,1,1
+round box,scissors_small,2702,1,1103,1076,scissors_small,-2.9542031952814227,,31,clutter,1,scissors_small,on,1,2
+stick,scissors_small,1380,432,424,653,,0.20507726854168595,heights within 2 mm,31,clutter,1,,,1,2
+round box,stick,650,1,209,154,stick,-4.784312920108192,,31,clutter,2,stick,touching,1,1
+round box,scissors_small,2702,1,1107,1069,scissors_small,-3.418616526931771,,31,clutter,2,scissors_small,on,1,2
+stick,scissors_small,1380,432,418,649,,0.15398983239347785,heights within 2 mm,31,clutter,2,,,1,2
+round box,stick,650,1,207,154,stick,-3.0515201651383563,,31,clutter,3,stick,touching,1,1
+round box,scissors_small,2702,1,1065,1068,scissors_small,-2.9101121403034824,,31,clutter,3,scissors_small,on,1,2
+stick,scissors_small,1380,432,417,646,,0.08355210871579288,heights within 2 mm,31,clutter,3,,,1,2
+scissors_large,stick,1806,0,268,423,,-1.4480298507224063,heights within 2 mm,32,stacked,1,stick,on,0,1
+scissors_large,stick,1806,0,268,423,,-1.5249539215928394,heights within 2 mm,32,stacked,2,stick,on,0,1
+stick,scissors_large,1873,0,458,279,,1.5709894501499662,heights within 2 mm,32,stacked,3,stick,on,1,0
+round box,scissors_small,2188,0,647,698,scissors_small,-6.165172654983934,,34,clutter,1,scissors_small,on,2,3
+round box,scissors_small,2288,1,659,678,scissors_small,-6.614864101807456,,34,clutter,1,scissors_small,on,2,3
+scissors_small,scissors_small,3436,721,940,1689,scissors_small,2.5240829738026207,,34,clutter,1,,,3,3
+round box,scissors_small,2287,0,656,717,scissors_small,-9.105250037639053,,34,clutter,2,scissors_small,on,2,3
+round box,scissors_small,2219,0,653,749,scissors_small,-5.967408303573279,,34,clutter,2,scissors_small,on,2,3
+tweezers,scissors_small,168,0,63,2,,,too little depth where they meet,34,clutter,2,,,1,3
+scissors_small,scissors_small,3773,816,1924,1034,scissors_small,-27.517627737406116,,34,clutter,2,,,3,3
+round box,scissors_small,2287,0,671,713,scissors_small,-6.319556495874394,,34,clutter,3,scissors_small,on,2,3
+round box,scissors_small,2219,0,663,746,scissors_small,-5.042479718653169,,34,clutter,3,scissors_small,on,2,3
+tweezers,scissors_small,168,0,63,2,,,too little depth where they meet,34,clutter,3,,,1,3
+scissors_small,scissors_small,3773,816,1933,1037,scissors_small,-27.408053818546705,,34,clutter,3,,,3,3
+scissors_large,stick,163,0,0,0,,,too little depth where they meet,35,touching,1,scissors_large,touching,0,0
+scissors_large,stick,163,0,0,0,,,too little depth where they meet,35,touching,2,scissors_large,touching,0,0
+scissors_large,stick,163,0,0,0,,,too little depth where they meet,35,touching,3,scissors_large,touching,0,0
+scissors_small,tweezers,19,0,0,0,,,too little depth where they meet,36,apart,1,,,0,0
+scissors_small,tweezers,19,0,0,0,,,too little depth where they meet,36,apart,2,,,0,0
+scissors_small,tweezers,18,0,0,0,,,too little depth where they meet,36,apart,3,,,0,0
+round box,scissors_large,3145,0,1447,1067,scissors_large,-14.920201501949066,,37,on_top,1,scissors_large,on,0,1
+round box,scissors_large,3137,0,1452,1067,scissors_large,-15.239089808868187,,37,on_top,2,scissors_large,on,0,1
+round box,scissors_large,3137,0,1447,1074,scissors_large,-15.215128682894914,,37,on_top,3,scissors_large,on,0,1
+scissors,stick,448,0,101,110,,1.5340277686342745,heights within 2 mm,39,stacked,1,,,2,0
+scissors,scissors_small,2448,529,860,1519,,0.9129518244227199,heights within 2 mm,39,stacked,1,scissors,on,2,1
+stick,scissors_small,2570,679,1091,1185,,-0.9898772481237188,heights within 2 mm,39,stacked,1,scissors_small,on,0,1
+scissors,stick,448,0,101,110,,1.5716001834819622,heights within 2 mm,39,stacked,2,,,2,0
+scissors,scissors_small,2448,529,860,1519,,0.9327447609108788,heights within 2 mm,39,stacked,2,scissors,on,2,1
+stick,scissors_small,2570,679,1091,1185,,-1.0250026154741931,heights within 2 mm,39,stacked,2,scissors_small,on,0,1
+scissors,stick,453,0,106,116,,1.459616575665109,heights within 2 mm,39,stacked,3,,,2,0
+scissors,scissors_small,2455,548,887,1533,,0.943098058110877,heights within 2 mm,39,stacked,3,scissors,on,2,1
+stick,scissors_small,2605,698,1088,1201,,-0.8930067861258522,heights within 2 mm,39,stacked,3,scissors_small,on,0,1
+scissors_large,tweezers,100,0,0,0,,,too little depth where they meet,41,touching,1,tweezers,touching,0,0
+scissors,stick,39,0,0,0,,,too little depth where they meet,41,touching,1,scissors,touching,0,0
+scissors_large,tweezers,100,0,0,0,,,too little depth where they meet,41,touching,2,tweezers,touching,0,0
+scissors,stick,39,0,0,0,,,too little depth where they meet,41,touching,2,scissors,touching,0,0
+scissors_large,tweezers,97,0,0,0,,,too little depth where they meet,41,touching,3,tweezers,touching,0,0
+scissors,stick,26,0,0,0,,,too little depth where they meet,41,touching,3,scissors,touching,0,0
+scissors_small,scissors_large,332,20,20,175,,-0.04435206600692254,heights within 2 mm,42,apart,1,,,0,0
+scissors_small,scissors_large,332,20,20,176,,-0.07651992553863352,heights within 2 mm,42,apart,2,,,0,0
+scissors_small,scissors_large,260,8,8,138,,,too little depth where they meet,42,apart,3,,,0,0
+round box,scissors,99,0,0,0,,,too little depth where they meet,43,clutter,1,scissors,on,1,2
+round box,tweezers,63,0,0,0,,,too little depth where they meet,43,clutter,1,,,1,1
+scissors,scissors_large,1796,46,563,236,,1.1443282778110984,heights within 2 mm,43,clutter,1,,,2,0
+round box,scissors,105,0,0,0,,,too little depth where they meet,43,clutter,2,scissors,on,1,2
+round box,tweezers,57,0,0,0,,,too little depth where they meet,43,clutter,2,,,1,1
+scissors,scissors_large,1938,63,516,354,,1.2056520768392147,heights within 2 mm,43,clutter,2,,,2,0
+round box,scissors,97,0,0,0,,,too little depth where they meet,43,clutter,3,scissors,on,1,2
+round box,tweezers,50,0,0,0,,,too little depth where they meet,43,clutter,3,,,1,1
+scissors,scissors_large,1865,48,560,234,,1.051422465893495,heights within 2 mm,43,clutter,3,,,2,0
+scissors,tweezers,739,0,190,75,,-0.3110610345811722,heights within 2 mm,44,on_top,1,tweezers,on,0,1
+scissors,tweezers,760,0,186,82,,0.12298799983389586,heights within 2 mm,44,on_top,2,tweezers,on,0,1
+scissors,tweezers,809,0,235,87,,-0.5311387040441105,heights within 2 mm,44,on_top,3,tweezers,on,0,1
+round box,stick,619,0,225,144,round box,22.03519323573755,,47,on_top,1,round box,on,1,0
+round box,stick,632,0,235,143,round box,22.06969504910296,,47,on_top,2,round box,on,1,0
+round box,stick,634,0,240,137,round box,20.10247340928896,,47,on_top,3,round box,on,1,0
+scissors_large,stick,891,0,164,266,,-1.175270429054308,heights within 2 mm,48,through,1,stick,through,0,1
+scissors_large,stick,896,0,166,270,,-0.9373730075007245,heights within 2 mm,48,through,2,stick,through,0,1
+scissors_large,stick,891,0,165,270,,-1.0175497442911876,heights within 2 mm,48,through,3,stick,through,0,1
+scissors,tweezers,118,0,0,0,,,too little depth where they meet,49,touching,1,tweezers,touching,0,0
+scissors,tweezers,117,0,0,0,,,too little depth where they meet,49,touching,2,tweezers,touching,0,0
+scissors,tweezers,114,0,0,0,,,too little depth where they meet,49,touching,3,tweezers,touching,0,0
+scissors_large,stick,151,0,17,18,,0.2963607273496791,heights within 2 mm,51,clutter,1,stick,through,0,1
+scissors_large,tweezers,195,3,3,91,,,too little depth where they meet,51,clutter,1,,,0,0
+round box,scissors_small,2906,36,975,1050,scissors_small,-3.809927294692045,,51,clutter,1,scissors_small,on,1,2
+scissors_large,stick,149,0,17,18,,1.2692269261116564,heights within 2 mm,51,clutter,2,stick,through,0,1
+scissors_large,tweezers,338,2,2,161,,,too little depth where they meet,51,clutter,2,,,0,0
+round box,scissors_small,2842,30,986,1063,scissors_small,-3.470962382409027,,51,clutter,2,scissors_small,on,1,2
+scissors_large,stick,135,0,15,12,,,too little depth where they meet,51,clutter,3,stick,through,0,1
+round box,scissors_small,2905,26,921,977,scissors_small,-3.6920219413259474,,51,clutter,3,scissors_small,on,1,2
+round box,stick,501,0,158,92,round box,3.007886052795442,,52,stacked,1,round box,on,1,0
+round box,stick,501,0,175,90,,1.4736800275659903,heights within 2 mm,52,stacked,2,round box,on,1,0
+round box,stick,501,0,165,93,round box,4.867127265121098,,52,stacked,3,round box,on,1,0
+stick,tweezers,178,0,43,8,,,too little depth where they meet,54,on_top,1,tweezers,on,0,1
+stick,tweezers,183,0,46,9,,,too little depth where they meet,54,on_top,2,tweezers,on,0,1
+stick,tweezers,180,0,44,7,,,too little depth where they meet,54,on_top,3,tweezers,on,0,1
+round box,scissors,184,0,10,10,,,too little depth where they meet,55,touching,1,scissors,touching,0,0
+round box,scissors,181,0,10,10,,,too little depth where they meet,55,touching,2,scissors,touching,0,0
+round box,scissors,183,0,11,11,,,too little depth where they meet,55,touching,3,scissors,touching,0,0
+stick,tweezers,275,11,11,122,,,too little depth where they meet,56,apart,1,,,0,0
+stick,tweezers,275,11,11,122,,,too little depth where they meet,56,apart,2,,,0,0
+stick,tweezers,275,11,11,122,,,too little depth where they meet,56,apart,3,,,0,0
+round box,tweezers,2698,70,1293,906,tweezers,-9.745596958701356,,58,stacked,1,tweezers,on,1,2
+round box,tweezers,2694,71,1302,924,tweezers,-14.016941099401464,,58,stacked,2,tweezers,on,1,2
+round box,tweezers,2693,70,1318,937,tweezers,-13.931062694308764,,58,stacked,3,tweezers,on,1,2
+scissors,tweezers,232,0,9,5,,,too little depth where they meet,60,on_top,1,scissors,on,1,0
+scissors,tweezers,232,0,9,5,,,too little depth where they meet,60,on_top,2,scissors,on,1,0
+scissors,tweezers,226,0,7,4,,,too little depth where they meet,60,on_top,3,scissors,on,1,0
+round box,scissors_large,2379,0,796,730,scissors_large,-12.185031047742825,,61,clutter,1,scissors_large,on,2,3
+scissors_small,tweezers,1155,0,288,403,,0.14796576205725387,heights within 2 mm,61,clutter,1,tweezers,through,0,1
+round box,scissors_large,2384,0,804,757,scissors_large,-9.286354134982446,,61,clutter,2,scissors_large,on,2,3
+scissors_small,tweezers,1154,0,290,391,,0.29166282464987603,heights within 2 mm,61,clutter,2,tweezers,through,0,1
+round box,scissors_large,2371,0,788,742,scissors_large,-10.655892748006067,,61,clutter,3,scissors_large,on,2,3
+scissors_small,tweezers,1162,0,295,398,,0.25698422476293104,heights within 2 mm,61,clutter,3,tweezers,through,0,1
+scissors_small,scissors_large,44,0,0,0,,,too little depth where they meet,65,clutter,1,scissors_small,on,3,2
+scissors_small,scissors,345,0,76,129,scissors_small,2.163681499486671,,65,clutter,1,,,3,0
+scissors_large,scissors,922,77,79,480,,-0.8583082288358526,heights within 2 mm,65,clutter,1,,,2,0
+scissors_large,tweezers,110,0,12,2,,,too little depth where they meet,65,clutter,1,scissors_large,on,2,1
+stick,scissors,436,0,73,131,,-1.776162497200005,heights within 2 mm,65,clutter,1,,,4,0
+scissors,tweezers,924,47,377,170,scissors,2.105561083171807,,65,clutter,1,tweezers,through,0,1
+scissors_small,scissors_large,69,0,0,0,,,too little depth where they meet,65,clutter,2,scissors_small,on,3,2
+scissors_small,scissors,276,0,36,61,,1.8224721880200718,heights within 2 mm,65,clutter,2,,,3,0
+scissors_large,scissors,1001,99,102,485,,-0.8430935677012883,heights within 2 mm,65,clutter,2,,,2,0
+scissors_large,tweezers,110,0,12,2,,,too little depth where they meet,65,clutter,2,scissors_large,on,2,1
+stick,scissors,436,0,74,130,,-1.5030865735609495,heights within 2 mm,65,clutter,2,,,4,0
+scissors,tweezers,1032,68,423,180,,1.4860875632500097,heights within 2 mm,65,clutter,2,tweezers,through,0,1
+scissors_small,scissors_large,53,0,0,0,,,too little depth where they meet,65,clutter,3,scissors_small,on,3,2
+scissors_small,scissors,268,0,39,74,,1.8282203636983922,heights within 2 mm,65,clutter,3,,,3,0
+scissors_large,scissors,995,93,91,496,,-0.14742552806262665,heights within 2 mm,65,clutter,3,,,2,0
+stick,scissors,385,0,58,112,,-0.9676404519193227,heights within 2 mm,65,clutter,3,,,4,0
+scissors,tweezers,619,36,254,163,scissors,2.4611988246283545,,65,clutter,3,tweezers,through,0,1
+scissors,scissors_small,1253,95,189,475,,-0.39664294631631947,heights within 2 mm,66,stacked,1,scissors,on,2,1
+scissors,scissors_small,1253,95,189,475,,-0.47406930424421034,heights within 2 mm,66,stacked,2,scissors,on,2,1
+scissors,scissors_small,1255,90,191,474,,-0.44193120669930863,heights within 2 mm,66,stacked,3,scissors,on,2,1
+scissors_large,scissors_small,1847,75,815,496,,0.14923097843612254,heights within 2 mm,67,through,1,scissors_large,through,1,0
+scissors_large,scissors_small,1669,53,753,490,,0.25601686574495375,heights within 2 mm,67,through,2,scissors_large,through,1,0
+scissors_large,scissors_small,1666,58,784,493,,0.04027076609858682,heights within 2 mm,67,through,3,scissors_large,through,1,0
+round box,stick,799,0,266,350,,0.32240503767772566,heights within 2 mm,68,on_top,1,round box,on,1,0
+round box,stick,799,0,259,350,,0.6986786464235593,heights within 2 mm,68,on_top,2,round box,on,1,0
+round box,stick,812,0,272,351,,0.3659336741228003,heights within 2 mm,68,on_top,3,round box,on,1,0
+round box,scissors,42,0,0,0,,,too little depth where they meet,71,apart,1,,,0,0
+round box,scissors,42,0,0,0,,,too little depth where they meet,71,apart,2,,,0,0
+round box,scissors,43,0,0,0,,,too little depth where they meet,71,apart,3,,,0,0
+scissors_small,scissors,3020,204,1297,960,,0.9044511948790159,heights within 2 mm,73,on_top,1,scissors_small,on,1,0
+scissors_small,scissors,3201,268,1380,1054,,0.8964301756628004,heights within 2 mm,73,on_top,2,scissors_small,on,1,0
+scissors_small,scissors,3305,294,1475,1106,,0.8778037751471857,heights within 2 mm,73,on_top,3,scissors_small,on,1,0
+scissors_small,scissors,2899,183,1011,935,,1.3944887129366066,heights within 2 mm,74,clutter,1,scissors,on,2,3
+scissors_small,scissors,2919,190,1045,938,,1.0091807444155734,heights within 2 mm,74,clutter,2,scissors,on,2,3
+scissors_small,scissors,2919,190,1048,938,,0.9963604727893483,heights within 2 mm,74,clutter,3,scissors,on,2,3
+scissors_large,scissors,4201,501,1442,1361,,-1.3143114432640743,heights within 2 mm,76,stacked,1,scissors_large,on,2,1
+scissors_large,scissors,4308,520,1409,1451,,-1.3924418073017364,heights within 2 mm,76,stacked,2,scissors_large,on,2,1
+scissors_large,scissors,4370,615,1477,1507,,-0.8177606329321634,heights within 2 mm,76,stacked,3,scissors_large,on,2,1
+stick,tweezers,401,0,124,64,,-0.24475145210411142,heights within 2 mm,78,touching,1,,,0,0
+stick,tweezers,306,0,45,36,,-0.20178889838379632,heights within 2 mm,78,touching,2,,,0,0
+stick,tweezers,371,0,87,57,,-0.21928629139125633,heights within 2 mm,78,touching,3,,,0,0
+stick,tweezers,190,2,109,2,,,too little depth where they meet,79,apart,3,,,0,0
+scissors,stick,1085,0,331,267,,-0.48689422929425064,heights within 2 mm,80,on_top,1,scissors,on,1,0
+scissors,stick,1259,0,357,293,,-0.5495284613216427,heights within 2 mm,80,on_top,2,scissors,on,1,0
+scissors,stick,1259,0,357,293,,-1.1176315519358013,heights within 2 mm,80,on_top,3,scissors,on,1,0
+round box,scissors_large,80,0,0,0,,,too little depth where they meet,81,clutter,1,round box,touching,0,2
+scissors_small,scissors,30,0,0,0,,,too little depth where they meet,81,clutter,1,,,0,3
+scissors_small,stick,66,0,0,0,,,too little depth where they meet,81,clutter,1,,,0,0
+round box,scissors_large,80,0,0,0,,,too little depth where they meet,81,clutter,2,round box,touching,0,2
+scissors_small,scissors,30,0,0,0,,,too little depth where they meet,81,clutter,2,,,0,3
+scissors_small,stick,66,0,0,0,,,too little depth where they meet,81,clutter,2,,,0,0
+round box,scissors_large,80,0,0,0,,,too little depth where they meet,81,clutter,3,round box,touching,0,2
+scissors_small,scissors,30,0,0,0,,,too little depth where they meet,81,clutter,3,,,0,3
+scissors_small,stick,66,0,0,0,,,too little depth where they meet,81,clutter,3,,,0,0
+scissors_small,scissors,2223,248,451,940,,0.8686678614955952,heights within 2 mm,83,through,1,scissors,through,0,1
+scissors_small,scissors,2359,285,488,1020,,1.1402774002215494,heights within 2 mm,83,through,2,scissors,through,0,1
+scissors_small,scissors,1786,177,395,647,,0.2940841092845403,heights within 2 mm,83,through,3,scissors,through,0,1
+round box,scissors_large,820,0,255,218,round box,20.411424510456072,,84,stacked,1,round box,on,2,1
+round box,scissors_large,824,0,245,214,round box,21.522815693222213,,84,stacked,2,round box,on,2,1
+round box,scissors_large,823,0,259,213,round box,21.25038588658157,,84,stacked,3,round box,on,2,1
+round box,scissors,53,0,0,0,,,too little depth where they meet,85,apart,1,,,0,0
+round box,stick,648,0,192,205,,0.1991717791329961,heights within 2 mm,85,apart,1,,,0,0
+scissors_small,scissors,52,0,0,0,,,too little depth where they meet,85,apart,1,,,0,0
+round box,scissors,54,0,0,0,,,too little depth where they meet,85,apart,2,,,0,0
+round box,stick,654,0,190,202,,1.643558241953059,heights within 2 mm,85,apart,2,,,0,0
+scissors_small,scissors,51,0,0,0,,,too little depth where they meet,85,apart,2,,,0,0
+round box,scissors,54,0,0,0,,,too little depth where they meet,85,apart,3,,,0,0
+round box,stick,662,0,197,217,,0.9380801745622307,heights within 2 mm,85,apart,3,,,0,0
+scissors_small,scissors,53,0,0,0,,,too little depth where they meet,85,apart,3,,,0,0
+round box,stick,448,0,158,67,round box,22.87819281066757,,87,on_top,1,round box,on,1,0
+round box,stick,428,0,148,62,round box,22.891152575388304,,87,on_top,2,round box,on,1,0
+round box,stick,428,0,142,61,round box,22.976184293451723,,87,on_top,3,round box,on,1,0
+scissors_large,scissors_small,763,60,377,52,,0.07619749679349752,heights within 2 mm,88,touching,1,scissors_small,touching,0,0
+scissors_large,scissors_small,906,138,414,100,,0.0909854585764549,heights within 2 mm,88,touching,2,scissors_small,touching,0,0
+scissors_large,scissors_small,850,94,398,68,,0.0986121689049071,heights within 2 mm,88,touching,3,scissors_small,touching,0,0
+scissors,scissors_large,6162,1189,2801,1815,,0.2283897312316867,heights within 2 mm,90,clutter,1,scissors,on,2,1
+scissors,scissors_large,6380,1309,2960,1921,,0.2093800478925516,heights within 2 mm,90,clutter,2,scissors,on,2,1
+scissors,scissors_large,6380,1309,2954,1916,,0.2063887409940719,heights within 2 mm,90,clutter,3,scissors,on,2,1
+round box,stick,116,0,0,0,,,too little depth where they meet,93,touching,1,,,0,0
+round box,stick,117,0,0,0,,,too little depth where they meet,93,touching,2,,,0,0
+round box,stick,117,0,0,0,,,too little depth where they meet,93,touching,3,,,0,0
+round box,tweezers,798,0,252,169,round box,9.935646722791887,,95,on_top,1,round box,on,1,0
+round box,tweezers,797,0,243,178,round box,9.882042839478714,,95,on_top,2,round box,on,1,0
+round box,tweezers,797,0,249,172,round box,10.16992822543807,,95,on_top,3,round box,on,1,0
+round box,scissors_small,365,0,115,116,round box,20.07498736818249,,97,touching,1,round box,touching,0,0
+scissors,scissors_large,1000,160,274,309,,1.394375667170209,heights within 2 mm,97,touching,1,scissors_large,touching,0,0
+round box,scissors_small,364,0,117,117,round box,17.11728302283848,,97,touching,2,round box,touching,0,0
+scissors,scissors_large,989,161,267,307,,1.2818913102425427,heights within 2 mm,97,touching,2,scissors_large,touching,0,0
+round box,scissors_small,364,0,117,117,round box,17.968138777591605,,97,touching,3,round box,touching,0,0
+scissors,scissors_large,989,161,267,309,,1.5610116123811508,heights within 2 mm,97,touching,3,scissors_large,touching,0,0
+scissors_small,tweezers,937,0,295,176,,0.24109580822499765,heights within 2 mm,98,stacked,1,scissors_small,on,2,1
+stick,tweezers,946,0,310,161,,1.0077518542927635,heights within 2 mm,98,stacked,1,tweezers,on,0,1
+scissors_small,tweezers,951,0,303,183,,0.3258707347849281,heights within 2 mm,98,stacked,2,scissors_small,on,2,1
+stick,tweezers,959,0,327,156,,0.8806621870388085,heights within 2 mm,98,stacked,2,tweezers,on,0,1
+scissors_small,tweezers,958,0,312,193,,0.5453674652354437,heights within 2 mm,98,stacked,3,scissors_small,on,2,1
+stick,tweezers,962,0,337,160,,0.4843194135932265,heights within 2 mm,98,stacked,3,tweezers,on,0,1
+scissors_small,round box,2649,7,12,0,,,too little depth where they meet,101,clutter,1,scissors_small,on,1,0
+scissors_large,stick,907,0,105,290,,-0.7320877619692681,heights within 2 mm,101,clutter,1,stick,through,0,1
+scissors_small,round box,2675,8,13,0,,,too little depth where they meet,101,clutter,2,scissors_small,on,1,0
+scissors_large,stick,933,0,115,301,,-0.6935283083350328,heights within 2 mm,101,clutter,2,stick,through,0,1
+scissors_small,round box,2672,7,4,0,,,too little depth where they meet,101,clutter,3,scissors_small,on,1,0
+scissors_large,stick,926,0,112,295,,-1.2120896125729246,heights within 2 mm,101,clutter,3,stick,through,0,1
+scissors_small,round box,2586,118,1238,993,scissors_small,4.184052470246854,,103,on_top,1,scissors_small,on,1,0
+scissors_small,round box,2586,118,1216,967,scissors_small,4.536242164647092,,103,on_top,2,scissors_small,on,1,0
+scissors_small,round box,2589,123,1184,989,scissors_small,4.365291527731927,,103,on_top,3,scissors_small,on,1,0
+scissors,tweezers,810,0,108,85,,-0.7241531677490229,heights within 2 mm,104,through,1,tweezers,through,0,1
+scissors,tweezers,856,0,128,98,,-0.9191426436619565,heights within 2 mm,104,through,2,tweezers,through,0,1
+scissors,tweezers,852,0,114,86,,-0.8689123453825971,heights within 2 mm,104,through,3,tweezers,through,0,1
+scissors,scissors_small,2802,322,860,1115,,-0.5139630060148761,heights within 2 mm,107,clutter,1,,,0,2
+stick,scissors_large,2097,6,617,412,,1.6034328561582356,heights within 2 mm,107,clutter,1,scissors_large,on,0,1
+scissors,scissors_small,2231,197,546,959,,-0.7193879353529269,heights within 2 mm,107,clutter,2,,,0,2
+stick,scissors_large,2048,5,577,402,,1.501819543711207,heights within 2 mm,107,clutter,2,scissors_large,on,0,1
+scissors,scissors_small,2231,197,546,959,,-0.6075096993716045,heights within 2 mm,107,clutter,3,,,0,2
+stick,scissors_large,2048,5,577,402,,1.516376481555767,heights within 2 mm,107,clutter,3,scissors_large,on,0,1
+scissors,scissors_large,47,0,0,0,,,too little depth where they meet,108,apart,1,,,0,0
+scissors_large,stick,851,191,191,341,,-0.11765140926354434,heights within 2 mm,108,apart,1,,,0,
+scissors,scissors_large,47,0,0,0,,,too little depth where they meet,108,apart,2,,,0,0
+scissors_large,stick,851,191,191,341,,-0.13056560071373724,heights within 2 mm,108,apart,2,,,0,
+scissors,scissors_large,47,0,0,0,,,too little depth where they meet,108,apart,3,,,0,0
+scissors_large,stick,693,141,141,273,,-0.1824548310389673,heights within 2 mm,108,apart,3,,,0,
+round box,scissors,55,0,0,0,,,too little depth where they meet,110,clutter,1,,,0,0
+scissors_small,tweezers,758,0,268,80,,-0.3407206659571216,heights within 2 mm,110,clutter,1,,,0,2
+scissors_large,stick,2407,591,1372,796,,-0.1248213551861852,heights within 2 mm,110,clutter,1,scissors_large,on,1,0
+round box,scissors,55,0,0,0,,,too little depth where they meet,110,clutter,2,,,0,0
+scissors_small,tweezers,840,1,350,87,,-0.5634485522685395,heights within 2 mm,110,clutter,2,,,0,2
+scissors_large,stick,2376,588,1364,792,,-0.1731460861647065,heights within 2 mm,110,clutter,2,scissors_large,on,1,0
+round box,scissors,55,0,0,0,,,too little depth where they meet,110,clutter,3,,,0,0
+scissors_small,tweezers,766,0,275,81,,-0.3172948894423939,heights within 2 mm,110,clutter,3,,,0,2
+scissors_large,stick,2412,616,1376,818,,-0.19126151000887148,heights within 2 mm,110,clutter,3,scissors_large,on,1,0
+scissors,round box,3086,66,934,1536,scissors,8.647642934489284,,113,stacked,1,,,,2
+scissors,scissors_large,599,120,124,326,,0.18538740822236832,heights within 2 mm,113,stacked,1,,,,
+scissors,round box,3078,69,965,1552,scissors,9.375328216611138,,113,stacked,2,,,,2
+scissors,scissors_large,604,124,127,331,,0.13908015109706184,heights within 2 mm,113,stacked,2,,,,
+scissors,round box,3078,69,961,1557,scissors,8.108947042913485,,113,stacked,3,,,,2
+scissors,scissors_large,604,124,127,331,,0.13881226699049876,heights within 2 mm,113,stacked,3,,,,
+scissors_small,scissors,503,71,71,276,,-0.2754687060312335,heights within 2 mm,115,touching,1,scissors_small,touching,0,0
+scissors_small,scissors,504,72,72,273,,-0.1724633339840409,heights within 2 mm,115,touching,2,scissors_small,touching,0,0
+scissors_small,scissors,504,72,72,274,,-0.24326097751455222,heights within 2 mm,115,touching,3,scissors_small,touching,0,0
+scissors_small,scissors,985,5,213,223,scissors_small,2.218477072234407,,117,clutter,1,scissors_small,on,2,1
+scissors_small,stick,468,3,220,38,stick,-3.2831262733214714,,117,clutter,1,,,2,0
+scissors_small,stick,2170,452,1486,534,,-0.8972034555787047,heights within 2 mm,117,clutter,1,,,2,0
+scissors,stick,219,0,33,43,,-0.000629356966726391,heights within 2 mm,117,clutter,1,scissors,on,1,0
+scissors,stick,993,0,181,162,,-0.05112947144522195,heights within 2 mm,117,clutter,1,scissors,on,1,0
+stick,stick,3478,946,985,1039,,-0.03860397606860033,heights within 2 mm,117,clutter,1,,,0,0
+stick,scissors,209,0,42,27,,-0.03006490510841786,heights within 2 mm,117,clutter,2,scissors,on,0,1
+stick,scissors_small,240,0,29,15,scissors_small,-2.2805049952031595,,117,clutter,2,,,0,2
+scissors,scissors_small,906,1,185,138,scissors_small,-2.3486959555483224,,117,clutter,2,scissors_small,on,1,2
+stick,scissors,210,0,43,28,,-0.018635851759370325,heights within 2 mm,117,clutter,3,scissors,on,0,1
+stick,scissors_small,236,0,27,16,scissors_small,-2.1020846317447592,,117,clutter,3,,,0,2
+stick,stick,3249,933,967,942,,-0.02173011304228112,heights within 2 mm,117,clutter,3,,,0,0
+scissors,scissors_small,917,3,193,153,,-1.6856438313265016,heights within 2 mm,117,clutter,3,scissors_small,on,1,2
+scissors,stick,1003,0,185,162,,-0.92800533236408,heights within 2 mm,117,clutter,3,scissors,on,1,0
+scissors_small,stick,2170,455,1476,548,,-0.2871371504566298,heights within 2 mm,117,clutter,3,,,2,0
+scissors_large,tweezers,932,4,281,188,,1.3503444129341062,heights within 2 mm,118,on_top,1,scissors_large,on,1,0
+scissors_large,tweezers,932,5,279,200,,1.3348487395244604,heights within 2 mm,118,on_top,2,scissors_large,on,1,0
+scissors_large,tweezers,931,2,257,206,,1.6565776683423223,heights within 2 mm,118,on_top,3,scissors_large,on,1,0
+round box,tweezers,2640,38,612,233,tweezers,-13.400204931446723,,120,stacked,1,tweezers,on,0,1
+round box,tweezers,2638,39,606,241,tweezers,-12.155582437190702,,120,stacked,2,tweezers,on,0,1
+round box,tweezers,2638,44,600,238,tweezers,-14.090924836753942,,120,stacked,3,tweezers,on,0,1
+scissors,scissors_large,1617,237,600,672,,1.87702178106602,heights within 2 mm,122,through,1,scissors,through,1,0
+scissors,scissors_large,1555,177,558,626,,1.8340086831827875,heights within 2 mm,122,through,2,scissors,through,1,0
+scissors,scissors_large,1537,194,541,628,,1.7400246231887024,heights within 2 mm,122,through,3,scissors,through,1,0
+round box,scissors_large,2368,0,893,515,,-0.6136824281371673,heights within 2 mm,125,clutter,1,,,0,2
+scissors_large,scissors_small,2062,442,442,1068,,0.9925679342906903,heights within 2 mm,125,clutter,1,,,2,
+scissors_large,stick,590,0,108,155,,-1.4395159038566305,heights within 2 mm,125,clutter,1,,,2,0
+scissors_small,stick,778,0,192,256,stick,-2.2137938367574463,,125,clutter,1,,,,0
+round box,scissors_large,2413,0,898,549,,-0.7932543619136823,heights within 2 mm,125,clutter,2,,,0,2
+scissors_small,scissors_large,2162,515,1093,515,,-0.9499094311472618,heights within 2 mm,125,clutter,2,,,,2
+scissors_small,stick,794,0,191,265,stick,-2.1544570612497296,,125,clutter,2,,,,0
+scissors_large,stick,591,0,108,157,stick,-2.117600521688786,,125,clutter,2,,,2,0
+round box,scissors_large,2395,0,918,538,,-0.4300915437556796,heights within 2 mm,125,clutter,3,,,0,2
+scissors_small,scissors_large,1989,393,964,393,,-1.021548923736674,heights within 2 mm,125,clutter,3,,,,2
+scissors_small,stick,1184,49,242,524,,-1.2286378322795883,heights within 2 mm,125,clutter,3,,,,0
+scissors_large,stick,578,0,101,149,stick,-2.0606157427113203,,125,clutter,3,,,2,0
+round box,stick,453,0,95,113,,-0.9588447227580446,heights within 2 mm,126,on_top,1,round box,on,1,0
+round box,stick,456,0,104,119,,-0.7199206579901727,heights within 2 mm,126,on_top,2,round box,on,1,0
+round box,stick,456,0,104,119,,-0.7832432144442691,heights within 2 mm,126,on_top,3,round box,on,1,0
+scissors_large,stick,878,0,180,245,,-1.4576818510351757,heights within 2 mm,128,on_top,1,,,0,
+scissors_large,stick,878,0,178,245,,-1.535431084385607,heights within 2 mm,128,on_top,2,,,0,
+scissors_large,stick,974,0,174,255,,-1.553049227313636,heights within 2 mm,128,on_top,3,,,0,
+stick,scissors_large,1269,0,163,103,,0.3271076789691847,heights within 2 mm,129,clutter,1,stick,on,2,1
+scissors_large,tweezers,741,0,0,0,,,too little depth where they meet,129,clutter,1,scissors_large,on,1,0
+stick,scissors_large,1269,0,163,103,,0.4837457605939335,heights within 2 mm,129,clutter,2,stick,on,2,1
+scissors_large,tweezers,741,0,0,0,,,too little depth where they meet,129,clutter,2,scissors_large,on,1,0
+stick,scissors_large,1269,0,163,103,,0.3415927205083449,heights within 2 mm,129,clutter,3,stick,on,2,1
+scissors_large,tweezers,741,0,0,0,,,too little depth where they meet,129,clutter,3,scissors_large,on,1,0
+scissors_large,stick,257,0,20,54,,-1.5057718207823996,heights within 2 mm,130,apart,1,,,0,0
+scissors_large,stick,257,0,20,54,,-1.4875136367988944,heights within 2 mm,130,apart,2,,,0,0
+scissors_large,stick,241,0,18,42,,-1.090784222603503,heights within 2 mm,130,apart,3,,,0,0
+scissors_small,scissors,1322,511,889,513,,0.1447023224319537,heights within 2 mm,131,touching,1,scissors_small,touching,0,0
+scissors_small,scissors,1327,525,890,526,,0.14693977502741973,heights within 2 mm,131,touching,2,scissors_small,touching,0,0
+scissors_small,scissors,1281,492,852,493,,0.11882370129785613,heights within 2 mm,131,touching,3,scissors_small,touching,0,0
+scissors_large,tweezers,2008,71,618,380,,-0.39517544763589285,heights within 2 mm,134,stacked,1,tweezers,on,0,1
+scissors_large,tweezers,1850,72,558,383,,-0.4893167242045422,heights within 2 mm,134,stacked,2,tweezers,on,0,1
+scissors_large,tweezers,2019,80,639,390,,-0.3682242143816268,heights within 2 mm,134,stacked,3,tweezers,on,0,1
+round box,stick,564,0,212,119,round box,16.175202062119126,,136,on_top,1,round box,on,1,0
+round box,stick,563,0,213,117,round box,16.244924774164645,,136,on_top,2,round box,on,1,0
+round box,stick,563,0,214,118,round box,16.805249521161386,,136,on_top,3,round box,on,1,0
+round box,stick,568,0,200,121,round box,13.485928990832633,,140,clutter,1,stick,touching,0,0
+round box,scissors,327,0,86,74,,-1.1952068934833449,heights within 2 mm,140,clutter,1,,,0,2
+scissors_small,scissors_large,696,13,269,159,scissors_small,2.4028108781731703,,140,clutter,1,,,,1
+scissors_small,scissors,722,36,289,234,scissors_small,3.4241628460485174,,140,clutter,1,,,,2
+scissors_small,tweezers,395,0,29,11,,,too little depth where they meet,140,clutter,1,,,,3
+scissors_large,scissors,4449,666,1456,1377,,0.36968451680453995,heights within 2 mm,140,clutter,1,scissors,on,1,2
+scissors_large,tweezers,619,24,223,38,,0.3118506746628782,heights within 2 mm,140,clutter,1,,,1,3
+scissors,tweezers,430,0,17,10,,,too little depth where they meet,140,clutter,1,tweezers,through,2,3
+round box,stick,568,0,200,121,round box,13.498892300239305,,140,clutter,2,stick,touching,0,0
+round box,scissors,327,0,85,74,round box,2.2773344854215907,,140,clutter,2,,,0,2
+scissors_small,scissors_large,696,13,269,151,scissors_small,3.510071415337052,,140,clutter,2,,,,1
+scissors_small,scissors,722,36,289,227,scissors_small,3.8297478990808145,,140,clutter,2,,,,2
+scissors_small,tweezers,395,0,29,11,,,too little depth where they meet,140,clutter,2,,,,3
+scissors_large,scissors,4449,666,1447,1370,,0.3457370379725262,heights within 2 mm,140,clutter,2,scissors,on,1,2
+scissors_large,tweezers,619,24,223,38,,0.2860961373986868,heights within 2 mm,140,clutter,2,,,1,3
+scissors,tweezers,430,0,17,10,,,too little depth where they meet,140,clutter,2,tweezers,through,2,3
+round box,stick,545,0,178,112,round box,13.604374315914242,,140,clutter,3,stick,touching,0,0
+round box,scissors,327,0,92,73,round box,2.120631979272673,,140,clutter,3,,,0,2
+scissors_small,scissors_large,716,13,288,158,scissors_small,2.4289072177642197,,140,clutter,3,,,,1
+scissors_small,scissors,738,45,297,247,scissors_small,3.4208135632431436,,140,clutter,3,,,,2
+scissors_small,tweezers,508,0,87,24,scissors_small,5.258133637262972,,140,clutter,3,,,,3
+scissors_large,scissors,4320,591,1374,1364,,0.393397878213932,heights within 2 mm,140,clutter,3,scissors,on,1,2
+scissors_large,tweezers,1036,52,436,87,,0.40735082834757463,heights within 2 mm,140,clutter,3,,,1,3
+scissors,tweezers,724,0,45,36,scissors,4.338583184755237,,140,clutter,3,tweezers,through,2,3
+round box,scissors_small,250,0,14,0,,,too little depth where they meet,141,stacked,1,,,2,
+round box,scissors,403,0,119,106,round box,9.417217121193545,,141,stacked,1,round box,on,2,1
+round box,scissors_small,292,0,43,0,,,too little depth where they meet,141,stacked,2,,,2,
+round box,scissors,405,0,92,107,round box,7.476824147079071,,141,stacked,2,round box,on,2,1
+round box,scissors_small,292,0,43,1,,,too little depth where they meet,141,stacked,3,,,2,
+round box,scissors,405,0,114,107,round box,9.828671133122697,,141,stacked,3,round box,on,2,1
+scissors,scissors_large,1278,29,245,499,scissors_large,-2.0540723049648477,,142,through,1,scissors_large,through,0,1
+scissors,scissors_large,1278,29,245,499,scissors_large,-2.0883326499649684,,142,through,2,scissors_large,through,0,1
+scissors,scissors_large,1273,28,246,502,scissors_large,-2.268286597403687,,142,through,3,scissors_large,through,0,1
+scissors_large,tweezers,938,13,324,146,,-0.9647283358649474,heights within 2 mm,143,on_top,1,scissors_large,on,1,0
+scissors_large,tweezers,946,8,346,149,,-1.0671713073733144,heights within 2 mm,143,on_top,2,scissors_large,on,1,0
+scissors_large,tweezers,937,13,329,148,,-1.1523985075798748,heights within 2 mm,143,on_top,3,scissors_large,on,1,0
+round box,tweezers,131,0,11,11,,,too little depth where they meet,145,clutter,1,,,0,1
+scissors_small,scissors,1475,0,341,287,scissors_small,3.123479648124544,,145,clutter,1,,,2,
+scissors_small,stick,6327,2931,3306,3046,,0.3365515780083683,heights within 2 mm,145,clutter,1,,,2,0
+scissors,stick,1376,0,297,356,stick,-3.191558972700335,,145,clutter,1,,,,0
+round box,tweezers,129,0,9,9,,,too little depth where they meet,145,clutter,2,,,0,1
+scissors_small,scissors,1475,0,348,290,scissors_small,2.8008914886795537,,145,clutter,2,,,2,
+scissors_small,stick,6273,2934,3305,3061,,0.30927551676597886,heights within 2 mm,145,clutter,2,,,2,0
+scissors,stick,1364,0,294,355,stick,-2.958464301916848,,145,clutter,2,,,,0
+round box,tweezers,119,0,7,8,,,too little depth where they meet,145,clutter,3,,,0,1
+scissors_small,scissors,1654,0,360,304,scissors_small,2.712409472225346,,145,clutter,3,,,2,
+scissors_small,stick,6437,3025,3410,3148,,0.28616174085291846,heights within 2 mm,145,clutter,3,,,2,0
+scissors,stick,1377,0,299,352,stick,-3.0591074252666033,,145,clutter,3,,,,0
+scissors,scissors_small,3946,1030,1337,2267,,-0.1499732727691594,heights within 2 mm,148,on_top,1,scissors_small,on,0,1
+scissors,scissors_small,3946,1030,1337,2266,,-0.17565395755880786,heights within 2 mm,148,on_top,2,scissors_small,on,0,1
+scissors,scissors_small,3913,943,1256,2268,,-0.1984813814707138,heights within 2 mm,148,on_top,3,scissors_small,on,0,1
+round box,scissors_large,895,0,215,134,round box,23.490274782556696,,150,stacked,1,round box,on,1,0
+round box,scissors,3005,89,1410,1138,scissors,-10.558064602688574,,150,stacked,1,scissors,on,1,2
+scissors_large,scissors,838,0,126,238,,1.0775401263075537,heights within 2 mm,150,stacked,1,,,0,2
+round box,scissors_large,896,0,220,121,round box,23.547254971250652,,150,stacked,2,round box,on,1,0
+round box,scissors,2980,71,1400,1073,scissors,-8.170109032656967,,150,stacked,2,scissors,on,1,2
+scissors_large,scissors,721,0,114,219,,1.1564304875066398,heights within 2 mm,150,stacked,2,,,0,2
+round box,scissors_large,871,0,200,108,round box,24.38009838686159,,150,stacked,3,round box,on,1,0
+round box,scissors,3009,96,1446,1123,scissors,-7.5512366693164665,,150,stacked,3,scissors,on,1,2
+scissors_large,scissors,814,0,97,212,,1.765281118751858,heights within 2 mm,150,stacked,3,,,0,2
+round box,scissors,391,0,116,112,round box,9.486377815232856,,154,clutter,1,,,0,1
+scissors_large,scissors,1431,165,819,228,,0.5470362817166858,heights within 2 mm,154,clutter,1,scissors_large,on,2,1
+scissors_large,tweezers,490,0,173,66,,0.7689181057322116,heights within 2 mm,154,clutter,1,,,2,0
+scissors,tweezers,561,32,49,216,,1.2567831140892451,heights within 2 mm,154,clutter,1,scissors,on,1,0
+round box,scissors,393,0,116,111,round box,8.247555244774418,,154,clutter,2,,,0,1
+scissors_large,scissors,1544,202,882,278,,0.5368807301968275,heights within 2 mm,154,clutter,2,scissors_large,on,2,1
+scissors_large,tweezers,505,0,187,75,,1.5369894633575427,heights within 2 mm,154,clutter,2,,,2,0
+scissors,tweezers,521,21,39,199,,0.33761504048112556,heights within 2 mm,154,clutter,2,scissors,on,1,0
+round box,scissors,392,0,117,112,round box,8.757256585439137,,154,clutter,3,,,0,1
+scissors_large,scissors,1493,214,863,281,,0.34828191056692503,heights within 2 mm,154,clutter,3,scissors_large,on,2,1
+scissors_large,tweezers,496,0,189,70,,0.5924735952536935,heights within 2 mm,154,clutter,3,,,2,0
+scissors,tweezers,545,28,46,214,,1.7673262813194128,heights within 2 mm,154,clutter,3,scissors,on,1,0

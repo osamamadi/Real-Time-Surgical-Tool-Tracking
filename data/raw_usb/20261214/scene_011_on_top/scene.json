@@ -1,0 +1,149 @@
+{
+ "n": 11,
+ "category": "on_top",
+ "card": {
+  "category": "on_top",
+  "label": "On top",
+  "title": "TWEEZERS ON FORCEPS",
+  "hint": "",
+  "tools": [
+   "tweezers",
+   "scissors_large",
+   "stick"
+  ],
+  "relations": [
+   {
+    "a": "tweezers",
+    "b": "scissors_large",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "tweezers": 1,
+   "scissors_large": 0,
+   "stick": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "on top",
+    "text": "tweezers"
+   },
+   {
+    "k": "underneath",
+    "text": "large scissors"
+   },
+   {
+    "k": "apart",
+    "text": "stick"
+   }
+  ],
+  "notes": [],
+  "top": "tweezers",
+  "under": "scissors_large",
+  "relation": "on",
+  "sketch": [
+   {
+    "tool": "tweezers",
+    "u": 403.0,
+    "v": 291.6,
+    "angle": 190.3,
+    "layer": 1
+   },
+   {
+    "tool": "scissors_large",
+    "u": 393.0,
+    "v": 254.2,
+    "angle": 130.0,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 193.8,
+    "v": 226.2,
+    "angle": 100.9,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   }
+  ],
+  "top": 6,
+  "top_tool": "tweezers",
+  "under_tool": "scissors_large",
+  "relation": "on",
+  "relations": [
+   {
+    "a": "tweezers",
+    "b": "scissors_large",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "tweezers": 1,
+   "scissors_large": 0,
+   "stick": 0
+  },
+  "tops": [
+   "tweezers"
+  ],
+  "unders": [
+   "scissors_large"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors_large",
+   "stick",
+   "tweezers"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:18:03"
+}

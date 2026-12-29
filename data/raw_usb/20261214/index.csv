@@ -1,0 +1,157 @@
+saved,scene,folder,category,card,tools,top,under,pictures,clean,eyes_items_first_shot,relations,background,moved_tiles
+2026-12-14T16:15:16,1,scene_001_step0,step0,EMPTY TRAY,,,,3,0,0,,light,0
+2026-12-14T16:15:28,2,scene_002_step0,step0,STEP 0: STICK,stick,,,3,0,0,,light,0
+2026-12-14T16:15:50,3,scene_003_step0,step0,STEP 0: SCISSORS,scissors,,,3,0,0,,light,0
+2026-12-14T16:15:57,4,scene_004_step0,step0,STEP 0: BOX,round box,,,3,0,0,,light,0
+2026-12-14T16:16:13,5,scene_005_step0,step0,STEP 0: FORCEPS,scissors_large,,,3,0,0,,light,0
+2026-12-14T16:16:23,6,scene_006_step0,step0,STEP 0: MINI-SCISSORS,scissors_small,,,3,0,0,,light,0
+2026-12-14T16:16:39,7,scene_007_step0,step0,STEP 0: TWEEZERS,tweezers,,,3,0,0,,light,0
+2026-12-14T16:16:56,8,scene_008_step0,step0,EMPTY DARK SHEET,,,,3,0,0,,light,0
+2026-12-14T16:17:27,9,scene_009_step0,step0,STEP 0: TWEEZERS ON DARK,tweezers,,,3,0,0,,light,0
+2026-12-14T16:17:45,10,scene_010_touching,touching,TOUCHING PAIRS,round box + tweezers + scissors_small + scissors,,,3,0,0,round box touching tweezers; scissors_small touching scissors,light,0
+2026-12-14T16:18:03,11,scene_011_on_top,on_top,TWEEZERS ON FORCEPS,tweezers + scissors_large + stick,tweezers,scissors_large,3,0,0,tweezers on scissors_large,light,0
+2026-12-14T16:18:28,12,scene_012_stacked,stacked,STACK OF THREE,round box + scissors_small + scissors + scissors_large,,,3,0,0,scissors_small on round box; scissors on scissors_small,light,0
+2026-12-14T16:19:36,13,scene_013_clutter,clutter,CLUTTERED TRAY,tweezers + round box + scissors + stick + scissors_large + scissors_small,,,3,0,0,round box on tweezers; scissors on round box; stick through scissors; scissors_large touching round box; scissors_small touching scissors_large,light,0
+2026-12-14T16:20:13,14,scene_014_through,through,FORCEPS THROUGH RING,scissors_large + scissors + stick,scissors_large,scissors,3,0,0,scissors_large through scissors,light,0
+2026-12-14T16:20:18,15,scene_015_alone,alone,MINI-SCISSORS ALONE,scissors_small,,,3,0,0,,light,0
+2026-12-14T16:20:51,16,scene_016_apart,apart,ALL APART,scissors_large + round box + stick + scissors + tweezers,,,3,0,0,,light,0
+2026-12-14T16:21:06,17,scene_017_alone,alone,FORCEPS ALONE,scissors_large,,,3,0,0,,light,0
+2026-12-14T16:21:20,18,scene_018_on_top,on_top,MINI-SCISSORS ON TWEEZERS,scissors_small + tweezers + stick,scissors_small,tweezers,3,0,0,scissors_small on tweezers,light,0
+2026-12-14T16:21:44,19,scene_019_apart,apart,ALL APART,stick + scissors_small + tweezers + round box + scissors,,,3,0,0,,light,0
+2026-12-14T16:22:12,20,scene_020_touching,touching,TOUCHING PAIRS,round box + scissors_large + stick + scissors,,,3,0,0,round box touching scissors_large; stick touching scissors,light,0
+2026-12-14T16:23:11,21,scene_021_clutter,clutter,CLUTTERED TRAY,scissors + scissors_large + scissors_small + tweezers + stick + round box,,,3,0,0,scissors_large on scissors; scissors_small on scissors_large; tweezers through scissors; stick through scissors_large; round box touching tweezers,light,0
+2026-12-14T16:23:19,22,scene_022_alone,alone,MINI-SCISSORS ALONE,scissors_small,,,3,0,0,,light,0
+2026-12-14T16:23:32,23,scene_023_stacked,stacked,STACK OF THREE,round box + tweezers + scissors_large + stick,,,3,0,0,tweezers on round box; scissors_large on tweezers,light,0
+2026-12-14T16:23:43,24,scene_024_alone,alone,FORCEPS ALONE,scissors_large,,,3,0,0,,light,0
+2026-12-14T16:23:59,25,scene_025_on_top,on_top,SCISSORS ON BOX,scissors + round box + tweezers,scissors,round box,3,0,0,scissors on round box,light,0
+2026-12-14T16:24:29,26,scene_026_apart,apart,ALL APART,stick + scissors + round box + tweezers + scissors_small,,,3,0,0,,light,0
+2026-12-14T16:24:40,27,scene_027_touching,touching,TOUCHING PAIRS,round box + scissors_small + scissors + tweezers,,,3,0,0,round box touching scissors_small; scissors touching tweezers,light,0
+2026-12-14T16:24:47,28,scene_028_alone,alone,STICK ALONE,stick,,,3,0,0,,light,0
+2026-12-14T16:25:06,29,scene_029_on_top,on_top,MINI-SCISSORS ON FORCEPS,scissors_small + scissors_large + tweezers,scissors_small,scissors_large,3,0,0,scissors_small on scissors_large,light,0
+2026-12-14T16:25:22,30,scene_030_through,through,STICK THROUGH RING,stick + scissors + scissors_small,stick,scissors,3,0,0,stick through scissors,light,0
+2026-12-14T16:25:59,31,scene_031_clutter,clutter,CLUTTERED TRAY,scissors_large + round box + scissors_small + stick + scissors + tweezers,,,3,0,0,round box on scissors_large; scissors_small on round box; stick touching round box; stick through scissors; tweezers through scissors_small,light,0
+2026-12-14T16:26:29,32,scene_032_stacked,stacked,STACK OF THREE,scissors_large + stick + tweezers + round box,,,3,0,0,stick on scissors_large; tweezers on stick,light,0
+2026-12-14T16:26:35,33,scene_033_alone,alone,BOX ALONE,round box,,,3,0,0,,light,0
+2026-12-14T16:27:04,34,scene_034_clutter,clutter,CLUTTERED TRAY,tweezers + round box + scissors_small + scissors + scissors_large + stick,,,3,0,0,round box on tweezers; scissors_small on round box; scissors touching round box; tweezers through scissors_large; stick through scissors_small,light,0
+2026-12-14T16:27:30,35,scene_035_touching,touching,TOUCHING PAIRS,scissors + scissors_small + scissors_large + stick,,,3,0,0,scissors touching scissors_small; scissors_large touching stick,light,0
+2026-12-14T16:28:05,36,scene_036_apart,apart,ALL APART,tweezers + round box + scissors_small + scissors_large + scissors,,,3,0,0,,light,0
+2026-12-14T16:28:24,37,scene_037_on_top,on_top,FORCEPS ON BOX,scissors_large + round box + tweezers,scissors_large,round box,3,0,0,scissors_large on round box,light,0
+2026-12-14T16:28:32,38,scene_038_alone,alone,MINI-SCISSORS ALONE,scissors_small,,,3,0,0,,light,0
+2026-12-14T16:28:52,39,scene_039_stacked,stacked,STACK OF THREE,stick + scissors_small + scissors + scissors_large,,,3,0,0,scissors_small on stick; scissors on scissors_small,light,0
+2026-12-14T16:29:03,40,scene_040_alone,alone,SCISSORS ALONE,scissors,,,3,0,0,,light,0
+2026-12-14T16:29:18,41,scene_041_touching,touching,TOUCHING PAIRS,scissors + stick + tweezers + scissors_large,,,3,0,0,scissors touching stick; tweezers touching scissors_large,light,0
+2026-12-14T16:29:44,42,scene_042_apart,apart,ALL APART,tweezers + round box + scissors_large + scissors_small + stick,,,3,0,0,,light,0
+2026-12-14T16:30:12,43,scene_043_clutter,clutter,CLUTTERED TRAY,scissors_small + round box + scissors + tweezers + stick + scissors_large,,,3,0,0,round box on scissors_small; scissors on round box; tweezers through scissors_small; stick through scissors; tweezers through scissors_large,light,0
+2026-12-14T16:30:33,44,scene_044_on_top,on_top,TWEEZERS ON SCISSORS,tweezers + scissors + round box,tweezers,scissors,3,0,0,tweezers on scissors,light,0
+2026-12-14T16:30:41,45,scene_045_alone,alone,SCISSORS ALONE,scissors,,,3,0,0,,light,0
+2026-12-14T16:30:51,46,scene_046_alone,alone,MINI-SCISSORS ALONE,scissors_small,,,3,0,0,,light,0
+2026-12-14T16:31:04,47,scene_047_on_top,on_top,BOX ON STICK,round box + stick + tweezers,round box,stick,3,0,0,round box on stick,light,4
+2026-12-14T16:31:16,48,scene_048_through,through,STICK THROUGH RING,stick + scissors_large + scissors_small,stick,scissors_large,3,0,0,stick through scissors_large,light,0
+2026-12-14T16:31:38,49,scene_049_touching,touching,TOUCHING PAIRS,round box + scissors_small + tweezers + scissors,,,3,0,0,round box touching scissors_small; tweezers touching scissors,light,0
+2026-12-14T16:31:53,50,scene_050_apart,apart,ALL APART,scissors_small + scissors_large + round box + stick + tweezers,,,3,0,0,,light,0
+2026-12-14T16:32:21,51,scene_051_clutter,clutter,CLUTTERED TRAY,scissors + round box + scissors_small + tweezers + stick + scissors_large,,,3,0,0,round box on scissors; scissors_small on round box; stick touching tweezers; stick through scissors_large,light,0
+2026-12-14T16:32:59,52,scene_052_stacked,stacked,STACK OF THREE,stick + round box + scissors_large + scissors_small,,,3,0,0,round box on stick; scissors_large on round box,light,0
+2026-12-14T16:33:03,53,scene_053_alone,alone,BOX ALONE,round box,,,3,0,0,,light,0
+2026-12-14T16:33:14,54,scene_054_on_top,on_top,TWEEZERS ON STICK,tweezers + stick + scissors_small,tweezers,stick,3,0,0,tweezers on stick,light,0
+2026-12-14T16:33:35,55,scene_055_touching,touching,TOUCHING PAIRS,scissors + round box + stick + scissors_large,,,3,0,0,scissors touching round box; stick touching scissors_large,light,0
+2026-12-14T16:33:59,56,scene_056_apart,apart,ALL APART,tweezers + stick + scissors_large + scissors + scissors_small,,,3,0,0,,light,0
+2026-12-14T16:34:06,57,scene_057_alone,alone,FORCEPS ALONE,scissors_large,,,3,0,0,,light,0
+2026-12-14T16:34:22,58,scene_058_stacked,stacked,STACK OF THREE,scissors_large + round box + tweezers + scissors,,,3,0,0,round box on scissors_large; tweezers on round box,light,0
+2026-12-14T16:34:28,59,scene_059_alone,alone,MINI-SCISSORS ALONE,scissors_small,,,3,0,0,,light,0
+2026-12-14T16:34:42,60,scene_060_on_top,on_top,SCISSORS ON TWEEZERS,scissors + tweezers + round box,scissors,tweezers,3,0,0,scissors on tweezers,light,0
+2026-12-14T16:35:06,61,scene_061_clutter,clutter,CLUTTERED TRAY,stick + round box + scissors_large + scissors + scissors_small + tweezers,,,3,0,0,round box on stick; scissors_large on round box; stick through scissors; tweezers through scissors_small,light,0
+2026-12-14T16:35:26,62,scene_062_touching,touching,TOUCHING PAIRS,tweezers + stick + scissors_large + scissors,,,3,0,0,tweezers touching stick; scissors_large touching scissors,light,0
+2026-12-14T16:35:43,63,scene_063_apart,apart,ALL APART,scissors + scissors_large + round box + stick + scissors_small,,,3,0,0,,light,0
+2026-12-14T16:35:50,64,scene_064_alone,alone,SCISSORS ALONE,scissors,,,3,0,0,,light,0
+2026-12-14T16:36:09,65,scene_065_clutter,clutter,CLUTTERED TRAY,tweezers + scissors_large + scissors_small + scissors + round box + stick,,,3,0,0,scissors_large on tweezers; scissors_small on scissors_large; tweezers through scissors; stick through scissors_small,light,0
+2026-12-14T16:36:33,66,scene_066_stacked,stacked,STACK OF THREE,stick + scissors_small + scissors + round box,,,3,0,0,scissors_small on stick; scissors on scissors_small,light,0
+2026-12-14T16:37:11,67,scene_067_through,through,FORCEPS THROUGH RING,scissors_large + scissors_small + tweezers,scissors_large,scissors_small,3,0,0,scissors_large through scissors_small,light,0
+2026-12-14T16:37:27,68,scene_068_on_top,on_top,BOX ON STICK,round box + stick + tweezers,round box,stick,3,0,0,round box on stick,light,0
+2026-12-14T16:37:40,69,scene_069_alone,alone,STICK ALONE,stick,,,3,0,0,,light,0
+2026-12-14T16:37:56,70,scene_070_touching,touching,TOUCHING PAIRS,tweezers + scissors_large + round box + stick,,,3,0,0,tweezers touching scissors_large; round box touching stick,light,0
+2026-12-14T16:38:18,71,scene_071_apart,apart,ALL APART,tweezers + round box + scissors + scissors_large + scissors_small,,,3,0,0,,light,0
+2026-12-14T16:38:24,72,scene_072_empty,empty,EMPTY TRAY,,,,3,0,0,,light,0
+2026-12-14T16:38:38,73,scene_073_on_top,on_top,MINI-SCISSORS ON SCISSORS,scissors_small + scissors + stick,scissors_small,scissors,3,0,0,scissors_small on scissors,light,0
+2026-12-14T16:39:02,74,scene_074_clutter,clutter,CLUTTERED TRAY,stick + scissors_small + scissors + tweezers + scissors_large + round box,,,3,0,0,scissors_small on stick; scissors on scissors_small; tweezers touching scissors_small; stick through scissors_large,light,0
+2026-12-14T16:39:15,75,scene_075_alone,alone,FORCEPS ALONE,scissors_large,,,3,0,0,,light,0
+2026-12-14T16:39:40,76,scene_076_stacked,stacked,STACK OF THREE,tweezers + scissors + scissors_large + scissors_small,,,3,0,0,scissors on tweezers; scissors_large on scissors,light,0
+2026-12-14T16:39:49,77,scene_077_alone,alone,SCISSORS ALONE,scissors,,,3,0,0,,light,0
+2026-12-14T16:40:04,78,scene_078_touching,touching,TOUCHING PAIR,scissors_small + tweezers + round box + stick,,,3,0,0,scissors_small touching tweezers,light,0
+2026-12-14T16:40:16,79,scene_079_apart,apart,ALL APART,tweezers + scissors_large + round box + stick + scissors_small,,,3,0,0,,light,0
+2026-12-14T16:40:31,80,scene_080_on_top,on_top,SCISSORS ON STICK,scissors + stick + round box,scissors,stick,3,0,0,scissors on stick,light,0
+2026-12-14T16:41:10,81,scene_081_clutter,clutter,CLUTTERED TRAY,tweezers + scissors_large + scissors + scissors_small + round box + stick,,,3,0,0,scissors_large on tweezers; scissors on scissors_large; tweezers through scissors_small; round box touching scissors_large; stick touching round box,light,0
+2026-12-14T16:41:16,82,scene_082_alone,alone,FORCEPS ALONE,scissors_large,,,3,0,0,,light,0
+2026-12-14T16:41:43,83,scene_083_through,through,SCISSORS THROUGH RING,scissors + scissors_small + tweezers,scissors,scissors_small,3,0,0,scissors through scissors_small,light,0
+2026-12-14T16:42:04,84,scene_084_stacked,stacked,STACK OF THREE,tweezers + scissors_large + round box + stick,,,3,0,0,scissors_large on tweezers; round box on scissors_large,light,0
+2026-12-14T16:42:21,85,scene_085_apart,apart,ALL APART,scissors + round box + scissors_small + scissors_large + stick,,,3,0,0,,light,0
+2026-12-14T16:42:27,86,scene_086_alone,alone,MINI-SCISSORS ALONE,scissors_small,,,3,0,0,,light,0
+2026-12-14T16:42:41,87,scene_087_on_top,on_top,BOX ON STICK,round box + stick + scissors,round box,stick,3,0,0,round box on stick,light,0
+2026-12-14T16:42:59,88,scene_088_touching,touching,TOUCHING PAIRS,scissors + tweezers + scissors_small + scissors_large,,,3,0,0,scissors touching tweezers; scissors_small touching scissors_large,light,0
+2026-12-14T16:43:05,89,scene_089_alone,alone,STICK ALONE,stick,,,3,0,0,,light,0
+2026-12-14T16:43:18,90,scene_090_clutter,clutter,CLUTTERED TRAY,tweezers + scissors_large + scissors + stick + round box + scissors_small,,,3,0,0,scissors_large on tweezers; scissors on scissors_large; stick through scissors_large; scissors_small touching stick,light,0
+2026-12-14T16:43:34,91,scene_091_on_top,on_top,TWEEZERS ON STICK,tweezers + stick + scissors_large,tweezers,stick,3,0,0,tweezers on stick,light,0
+2026-12-14T16:43:51,92,scene_092_apart,apart,ALL APART,scissors + round box + scissors_large + scissors_small + tweezers,,,3,0,0,,light,0
+2026-12-14T16:44:05,93,scene_093_touching,touching,TOUCHING PAIRS,scissors_small + stick + scissors + round box,,,3,0,0,scissors_small touching stick; scissors touching round box,light,0
+2026-12-14T16:44:10,94,scene_094_alone,alone,STICK ALONE,stick,,,3,0,0,,light,0
+2026-12-14T16:44:24,95,scene_095_on_top,on_top,BOX ON TWEEZERS,round box + tweezers + scissors_large,round box,tweezers,3,0,0,round box on tweezers,light,0
+2026-12-14T16:44:33,96,scene_096_alone,alone,TWEEZERS ALONE,tweezers,,,3,0,0,,light,0
+2026-12-14T16:44:49,97,scene_097_touching,touching,TOUCHING PAIRS,round box + scissors_small + scissors_large + scissors,,,3,0,0,round box touching scissors_small; scissors_large touching scissors,light,0
+2026-12-14T16:45:03,98,scene_098_stacked,stacked,STACK OF THREE,stick + tweezers + scissors_small + scissors,,,3,0,0,tweezers on stick; scissors_small on tweezers,light,0
+2026-12-14T16:45:09,99,scene_099_empty,empty,EMPTY TRAY,,,,3,0,0,,light,0
+2026-12-14T16:45:22,100,scene_100_apart,apart,ALL APART,scissors + tweezers + scissors_small + scissors_large + round box,,,3,0,0,,light,0
+2026-12-14T16:45:48,101,scene_101_clutter,clutter,CLUTTERED TRAY,round box + scissors_small + scissors + tweezers + scissors_large + stick,,,3,0,0,scissors_small on round box; scissors on scissors_small; scissors_large touching round box; stick through scissors_large,light,0
+2026-12-14T16:45:54,102,scene_102_alone,alone,STICK ALONE,stick,,,3,0,0,,light,0
+2026-12-14T16:46:09,103,scene_103_on_top,on_top,MINI-SCISSORS ON BOX,scissors_small + round box + scissors_large,scissors_small,round box,3,0,0,scissors_small on round box,light,0
+2026-12-14T16:46:24,104,scene_104_through,through,TWEEZERS THROUGH RING,tweezers + scissors + round box,tweezers,scissors,3,0,0,tweezers through scissors,light,0
+2026-12-14T16:46:40,105,scene_105_stacked,stacked,STACK OF THREE,scissors_large + round box + scissors + stick,,,3,0,0,round box on scissors_large; scissors on round box,light,0
+2026-12-14T16:46:46,106,scene_106_alone,alone,STICK ALONE,stick,,,3,0,0,,light,2
+2026-12-14T16:47:02,107,scene_107_clutter,clutter,CLUTTERED TRAY,stick + scissors_large + scissors_small + tweezers + round box + scissors,,,3,0,0,scissors_large on stick; scissors_small on scissors_large; tweezers touching stick; round box touching tweezers,light,0
+2026-12-14T16:47:16,108,scene_108_apart,apart,ALL APART,round box + scissors + scissors_small + scissors_large + tweezers,,,3,0,0,,light,0
+2026-12-14T16:47:33,109,scene_109_touching,touching,TOUCHING PAIR,scissors + stick + scissors_small + tweezers,,,3,0,0,scissors touching stick,light,0
+2026-12-14T16:48:02,110,scene_110_clutter,clutter,CLUTTERED TRAY,stick + scissors_large + tweezers + scissors + scissors_small + round box,,,3,0,0,scissors_large on stick; tweezers on scissors_large; scissors touching tweezers; round box touching stick,light,0
+2026-12-14T16:48:17,111,scene_111_on_top,on_top,TWEEZERS ON MINI-SCISSORS,tweezers + scissors_small + scissors_large,tweezers,scissors_small,3,0,0,tweezers on scissors_small,light,0
+2026-12-14T16:48:23,112,scene_112_alone,alone,FORCEPS ALONE,scissors_large,,,3,0,0,,light,0
+2026-12-14T16:48:32,113,scene_113_stacked,stacked,STACK OF THREE,stick + scissors_small + round box + tweezers,,,3,0,0,scissors_small on stick; round box on scissors_small,light,0
+2026-12-14T16:48:37,114,scene_114_alone,alone,TWEEZERS ALONE,tweezers,,,3,0,0,,light,0
+2026-12-14T16:48:46,115,scene_115_touching,touching,TOUCHING PAIR,scissors_small + scissors + stick + round box,,,3,0,0,scissors_small touching scissors,light,0
+2026-12-14T16:48:55,116,scene_116_apart,apart,ALL APART,scissors_large + round box + scissors,,,3,0,0,,light,0
+2026-12-14T16:49:10,117,scene_117_clutter,clutter,CLUTTERED TRAY,stick + scissors + scissors_small + round box + scissors_large,,,3,0,0,scissors on stick; scissors_small on scissors; scissors_large touching stick,light,0
+2026-12-14T16:49:19,118,scene_118_on_top,on_top,FORCEPS ON TWEEZERS,scissors_large + tweezers,scissors_large,tweezers,3,0,0,scissors_large on tweezers,light,0
+2026-12-14T16:49:23,119,scene_119_alone,alone,TWEEZERS ALONE,tweezers,,,3,0,0,,light,0
+2026-12-14T16:49:32,120,scene_120_stacked,stacked,STACK OF THREE,round box + tweezers + scissors_small,,,3,0,0,tweezers on round box; scissors_small on tweezers,light,0
+2026-12-14T16:49:42,121,scene_121_apart,apart,ALL APART,stick + tweezers,,,3,0,0,,light,0
+2026-12-14T16:49:49,122,scene_122_through,through,SCISSORS THROUGH RING,scissors + scissors_large,scissors,scissors_large,3,0,0,scissors through scissors_large,light,0
+2026-12-14T16:49:58,123,scene_123_alone,alone,SCISSORS ALONE,scissors,,,3,0,0,,light,0
+2026-12-14T16:50:05,124,scene_124_touching,touching,TOUCHING PAIR,round box + scissors,,,3,0,0,round box touching scissors,light,0
+2026-12-14T16:50:21,125,scene_125_clutter,clutter,CLUTTERED TRAY,round box + tweezers + scissors_large + stick + scissors,,,3,0,0,tweezers on round box; scissors_large on tweezers,light,0
+2026-12-14T16:50:29,126,scene_126_on_top,on_top,BOX ON STICK,round box + stick,round box,stick,3,0,0,round box on stick,light,0
+2026-12-14T16:50:33,127,scene_127_alone,alone,SCISSORS ALONE,scissors,,,3,0,0,,light,0
+2026-12-14T16:50:56,128,scene_128_on_top,on_top,MINI-SCISSORS ON FORCEPS,scissors_small + scissors_large,scissors_small,scissors_large,3,0,0,scissors_small on scissors_large,light,0
+2026-12-14T16:51:13,129,scene_129_clutter,clutter,CLUTTERED TRAY,tweezers + scissors_large + stick + scissors + round box,,,3,0,0,scissors_large on tweezers; stick on scissors_large; round box touching tweezers,light,0
+2026-12-14T16:51:24,130,scene_130_apart,apart,ALL APART,stick + scissors_large,,,3,0,0,,light,0
+2026-12-14T16:51:30,131,scene_131_touching,touching,TOUCHING PAIR,scissors_small + scissors,,,3,0,0,scissors_small touching scissors,light,0
+2026-12-14T16:51:34,132,scene_132_empty,empty,EMPTY TRAY,,,,3,0,0,,light,0
+2026-12-14T16:51:38,133,scene_133_alone,alone,BOX ALONE,round box,,,3,0,0,,light,0
+2026-12-14T16:51:47,134,scene_134_stacked,stacked,STACK OF THREE,scissors_large + tweezers + scissors_small,,,3,0,0,tweezers on scissors_large; scissors_small on tweezers,light,0
+2026-12-14T16:51:51,135,scene_135_alone,alone,BOX ALONE,round box,,,3,0,0,,light,0
+2026-12-14T16:51:58,136,scene_136_on_top,on_top,BOX ON STICK,round box + stick,round box,stick,3,0,0,round box on stick,light,0
+2026-12-14T16:52:03,137,scene_137_apart,apart,ALL APART,round box + stick,,,3,0,0,,light,0
+2026-12-14T16:52:10,138,scene_138_touching,touching,TOUCHING PAIR,stick + scissors_large,,,3,0,0,stick touching scissors_large,light,0
+2026-12-14T16:52:15,139,scene_139_alone,alone,TWEEZERS ALONE,tweezers,,,3,0,0,,light,0
+2026-12-14T16:52:29,140,scene_140_clutter,clutter,CLUTTERED TRAY,round box + scissors_large + scissors + tweezers + stick,,,3,0,0,scissors_large on round box; scissors on scissors_large; tweezers through scissors; stick touching round box,light,0
+2026-12-14T16:52:46,141,scene_141_stacked,stacked,STACK OF THREE,stick + scissors + round box,,,3,0,0,scissors on stick; round box on scissors,light,0
+2026-12-14T16:52:54,142,scene_142_through,through,FORCEPS THROUGH RING,scissors_large + scissors,scissors_large,scissors,3,0,0,scissors_large through scissors,light,0
+2026-12-14T16:53:03,143,scene_143_on_top,on_top,FORCEPS ON TWEEZERS,scissors_large + tweezers,scissors_large,tweezers,3,0,0,scissors_large on tweezers,light,0
+2026-12-14T16:53:07,144,scene_144_alone,alone,BOX ALONE,round box,,,3,0,0,,light,0
+2026-12-14T16:53:19,145,scene_145_clutter,clutter,CLUTTERED TRAY,scissors_large + tweezers + scissors_small + round box + stick,,,3,0,0,tweezers on scissors_large; scissors_small on tweezers; round box touching scissors_small,light,0
+2026-12-14T16:53:31,146,scene_146_apart,apart,ALL APART,round box + scissors,,,3,0,0,,light,0
+2026-12-14T16:53:41,147,scene_147_touching,touching,TOUCHING PAIR,scissors + tweezers,,,3,0,0,scissors touching tweezers,light,0
+2026-12-14T16:53:49,148,scene_148_on_top,on_top,MINI-SCISSORS ON SCISSORS,scissors_small + scissors,scissors_small,scissors,3,0,0,scissors_small on scissors,light,0
+2026-12-14T16:53:53,149,scene_149_alone,alone,BOX ALONE,round box,,,3,0,0,,light,0
+2026-12-14T16:54:18,150,scene_150_stacked,stacked,STACK OF THREE,scissors_large + round box + scissors,,,3,0,0,round box on scissors_large; scissors on round box,light,0
+2026-12-14T16:54:24,151,scene_151_alone,alone,TWEEZERS ALONE,tweezers,,,3,0,0,,light,0
+2026-12-14T16:54:33,152,scene_152_touching,touching,TOUCHING PAIR,scissors_large + round box,,,3,0,0,scissors_large touching round box,light,0
+2026-12-14T16:54:45,153,scene_153_apart,apart,ALL APART,tweezers + round box,,,3,0,0,,light,0
+2026-12-14T16:55:01,154,scene_154_clutter,clutter,CLUTTERED TRAY,tweezers + scissors + scissors_large + round box + scissors_small,,,3,0,0,scissors on tweezers; scissors_large on scissors; round box touching tweezers; scissors_small touching round box,light,0
+2026-12-14T16:55:10,155,scene_155_on_top,on_top,TWEEZERS ON FORCEPS,tweezers + scissors_large,tweezers,scissors_large,3,0,0,tweezers on scissors_large,light,0
+2026-12-14T16:55:18,156,scene_156_alone,alone,TWEEZERS ALONE,tweezers,,,3,0,0,,light,0

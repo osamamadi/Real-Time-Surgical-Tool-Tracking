@@ -1,0 +1,125 @@
+{
+ "overlap": {},
+ "old": {
+  "v2/surgical_v2_best.pt": {
+   "all": {
+    "frames": 45,
+    "exact_pct": 86.66666666666667,
+    "found_count_pct": 92.85714285714286,
+    "found_iou_pct": null,
+    "extra": 3
+   },
+   "groups": {
+    "touching": {
+     "frames": 12,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "clutter": {
+     "frames": 6,
+     "exact_pct": 50.0,
+     "found_count_pct": 83.33333333333333,
+     "found_iou_pct": null,
+     "extra": 3
+    },
+    "alone": {
+     "frames": 9,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "through": {
+     "frames": 3,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "stacked": {
+     "frames": 6,
+     "exact_pct": 50.0,
+     "found_count_pct": 87.5,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "empty": {
+     "frames": 3,
+     "exact_pct": 100.0,
+     "found_count_pct": null,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "on_top": {
+     "frames": 6,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    }
+   }
+  },
+  "v3/surgical_v3_overlap_winner.pt": {
+   "all": {
+    "frames": 45,
+    "exact_pct": 93.33333333333333,
+    "found_count_pct": 97.61904761904762,
+    "found_iou_pct": null,
+    "extra": 0
+   },
+   "groups": {
+    "touching": {
+     "frames": 12,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "clutter": {
+     "frames": 6,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "alone": {
+     "frames": 9,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "through": {
+     "frames": 3,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "stacked": {
+     "frames": 6,
+     "exact_pct": 50.0,
+     "found_count_pct": 87.5,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "empty": {
+     "frames": 3,
+     "exact_pct": 100.0,
+     "found_count_pct": null,
+     "found_iou_pct": null,
+     "extra": 0
+    },
+    "on_top": {
+     "frames": 6,
+     "exact_pct": 100.0,
+     "found_count_pct": 100.0,
+     "found_iou_pct": null,
+     "extra": 0
+    }
+   }
+  }
+ }
+}

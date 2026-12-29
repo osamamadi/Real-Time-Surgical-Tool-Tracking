@@ -1,0 +1,3 @@
+==== or_dashboard started 2026-12-20 16:02:42 ====
+<- HELLO test.urp ready v4-monitor-robotiq
+robot connected from 192.168.1.2 (script v4-monitor-robotiq)

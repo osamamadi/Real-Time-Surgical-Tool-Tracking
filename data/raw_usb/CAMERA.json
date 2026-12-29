@@ -1,0 +1,19 @@
+{
+ "camera": "Intel RealSense D415",
+ "serial": "243622062444",
+ "firmware": "5.14.0",
+ "usb": "2.1",
+ "color_profile": [
+  640,
+  480,
+  30
+ ],
+ "depth_profile": [
+  640,
+  480,
+  30
+ ],
+ "filters": "threshold 0.15-1.50 m, spatial, temporal; no hole filling",
+ "note": "Intel RealSense D415 on this PC (USB): colour + depth aligned to colour, filters threshold / spatial / temporal, no hole filling. NOT the OnRobot Eyes of dataset/raw (2D only, through the robot): another camera, another view, never mix the two in one training set without saying so.",
+ "written": "2026-12-14T16:14:53"
+}

@@ -1,0 +1,5 @@
+==== or_dashboard started 2026-12-21 15:08:00 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move)
+<- ERR MOVEABOVE unreachable
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host

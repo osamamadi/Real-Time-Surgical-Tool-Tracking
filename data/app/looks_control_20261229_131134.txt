@@ -1,0 +1,9 @@
+==== or_dashboard started 2026-12-29 13:11:34 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray1)
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.670539,41.598601,-37.260667,-87.01018,285.420819 err_deg=0.001098 hb_max=1
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579274,-92.668791,41.600377,-37.258895,-87.010371,285.419918 err_deg=0.001406 hb_max=0
+<- STEP Arm -> view pose 3 ch=1 hb_age=1
+<- OK VIEW 3 q=-29.769315,-84.110325,29.99911,-37.370677,-87.479687,239.24997 err_deg=0.000903 hb_max=1

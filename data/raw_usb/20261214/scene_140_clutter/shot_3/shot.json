@@ -1,0 +1,107 @@
+{
+ "time": "2026-12-14T16:52:29.244",
+ "shot": 3,
+ "scene": "overlap",
+ "category": "clutter",
+ "card": "CLUTTERED TRAY",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "cluttered",
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "round box",
+    "kind": "on"
+   },
+   {
+    "a": "scissors",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors",
+    "kind": "through"
+   },
+   {
+    "a": "stick",
+    "b": "round box",
+    "kind": "touching"
+   }
+  ],
+  "layers": {
+   "round box": 0,
+   "scissors_large": 1,
+   "scissors": 2,
+   "tweezers": 3,
+   "stick": 0
+  },
+  "tops": [
+   "tweezers",
+   "scissors",
+   "scissors_large"
+  ],
+  "unders": [
+   "round box",
+   "scissors",
+   "scissors_large"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "round box",
+   "stick",
+   "scissors_large",
+   "scissors",
+   "tweezers"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

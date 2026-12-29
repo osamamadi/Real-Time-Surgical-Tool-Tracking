@@ -1,0 +1,70 @@
+{
+ "time": "2026-12-02T10:05:16",
+ "image": "shot_3.jpg",
+ "scene": "apart",
+ "category": "alone",
+ "card": "STICK ALONE",
+ "hint": "",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "alone"
+ },
+ "picture": "clean",
+ "picture_tag_from": "pixels",
+ "clean_method": "eyes_task_clean",
+ "robot_answer": "ERR WATCH no_object look=13",
+ "robot_items": 0,
+ "clean_check": {
+  "white": 0,
+  "red": 0,
+  "green": 0,
+  "yellow": 0,
+  "version": 3,
+  "where": "inside the crop (corner numbers ignored)",
+  "mode": "relaxed: robot answered 0 items (only red / green judged)",
+  "decided_by": [
+   "red",
+   "green"
+  ]
+ },
+ "crop": {
+  "file": "shot_3_crop.jpg",
+  "rect_x0_y0_x1_y1": [
+   72,
+   59,
+   738,
+   372
+  ],
+  "margin_px": 12,
+  "frame_corners_TL_TR_BR_BL": [
+   [
+    60.0,
+    47.5
+   ],
+   [
+    750.0,
+    43.0
+   ],
+   [
+    750.0,
+    388.5
+   ],
+   [
+    59.5,
+    384.0
+   ]
+  ]
+ },
+ "training_picture": "shot_3_crop.jpg",
+ "eyes": {
+  "items": []
+ }
+}

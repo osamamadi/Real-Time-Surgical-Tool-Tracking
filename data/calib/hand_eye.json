@@ -1,0 +1,550 @@
+{
+ "saved": "2026-12-21T14:09:13",
+ "method": "Kabsch 3D-3D, camera (at the capture pose) -> robot base",
+ "units": "mm",
+ "T_base_cam": [
+  [
+   -0.042246,
+   0.997618,
+   -0.054523,
+   -298.845938
+  ],
+  [
+   0.998629,
+   0.040474,
+   -0.033205,
+   138.789039
+  ],
+  [
+   -0.030919,
+   -0.055851,
+   -0.99796,
+   429.440705
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "n_points": 9,
+ "mean_mm": 1.93,
+ "max_mm": 2.54,
+ "rms_mm": 1.99,
+ "mean_xy_mm": 1.57,
+ "max_xy_mm": 2.32,
+ "mean_z_mm": 0.86,
+ "max_z_mm": 2.35,
+ "reference_orientation": {
+  "point": 1,
+  "rotvec": [
+   2.1774,
+   2.2573,
+   -0.0857
+  ],
+  "note": "rx, ry, rz of robot point 1 (rad)"
+ },
+ "tcp_name": "",
+ "tcp_offset_mm": [
+  25.0,
+  0.0,
+  200.0
+ ],
+ "tcp_offset_rotvec": null,
+ "tcp_source": "rtde",
+ "tcp_exact": true,
+ "table_z_mm": -14.14,
+ "table_z_note": "mean base Z of ALL robot points (points on a raised block included)",
+ "capture_pose": {
+  "saved": "2026-12-20T16:43:13",
+  "robot_ip": "192.168.1.2",
+  "joints_deg": [
+   -72.58,
+   -92.6698,
+   41.5997,
+   -37.2603,
+   -87.0098,
+   285.4199
+  ],
+  "joints_rad": [
+   -1.26676,
+   -1.617394,
+   0.726052,
+   -0.650314,
+   -1.518608,
+   4.981518
+  ],
+  "tcp_pose": [
+   -0.19949,
+   0.17132,
+   0.26575,
+   2.17739,
+   2.2573,
+   -0.0857
+  ],
+  "tolerance_deg": 0.1,
+  "still_spread_deg": 0.0059,
+  "readings": 400,
+  "note": "wrist-mounted D415 capture pose, read only from port 30013 (the TCP pose is the ACTIVE TCP of that moment: x y z in metres, rotation vector in rad). Frames are used only within tolerance_deg of joints_deg on every joint."
+ },
+ "intrinsics": {
+  "width": 640,
+  "height": 480,
+  "fx": 609.2943725585938,
+  "fy": 608.269775390625,
+  "ppx": 317.60107421875,
+  "ppy": 246.88851928710938,
+  "model": "inverse_brown_conrady",
+  "coeffs": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "depth_scale_m_per_unit": 0.0010000000474974513,
+  "depth_aligned_to": "color",
+  "color_format": "bgr8",
+  "camera": "Intel RealSense D415",
+  "serial": "243622062444",
+  "firmware": "5.14.0",
+  "usb": "2.1",
+  "color_profile": [
+   640,
+   480,
+   30
+  ],
+  "depth_profile": [
+   640,
+   480,
+   30
+  ],
+  "filters": {
+   "threshold_m": [
+    0.15,
+    1.5
+   ],
+   "spatial": {
+    "magnitude": 2,
+    "smooth_alpha": 0.5,
+    "smooth_delta": 20,
+    "holes_fill": 0
+   },
+   "temporal": {
+    "smooth_alpha": 0.4,
+    "smooth_delta": 20,
+    "persistency": "disabled (0)"
+   },
+   "hole_filling": "none"
+  }
+ },
+ "camera_points_locked": "2026-12-21T13:52:03",
+ "points": [
+  {
+   "id": 1,
+   "pixel": [
+    471.0,
+    410.9
+   ],
+   "cam_mm": [
+    109.27,
+    117.09,
+    434.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "robot_mm": [
+    -210.1,
+    239.54,
+    -14.82
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -74.687,
+    -88.34,
+    120.938,
+    -120.847,
+    -87.232,
+    283.549
+   ],
+   "tool_rotvec": [
+    2.1774,
+    2.2573,
+    -0.0857
+   ],
+   "tilt_deg": 3.14,
+   "orient_diff_deg": 0.0,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 1.8
+  },
+  {
+   "id": 2,
+   "pixel": [
+    123.4,
+    403.1
+   ],
+   "cam_mm": [
+    -141.49,
+    113.7,
+    443.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "robot_mm": [
+    -203.92,
+    -13.4,
+    -15.35
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -34.832,
+    -125.64,
+    145.583,
+    -110.26,
+    -86.592,
+    323.33
+   ],
+   "tool_rotvec": [
+    2.1774,
+    2.2573,
+    -0.0857
+   ],
+   "tilt_deg": 3.14,
+   "orient_diff_deg": 0.0,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 1.11
+  },
+  {
+   "id": 3,
+   "pixel": [
+    92.1,
+    34.6
+   ],
+   "cam_mm": [
+    -169.58,
+    -159.54,
+    458.0
+   ],
+   "depth": {
+    "valid": 20,
+    "of": 25,
+    "spread_mm": 1.0
+   },
+   "robot_mm": [
+    -474.9,
+    -51.05,
+    -13.87
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -8.637,
+    -49.108,
+    65.392,
+    -107.96,
+    -87.194,
+    349.729
+   ],
+   "tool_rotvec": [
+    2.1774,
+    2.2573,
+    -0.0858
+   ],
+   "tilt_deg": 3.14,
+   "orient_diff_deg": 0.0,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 1.54
+  },
+  {
+   "id": 4,
+   "pixel": [
+    479.7,
+    22.4
+   ],
+   "cam_mm": [
+    119.67,
+    -166.0,
+    449.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "robot_mm": [
+    -492.04,
+    236.29,
+    -14.55
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -39.417,
+    -27.888,
+    24.661,
+    -86.902,
+    -86.753,
+    318.863
+   ],
+   "tool_rotvec": [
+    2.1781,
+    2.2581,
+    -0.0859
+   ],
+   "tilt_deg": 3.14,
+   "orient_diff_deg": 0.06,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 2.47
+  },
+  {
+   "id": 5,
+   "pixel": [
+    290.3,
+    20.7
+   ],
+   "cam_mm": [
+    -20.61,
+    -168.97,
+    455.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "robot_mm": [
+    -491.96,
+    94.07,
+    -14.62
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -25.394,
+    -43.854,
+    55.75,
+    -102.75,
+    -86.841,
+    332.947
+   ],
+   "tool_rotvec": [
+    2.1776,
+    2.2577,
+    -0.086
+   ],
+   "tilt_deg": 3.15,
+   "orient_diff_deg": 0.03,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 2.27
+  },
+  {
+   "id": 6,
+   "pixel": [
+    101.7,
+    211.9
+   ],
+   "cam_mm": [
+    -159.23,
+    -25.81,
+    450.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 1.0
+   },
+   "robot_mm": [
+    -344.67,
+    -35.74,
+    -13.02
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -14.8,
+    -80.334,
+    113.455,
+    -125.67,
+    -87.03,
+    343.517
+   ],
+   "tool_rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1004
+   ],
+   "tilt_deg": 3.77,
+   "orient_diff_deg": 1.18,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 2.33
+  },
+  {
+   "id": 7,
+   "pixel": [
+    479.7,
+    217.1
+   ],
+   "cam_mm": [
+    118.34,
+    -21.82,
+    444.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 1.0
+   },
+   "robot_mm": [
+    -350.39,
+    240.57,
+    -13.74
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -53.334,
+    -64.627,
+    90.734,
+    -116.365,
+    -86.098,
+    304.943
+   ],
+   "tool_rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1003
+   ],
+   "tilt_deg": 3.76,
+   "orient_diff_deg": 1.18,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 2.54
+  },
+  {
+   "id": 8,
+   "pixel": [
+    210.3,
+    208.4
+   ],
+   "cam_mm": [
+    -79.47,
+    -28.77,
+    450.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "robot_mm": [
+    -347.1,
+    43.62,
+    -14.39
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -28.56,
+    -80.324,
+    113.534,
+    -125.024,
+    -86.514,
+    329.745
+   ],
+   "tool_rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1003
+   ],
+   "tilt_deg": 3.76,
+   "orient_diff_deg": 1.18,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 2.04
+  },
+  {
+   "id": 9,
+   "pixel": [
+    352.9,
+    211.0
+   ],
+   "cam_mm": [
+    25.8,
+    -26.2,
+    444.0
+   ],
+   "depth": {
+    "valid": 25,
+    "of": 25,
+    "spread_mm": 0.0
+   },
+   "robot_mm": [
+    -351.21,
+    149.63,
+    -12.9
+   ],
+   "tcp_pose": null,
+   "flange_pose": null,
+   "joints_deg": [
+    -43.546,
+    -74.04,
+    104.477,
+    -121.327,
+    -86.176,
+    314.743
+   ],
+   "tool_rotvec": [
+    -2.1691,
+    -2.2509,
+    0.1004
+   ],
+   "tilt_deg": 3.77,
+   "orient_diff_deg": 1.18,
+   "tilt_override": false,
+   "time": null,
+   "error_mm": 1.28
+  }
+ ],
+ "T_flange_cam": [
+  [
+   0.999936,
+   0.006041,
+   0.009637,
+   -10.521675
+  ],
+  [
+   -0.005855,
+   0.999797,
+   -0.019249,
+   -106.341472
+  ],
+  [
+   -0.009752,
+   0.019191,
+   0.999768,
+   41.399197
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "T_flange_cam_note": "camera -> flange (mm), from T_base_cam and the capture pose: T_base_cam(now) = T_base_flange(now) @ this"
+}

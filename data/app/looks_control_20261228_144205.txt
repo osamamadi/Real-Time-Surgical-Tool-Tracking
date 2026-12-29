@@ -1,0 +1,254 @@
+==== or_dashboard started 2026-12-28 14:42:05 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=208 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579684,-92.670758,41.599776,-37.260373,-87.009114,285.419235 err_deg=0.000958 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=185 z=-13.14 dz=1 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579465,-92.671222,41.598847,-37.259301,-87.01018,285.419235 err_deg=0.001422 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=190 z=-13.14 dz=1 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579684,-92.670758,41.598,-37.259301,-87.009333,285.420109 err_deg=0.001699 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=104 z=-13.14 dz=1 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580203,-92.670348,41.598601,-37.259106,-87.009333,285.419235 err_deg=0.001194 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-232 y=-32 z=-13.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579493,-92.668982,41.600842,-37.260862,-87.009141,285.419235 err_deg=0.001142 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=208 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.670348,41.601252,-37.260872,-87.01018,285.419235 err_deg=0.001552 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=213 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579684,-92.669829,41.602153,-37.259301,-87.010371,285.419235 err_deg=0.002453 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-236 y=54 z=-11.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579274,-92.669856,41.599749,-37.259096,-87.010371,285.419235 err_deg=0.001204 hb_max=0
+gripper: cannot read the gripper driver from this PC (invalid literal for int() with base 10: '?')
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580203,-92.669638,41.598383,-37.261572,-87.010589,285.418552 err_deg=0.001349 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=209 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.578837,-92.670348,41.599967,-37.260394,-87.010371,285.419235 err_deg=0.001163 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-443 y=-60 z=-11.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580804,-92.671441,41.599667,-37.259783,-87.009524,285.421202 err_deg=0.001641 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=218 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579493,-92.669638,41.599257,-37.259984,-87.009333,285.41836 err_deg=0.00154 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-420 y=-15 z=-11.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.581296,-92.668572,41.598601,-37.259301,-87.010398,285.419043 err_deg=0.001296 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=208 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579465,-92.670539,41.598383,-37.259499,-87.009333,285.417923 err_deg=0.001977 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579274,-92.67013,41.599448,-37.260373,-87.008622,285.419617 err_deg=0.001178 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=103 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.668791,41.599257,-37.259103,-87.010371,285.419043 err_deg=0.001197 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-424 y=86 z=-11.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579493,-92.671031,41.60035,-37.258895,-87.01018,285.418552 err_deg=0.001406 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=210 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580203,-92.669638,41.600159,-37.258007,-87.010371,285.419235 err_deg=0.002294 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-432 y=137 z=-11.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.670348,41.59841,-37.259301,-87.011272,285.418333 err_deg=0.001567 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=169 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.669938,41.599667,-37.260189,-87.009524,285.4203 err_deg=0.0004 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=174 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579465,-92.671659,41.599967,-37.260179,-87.010371,285.418552 err_deg=0.001859 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=168 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.582389,-92.670348,41.600569,-37.259984,-87.009333,285.419918 err_deg=0.002389 hb_max=0
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=182 z=-11.14 dz=3 rot=136 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580613,-92.672534,41.598601,-37.26106,-87.009715,285.419508 err_deg=0.002734 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=209 z=-11.14 dz=3 rot=128 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.581487,-92.668381,41.599967,-37.259786,-87.009524,285.420983 err_deg=0.001487 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-243 y=-30 z=-11.14 rot=128 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579684,-92.670048,41.59882,-37.261077,-87.008404,285.418169 err_deg=0.001731 hb_max=0
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=205 z=-11.14 dz=3 rot=-14 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579493,-92.670348,41.599967,-37.259499,-87.010371,285.417677 err_deg=0.002223 hb_max=0
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=154 z=-13.14 dz=1 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.578427,-92.670157,41.599967,-37.260862,-87.009333,285.419235 err_deg=0.001573 hb_max=0
+<- OK PING v4-monitor-robotiq-move-pick-put-rot-dz1
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=210 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.581487,-92.671222,41.598847,-37.260373,-87.010371,285.419235 err_deg=0.001487 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-263 y=208 z=-11.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.580394,-92.668763,41.599967,-37.259789,-87.009524,285.420109 err_deg=0.001037 hb_max=0
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host

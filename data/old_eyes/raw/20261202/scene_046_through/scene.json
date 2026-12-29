@@ -1,0 +1,83 @@
+{
+ "n": 46,
+ "category": "through",
+ "card": {
+  "category": "through",
+  "label": "Through a ring",
+  "title": "STICK THROUGH RING",
+  "hint": "",
+  "tools": [
+   "stick",
+   "scissors",
+   "round box"
+  ],
+  "top": "stick",
+  "under": "scissors",
+  "relation": "through",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 405.3,
+    "v": 249.9,
+    "angle": 98.0,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 400.1,
+    "v": 327.9,
+    "angle": 25.9,
+    "layer": 1
+   },
+   {
+    "tool": "round box",
+    "u": 234.9,
+    "v": 145.3,
+    "angle": 1.1,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "tool": "stick"
+   },
+   {
+    "type": 2,
+    "tool": "scissors"
+   },
+   {
+    "type": 3,
+    "tool": "round box"
+   }
+  ],
+  "top": 1,
+  "top_tool": "stick",
+  "under_tool": "scissors",
+  "relation": "through"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T10:24:36"
+}

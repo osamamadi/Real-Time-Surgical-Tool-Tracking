@@ -1,0 +1,14 @@
+{
+ "rect": [
+  39,
+  31,
+  604,
+  387
+ ],
+ "image": [
+  640,
+  480
+ ],
+ "saved": "2026-12-14T16:15:09",
+ "note": "the tray area on the camera picture (x0, y0, x1, y1)"
+}

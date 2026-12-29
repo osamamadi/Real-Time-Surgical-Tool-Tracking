@@ -1,0 +1,40 @@
+{
+ "time": "2026-12-14T16:45:09.469",
+ "shot": 3,
+ "scene": "apart",
+ "category": "empty",
+ "card": "EMPTY TRAY",
+ "truth": {
+  "on_tray": [],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "empty",
+  "relations": [],
+  "layers": {},
+  "tops": [],
+  "unders": [],
+  "faces": {},
+  "background": "light",
+  "stack_order": [],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

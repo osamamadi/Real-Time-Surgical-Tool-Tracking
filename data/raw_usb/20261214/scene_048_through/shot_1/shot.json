@@ -1,0 +1,74 @@
+{
+ "time": "2026-12-14T16:31:15.312",
+ "shot": 1,
+ "scene": "overlap",
+ "category": "through",
+ "card": "STICK THROUGH RING",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   }
+  ],
+  "top": 1,
+  "top_tool": "stick",
+  "under_tool": "scissors_large",
+  "relation": "through",
+  "relations": [
+   {
+    "a": "stick",
+    "b": "scissors_large",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "stick": 1,
+   "scissors_large": 0,
+   "scissors_small": 0
+  },
+  "tops": [
+   "stick"
+  ],
+  "unders": [
+   "scissors_large"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors_large",
+   "scissors_small",
+   "stick"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

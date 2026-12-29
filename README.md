@@ -36,9 +36,9 @@ Tests (no camera, robot or weights needed):
 |---|---|
 | `or_dashboard/` | **the app**: main page, /collect, /usb; camera, detector, pose3d, robot link, the pick-order brain (for later), tools, tests. See `or_dashboard/README.md` |
 | `robot/` | URScript programs (`versions/`), `deploy.py`, `gripper_test.py`, the safety guard every robot message goes through (`robot_guard.py`), the TCP check. See `robot/README.md` |
-| `models/` | one folder per training version: `v2/` (default, 6 tools, USB camera) and `v1/` (old, 3 tools, Eyes camera). Weights are **not in git**. See `models/README.md` |
+| `models/` | one folder per training version: `v2/` (default, 6 tools, USB camera) and `v1/` (old, 3 tools, Eyes camera). Weights are in git. See `models/README.md` |
 | `labelling/` | `make_usb_pack.py`: labelling packs (CVAT / Roboflow) from a collection day |
-| `data/` | **not in git**: `raw_usb/` (the USB dataset), `old_eyes/`, `app/` (thresholds, logs), `reports/`. See `data/README.md` |
+| `data/` | in git: `raw_usb/` (the USB dataset), `old_eyes/`, `app/` (thresholds, logs), `reports/`. See `data/README.md` |
 | `docs/` | `CLEANUP_PLAN.md`: the 2026-12-19 cleanup (what went where) and the **step 3 decisions** (which 3D values to show) |
 
 ## Where models and data are

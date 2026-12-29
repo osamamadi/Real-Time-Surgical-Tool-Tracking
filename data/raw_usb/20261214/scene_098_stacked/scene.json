@@ -1,0 +1,183 @@
+{
+ "n": 98,
+ "category": "stacked",
+ "card": {
+  "category": "stacked",
+  "label": "Stacked (3 levels)",
+  "title": "STACK OF THREE",
+  "hint": "",
+  "tools": [
+   "stick",
+   "tweezers",
+   "scissors_small",
+   "scissors"
+  ],
+  "relations": [
+   {
+    "a": "tweezers",
+    "b": "stick",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "tweezers",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "stick": 0,
+   "tweezers": 1,
+   "scissors_small": 2,
+   "scissors": 0
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "3 \u00b7 top",
+    "text": "small scissors"
+   },
+   {
+    "k": "2 \u00b7 middle",
+    "text": "tweezers"
+   },
+   {
+    "k": "1 \u00b7 bottom",
+    "text": "stick"
+   },
+   {
+    "k": "apart",
+    "text": "scissors"
+   }
+  ],
+  "notes": [
+   "Put the DARK MATTE SHEET on the tray first (white / shiny tools show up better on it)."
+  ],
+  "top": null,
+  "under": null,
+  "relation": "stacked",
+  "sketch": [
+   {
+    "tool": "stick",
+    "u": 447.0,
+    "v": 93.1,
+    "angle": 348.7,
+    "layer": 0
+   },
+   {
+    "tool": "tweezers",
+    "u": 407.2,
+    "v": 157.2,
+    "angle": 281.4,
+    "layer": 1
+   },
+   {
+    "tool": "scissors_small",
+    "u": 411.8,
+    "v": 170.5,
+    "angle": 342.3,
+    "layer": 2
+   },
+   {
+    "tool": "scissors",
+    "u": 181.7,
+    "v": 257.5,
+    "angle": 54.6,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "stacked",
+  "relations": [
+   {
+    "a": "tweezers",
+    "b": "stick",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "tweezers",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "stick": 0,
+   "tweezers": 1,
+   "scissors_small": 2,
+   "scissors": 0
+  },
+  "tops": [
+   "scissors_small",
+   "tweezers"
+  ],
+  "unders": [
+   "stick",
+   "tweezers"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "stick",
+   "scissors",
+   "tweezers",
+   "scissors_small"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:45:03"
+}

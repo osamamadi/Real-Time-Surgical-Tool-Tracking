@@ -1,0 +1,8 @@
+{
+ "stick": 0.65,
+ "scissors": 0.3,
+ "round box": 0.85,
+ "scissors_large": 0.75,
+ "scissors_small": 0.7,
+ "tweezers": 0.45
+}

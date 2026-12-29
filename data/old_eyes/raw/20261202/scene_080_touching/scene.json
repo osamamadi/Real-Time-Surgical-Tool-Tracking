@@ -1,0 +1,83 @@
+{
+ "n": 80,
+ "category": "touching",
+ "card": {
+  "category": "touching",
+  "label": "Touching",
+  "title": "BOX TOUCHES STICK",
+  "hint": "",
+  "tools": [
+   "round box",
+   "stick",
+   "scissors"
+  ],
+  "top": null,
+  "under": null,
+  "relation": "touching",
+  "sketch": [
+   {
+    "tool": "round box",
+    "u": 402.6,
+    "v": 235.3,
+    "angle": 56.6,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 438.1,
+    "v": 268.5,
+    "angle": 61.4,
+    "layer": 0
+   },
+   {
+    "tool": "scissors",
+    "u": 202.3,
+    "v": 276.6,
+    "angle": 90.7,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "tool": "round box"
+   },
+   {
+    "type": 1,
+    "tool": "stick"
+   },
+   {
+    "type": 2,
+    "tool": "scissors"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "touching"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T11:07:26"
+}

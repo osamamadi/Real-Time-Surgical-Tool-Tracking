@@ -1,0 +1,15 @@
+./images/test/scene_010_shot_1.jpg
+./images/test/scene_010_shot_2.jpg
+./images/test/scene_010_shot_3.jpg
+./images/test/scene_034_shot_1.jpg
+./images/test/scene_034_shot_2.jpg
+./images/test/scene_034_shot_3.jpg
+./images/test/scene_042_shot_1.jpg
+./images/test/scene_042_shot_2.jpg
+./images/test/scene_042_shot_3.jpg
+./images/test/scene_045_shot_1.jpg
+./images/test/scene_045_shot_2.jpg
+./images/test/scene_045_shot_3.jpg
+./images/test/scene_055_shot_1.jpg
+./images/test/scene_055_shot_2.jpg
+./images/test/scene_055_shot_3.jpg

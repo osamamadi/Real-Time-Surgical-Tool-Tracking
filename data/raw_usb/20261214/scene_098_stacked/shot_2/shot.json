@@ -1,0 +1,88 @@
+{
+ "time": "2026-12-14T16:45:03.189",
+ "shot": 2,
+ "scene": "overlap",
+ "category": "stacked",
+ "card": "STACK OF THREE",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "stacked",
+  "relations": [
+   {
+    "a": "tweezers",
+    "b": "stick",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "tweezers",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "stick": 0,
+   "tweezers": 1,
+   "scissors_small": 2,
+   "scissors": 0
+  },
+  "tops": [
+   "scissors_small",
+   "tweezers"
+  ],
+  "unders": [
+   "stick",
+   "tweezers"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "stick",
+   "scissors",
+   "tweezers",
+   "scissors_small"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

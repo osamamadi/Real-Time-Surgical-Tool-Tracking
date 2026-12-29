@@ -1,0 +1,25 @@
+==== or_dashboard started 2026-12-28 13:52:47 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579493,-92.669228,41.599967,-37.259496,-87.01089,285.419918 err_deg=0.00109 hb_max=0
+<- ERR PICK gripper_not_activated
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1)
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=217 z=-11.14 dz=3 held=1 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.581077,-92.669446,41.598192,-37.260179,-87.009961,285.419426 err_deg=0.001508 hb_max=0
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- OK PLACEAT x=-267 y=219 z=-11.14 held=0 hb_max=0
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-72.579493,-92.669009,41.598601,-37.259099,-87.010371,285.419235 err_deg=0.001201 hb_max=0
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host

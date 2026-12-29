@@ -1,0 +1,74 @@
+{
+ "time": "2026-12-14T16:34:42.442",
+ "shot": 3,
+ "scene": "overlap",
+ "category": "on_top",
+ "card": "SCISSORS ON TWEEZERS",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   }
+  ],
+  "top": 2,
+  "top_tool": "scissors",
+  "under_tool": "tweezers",
+  "relation": "on",
+  "relations": [
+   {
+    "a": "scissors",
+    "b": "tweezers",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "scissors": 1,
+   "tweezers": 0,
+   "round box": 0
+  },
+  "tops": [
+   "scissors"
+  ],
+  "unders": [
+   "tweezers"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "tweezers",
+   "round box",
+   "scissors"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

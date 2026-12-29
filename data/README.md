@@ -1,6 +1,6 @@
-# data/ - datasets and run-time files (NOT in git; back up yourself)
+# data/ - datasets and run-time files (in git since 29 Dec 2026)
 
-Everything here is git-ignored except this README. The app finds these folders through `or_dashboard/paths.py`.
+Everything here is in git; new files must be committed and pushed. The app finds these folders through `or_dashboard/paths.py`.
 
 | path | what | written by | read by |
 |---|---|---|---|

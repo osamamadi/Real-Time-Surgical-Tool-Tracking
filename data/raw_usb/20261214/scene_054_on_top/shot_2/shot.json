@@ -1,0 +1,74 @@
+{
+ "time": "2026-12-14T16:33:14.091",
+ "shot": 2,
+ "scene": "overlap",
+ "category": "on_top",
+ "card": "TWEEZERS ON STICK",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   }
+  ],
+  "top": 6,
+  "top_tool": "tweezers",
+  "under_tool": "stick",
+  "relation": "on",
+  "relations": [
+   {
+    "a": "tweezers",
+    "b": "stick",
+    "kind": "on"
+   }
+  ],
+  "layers": {
+   "tweezers": 1,
+   "stick": 0,
+   "scissors_small": 0
+  },
+  "tops": [
+   "tweezers"
+  ],
+  "unders": [
+   "stick"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "stick",
+   "scissors_small",
+   "tweezers"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

@@ -1,0 +1,74 @@
+{
+ "time": "2026-12-14T16:37:11.830",
+ "shot": 3,
+ "scene": "overlap",
+ "category": "through",
+ "card": "FORCEPS THROUGH RING",
+ "truth": {
+  "on_tray": [
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   }
+  ],
+  "top": 4,
+  "top_tool": "scissors_large",
+  "under_tool": "scissors_small",
+  "relation": "through",
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "scissors_small",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "scissors_large": 1,
+   "scissors_small": 0,
+   "tweezers": 0
+  },
+  "tops": [
+   "scissors_large"
+  ],
+  "unders": [
+   "scissors_small"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors_small",
+   "tweezers",
+   "scissors_large"
+  ],
+  "moved_tiles": 0
+ },
+ "camera": "realsense_d415_usb",
+ "color": "color.png",
+ "depth": "depth_mm.png",
+ "intrinsics": "intrinsics.json",
+ "crop": {
+  "rect_x0_y0_x1_y1": [
+   39,
+   31,
+   604,
+   387
+  ],
+  "image": [
+   640,
+   480
+  ]
+ },
+ "background": "light",
+ "moved_tiles": 0
+}

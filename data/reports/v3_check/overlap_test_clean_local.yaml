@@ -1,0 +1,5 @@
+path: 'C:/Users/Osama Madi/Desktop/Real-Time-Surgical-Tool-Tracking/data/reports/v3_check/dataset'
+train: images/train
+val: overlap_test_clean.txt
+test: overlap_test_clean.txt
+names: ['stick', 'scissors', 'round box', 'scissors_large', 'scissors_small', 'tweezers']

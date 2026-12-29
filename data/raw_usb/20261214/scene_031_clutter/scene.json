@@ -1,0 +1,255 @@
+{
+ "n": 31,
+ "category": "clutter",
+ "card": {
+  "category": "clutter",
+  "label": "Cluttered",
+  "title": "CLUTTERED TRAY",
+  "hint": "",
+  "tools": [
+   "scissors_large",
+   "round box",
+   "scissors_small",
+   "stick",
+   "scissors",
+   "tweezers"
+  ],
+  "relations": [
+   {
+    "a": "round box",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "round box",
+    "kind": "on"
+   },
+   {
+    "a": "stick",
+    "b": "round box",
+    "kind": "touching"
+   },
+   {
+    "a": "stick",
+    "b": "scissors",
+    "kind": "through"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors_small",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "scissors_large": 0,
+   "round box": 1,
+   "scissors_small": 2,
+   "stick": 1,
+   "scissors": 0,
+   "tweezers": 3
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "3 \u00b7 top",
+    "text": "small scissors"
+   },
+   {
+    "k": "2 \u00b7 middle",
+    "text": "round box"
+   },
+   {
+    "k": "1 \u00b7 bottom",
+    "text": "large scissors"
+   },
+   {
+    "k": "through the ring",
+    "text": "stick \u2192 scissors"
+   },
+   {
+    "k": "through the ring",
+    "text": "tweezers \u2192 small scissors"
+   },
+   {
+    "k": "touching",
+    "text": "stick + round box"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "cluttered",
+  "sketch": [
+   {
+    "tool": "scissors_large",
+    "u": 339.1,
+    "v": 252.8,
+    "angle": 139.9,
+    "layer": 0
+   },
+   {
+    "tool": "round box",
+    "u": 297.9,
+    "v": 249.0,
+    "angle": 103.6,
+    "layer": 1
+   },
+   {
+    "tool": "scissors_small",
+    "u": 305.5,
+    "v": 238.4,
+    "angle": 156.2,
+    "layer": 2
+   },
+   {
+    "tool": "stick",
+    "u": 267.0,
+    "v": 284.3,
+    "angle": 137.0,
+    "layer": 1
+   },
+   {
+    "tool": "scissors",
+    "u": 152.3,
+    "v": 228.6,
+    "angle": 89.1,
+    "layer": 0
+   },
+   {
+    "tool": "tweezers",
+    "u": 362.6,
+    "v": 273.9,
+    "angle": 91.0,
+    "layer": 3
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "cluttered",
+  "relations": [
+   {
+    "a": "round box",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "round box",
+    "kind": "on"
+   },
+   {
+    "a": "stick",
+    "b": "round box",
+    "kind": "touching"
+   },
+   {
+    "a": "stick",
+    "b": "scissors",
+    "kind": "through"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors_small",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "scissors_large": 0,
+   "round box": 1,
+   "scissors_small": 2,
+   "stick": 1,
+   "scissors": 0,
+   "tweezers": 3
+  },
+  "tops": [
+   "tweezers",
+   "scissors_small",
+   "round box",
+   "stick"
+  ],
+  "unders": [
+   "round box",
+   "scissors",
+   "scissors_large",
+   "scissors_small"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors_large",
+   "scissors",
+   "round box",
+   "stick",
+   "scissors_small",
+   "tweezers"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:25:59"
+}

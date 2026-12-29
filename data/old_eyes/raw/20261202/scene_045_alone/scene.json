@@ -1,0 +1,59 @@
+{
+ "n": 45,
+ "category": "alone",
+ "card": {
+  "category": "alone",
+  "label": "One alone",
+  "title": "BOX ALONE",
+  "hint": "",
+  "tools": [
+   "round box"
+  ],
+  "top": null,
+  "under": null,
+  "relation": "alone",
+  "sketch": [
+   {
+    "tool": "round box",
+    "u": 362.5,
+    "v": 297.7,
+    "angle": 352.7,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "tool": "round box"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "alone"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T10:24:16"
+}

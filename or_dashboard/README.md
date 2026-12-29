@@ -111,7 +111,7 @@ the detection keep working, but nothing can be targeted.
 
 The **capture pose** (`capture_pose save` reads the joints from port 30013; it never moves the arm) is where the calibration was made, where Home goes,
 where the training crop applies, and the only pose at which `/calib` accepts clicks (every joint within 0.1 deg; `--no-pose-gate` turns that off).
-`data/` is git-ignored: back the files up by hand.
+`data/` is in git: commit and push new files.
 
 ### Click-to-move on the main page (robot script v9)
 

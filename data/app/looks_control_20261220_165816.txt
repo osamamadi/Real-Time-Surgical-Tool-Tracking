@@ -1,0 +1,7 @@
+==== or_dashboard started 2026-12-20 16:58:16 ====
+<- HELLO test.urp ready v4-monitor-robotiq
+robot connected from 192.168.1.2 (script v4-monitor-robotiq)
+<- STEP Gripper closing
+<- OK GRIP pos=228 object=no
+link lost: [WinError 10054] An existing connection was forcibly closed by the remote host
+gripper: cannot read the gripper driver from this PC (timed out)

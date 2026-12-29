@@ -1,0 +1,83 @@
+{
+ "n": 3,
+ "category": "on_top",
+ "card": {
+  "category": "on_top",
+  "label": "On top",
+  "title": "BOX ON SCISSORS",
+  "hint": "",
+  "tools": [
+   "round box",
+   "scissors",
+   "stick"
+  ],
+  "top": "round box",
+  "under": "scissors",
+  "relation": "on",
+  "sketch": [
+   {
+    "tool": "scissors",
+    "u": 515.6,
+    "v": 220.0,
+    "angle": 93.3,
+    "layer": 0
+   },
+   {
+    "tool": "round box",
+    "u": 516.5,
+    "v": 235.0,
+    "angle": 172.4,
+    "layer": 1
+   },
+   {
+    "tool": "stick",
+    "u": 205.1,
+    "v": 260.5,
+    "angle": 83.0,
+    "layer": 0
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 3,
+    "tool": "round box"
+   },
+   {
+    "type": 2,
+    "tool": "scissors"
+   },
+   {
+    "type": 1,
+    "tool": "stick"
+   }
+  ],
+  "top": 3,
+  "top_tool": "round box",
+  "under_tool": "scissors",
+  "relation": "on"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T10:04:58"
+}

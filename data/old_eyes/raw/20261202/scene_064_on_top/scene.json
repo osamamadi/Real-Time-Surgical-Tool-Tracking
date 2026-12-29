@@ -1,0 +1,71 @@
+{
+ "n": 64,
+ "category": "on_top",
+ "card": {
+  "category": "on_top",
+  "label": "On top",
+  "title": "STICK ON BOX",
+  "hint": "",
+  "tools": [
+   "stick",
+   "round box"
+  ],
+  "top": "stick",
+  "under": "round box",
+  "relation": "on",
+  "sketch": [
+   {
+    "tool": "round box",
+    "u": 483.1,
+    "v": 227.8,
+    "angle": 4.7,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 483.1,
+    "v": 227.8,
+    "angle": 55.4,
+    "layer": 1
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 1,
+    "tool": "stick"
+   },
+   {
+    "type": 3,
+    "tool": "round box"
+   }
+  ],
+  "top": 1,
+  "top_tool": "stick",
+  "under_tool": "round box",
+  "relation": "on"
+ },
+ "shots": [
+  {
+   "image": "shot_1.jpg",
+   "crop": "shot_1_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2.jpg",
+   "crop": "shot_2_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3.jpg",
+   "crop": "shot_3_crop.jpg",
+   "picture": "clean",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "saved": "2026-12-02T11:00:06"
+}

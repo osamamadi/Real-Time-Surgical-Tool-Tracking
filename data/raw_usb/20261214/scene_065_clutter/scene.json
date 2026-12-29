@@ -1,0 +1,245 @@
+{
+ "n": 65,
+ "category": "clutter",
+ "card": {
+  "category": "clutter",
+  "label": "Cluttered",
+  "title": "CLUTTERED TRAY",
+  "hint": "",
+  "tools": [
+   "tweezers",
+   "scissors_large",
+   "scissors_small",
+   "scissors",
+   "round box",
+   "stick"
+  ],
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "tweezers",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors",
+    "kind": "through"
+   },
+   {
+    "a": "stick",
+    "b": "scissors_small",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "tweezers": 1,
+   "scissors_large": 2,
+   "scissors_small": 3,
+   "scissors": 0,
+   "round box": 0,
+   "stick": 4
+  },
+  "faces": {},
+  "background": "light",
+  "lines": [
+   {
+    "k": "4 \u00b7 top",
+    "text": "small scissors"
+   },
+   {
+    "k": "3 \u00b7 middle",
+    "text": "large scissors"
+   },
+   {
+    "k": "2 \u00b7 bottom",
+    "text": "tweezers"
+   },
+   {
+    "k": "through the ring",
+    "text": "tweezers \u2192 scissors"
+   },
+   {
+    "k": "through the ring",
+    "text": "stick \u2192 small scissors"
+   },
+   {
+    "k": "apart",
+    "text": "round box"
+   }
+  ],
+  "notes": [],
+  "top": null,
+  "under": null,
+  "relation": "cluttered",
+  "sketch": [
+   {
+    "tool": "tweezers",
+    "u": 394.4,
+    "v": 242.4,
+    "angle": 64.7,
+    "layer": 1
+   },
+   {
+    "tool": "scissors_large",
+    "u": 342.3,
+    "v": 229.7,
+    "angle": 151.5,
+    "layer": 2
+   },
+   {
+    "tool": "scissors_small",
+    "u": 342.6,
+    "v": 200.8,
+    "angle": 83.0,
+    "layer": 3
+   },
+   {
+    "tool": "scissors",
+    "u": 326.8,
+    "v": 209.6,
+    "angle": 139.2,
+    "layer": 0
+   },
+   {
+    "tool": "round box",
+    "u": 149.0,
+    "v": 193.8,
+    "angle": 9.6,
+    "layer": 0
+   },
+   {
+    "tool": "stick",
+    "u": 325.8,
+    "v": 263.0,
+    "angle": 2.8,
+    "layer": 4
+   }
+  ]
+ },
+ "truth": {
+  "on_tray": [
+   {
+    "type": 6,
+    "yolo": 5,
+    "tool": "tweezers"
+   },
+   {
+    "type": 4,
+    "yolo": 3,
+    "tool": "scissors_large"
+   },
+   {
+    "type": 5,
+    "yolo": 4,
+    "tool": "scissors_small"
+   },
+   {
+    "type": 2,
+    "yolo": 1,
+    "tool": "scissors"
+   },
+   {
+    "type": 3,
+    "yolo": 2,
+    "tool": "round box"
+   },
+   {
+    "type": 1,
+    "yolo": 0,
+    "tool": "stick"
+   }
+  ],
+  "top": null,
+  "top_tool": null,
+  "under_tool": null,
+  "relation": "cluttered",
+  "relations": [
+   {
+    "a": "scissors_large",
+    "b": "tweezers",
+    "kind": "on"
+   },
+   {
+    "a": "scissors_small",
+    "b": "scissors_large",
+    "kind": "on"
+   },
+   {
+    "a": "tweezers",
+    "b": "scissors",
+    "kind": "through"
+   },
+   {
+    "a": "stick",
+    "b": "scissors_small",
+    "kind": "through"
+   }
+  ],
+  "layers": {
+   "tweezers": 1,
+   "scissors_large": 2,
+   "scissors_small": 3,
+   "scissors": 0,
+   "round box": 0,
+   "stick": 4
+  },
+  "tops": [
+   "stick",
+   "scissors_small",
+   "scissors_large",
+   "tweezers"
+  ],
+  "unders": [
+   "scissors",
+   "scissors_large",
+   "scissors_small",
+   "tweezers"
+  ],
+  "faces": {},
+  "background": "light",
+  "stack_order": [
+   "scissors",
+   "round box",
+   "tweezers",
+   "scissors_large",
+   "scissors_small",
+   "stick"
+  ],
+  "moved_tiles": 0
+ },
+ "shots": [
+  {
+   "image": "shot_1/color.png",
+   "depth": "shot_1/depth_mm.png",
+   "meta": "shot_1/shot.json",
+   "intrinsics": "shot_1/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_2/color.png",
+   "depth": "shot_2/depth_mm.png",
+   "meta": "shot_2/shot.json",
+   "intrinsics": "shot_2/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  },
+  {
+   "image": "shot_3/color.png",
+   "depth": "shot_3/depth_mm.png",
+   "meta": "shot_3/shot.json",
+   "intrinsics": "shot_3/intrinsics.json",
+   "picture": "usb",
+   "eyes_n": 0
+  }
+ ],
+ "first_eyes": [],
+ "camera": "realsense_d415_usb",
+ "moved_tiles": 0,
+ "saved": "2026-12-14T16:36:09"
+}
