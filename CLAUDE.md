@@ -9,7 +9,8 @@
   The page needs v12.
 - DEFAULT FLOW "Tray -> Table" (switch on the page, remembered in data/app/arm_direction.json): at TRAY click a tool -> pick,
   look, HOME by itself holding it -> click a free spot on the table -> put down straight (handles at the bottom, Flip 180 before
-  the click), HOME, look, back to TRAY by itself. A miss stays at TRAY; not seen at HOME, any error or STOP: it stops, nothing
+  the click), HOME, look, back to TRAY by itself. A tool on the table can
+  be picked at HOME too: click a new spot (it stays at HOME) or press Tray and put it in the tray. A miss stays at TRAY (HOME for a table pick); not seen at HOME, any error or STOP: it stops, nothing
   goes on by itself. Nothing moves when the app opens. "Table -> Tray" is the other direction (pick on the table, straight to TRAY).
   Steps: arm_move.py _cycle(), out(), _next_step() (status line); cycle.py.
 - Flow: arm_move.py plan() -> grasp point (grasp.py, grasp_point.py, tweezers.py), angle

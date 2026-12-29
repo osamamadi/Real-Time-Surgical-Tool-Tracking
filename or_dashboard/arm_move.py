@@ -623,11 +623,8 @@ class ArmMove:
         if det is not None and self.holding():
             self._refuse("Hand is full", "a tool was clicked while holding one")
         kind = "pick" if det is not None else ("place" if self.holding() else "move")
-        if self.out() and kind != "place":                          # tray -> table: tools are picked in the tray only, and no empty tests
-            if not tray:
-                self._refuse("Press Tray to start", "direction tray -> table: nothing is picked from the table")
-            if kind == "move":
-                self._refuse("Click a tool in the tray", "direction tray -> table: an empty spot was clicked with empty fingers")
+        if self.out() and kind == "move":                           # tray -> table: tools are picked in the tray AND on the table, but no empty moves
+            self._refuse("Click a tool in the tray" if tray else "Click a tool, or press Tray", "direction tray -> table: an empty spot was clicked with empty fingers")
         word = {"pick": "PICK", "place": "PLACEAT", "move": "TDIP" if tray else "MOVEABOVE"}[kind]
         held = dict(self._held()) if kind == "place" else {}
         self._ready_or_refuse(word, bool(held.get("rot")))
@@ -868,9 +865,9 @@ class ArmMove:
         if kind == "place" and not refused and turn_to:
             self._ready_or_refuse(word, True)
         place = None
-        if not tray and not refused and kind == "pick" and self.sequences:
+        if not tray and not refused and kind == "pick" and self.sequences and not self.out():      # (tray -> table: the person clicks where it goes)
             place, refused, sentence = self._destination(lim, f, T, intr, ocfg, cfg, dets, det, ring, orient, name, rot, extra, warnings)
-        if kind == "pick" and not refused and way.get("via") == "home" and place is None and self._script_has(NEEDS_SHORT):
+        if kind == "pick" and not refused and way.get("via") == "home" and place is None and not self.out() and self._script_has(NEEDS_SHORT):
             extra["cut_note"] = ". ".join(x for x in (extra.get("cut_note"), OVER_HOME) if x)          # said before the countdown, never decided later
             warnings.append(OVER_HOME + " (%s)" % way.get("why_home"))
         if not refused and kind == "pick" and (rot or (place and place["turn"])):
@@ -1005,15 +1002,15 @@ class ArmMove:
                 if to_tray:
                     way = TP.carry(p["q_above"], q_tray, dz_mm, table_z, off, c)
                     w3 = math.degrees(p["q_above"][5])
-                    r["via"] = "tray" if way["ok"] and self._script_has(NEEDS_SHORT) else "home"
+                    r["via"] = "tray" if way["ok"] and self._script_has(NEEDS_SHORT) and not self.out() else "home"      # (tray -> table: it stays at the table)
                     r["why_home"] = way["why"]
                     if r["via"] == "home" and abs(w3 - home[5]) > 180.0:           # HOME would wind the wrist more than half a turn: not by surprise
                         bad = bad or dict(none, deg=None, why="HOME would turn wrist 3 by %.0f deg after a pick turned %+d deg" % (home[5] - w3, t),
                                           sentence="Can't turn the gripper there - move the tool")
                         continue
-                    r["travel"]["carry"] = round(abs(way["w3_turn_deg"]) if r["via"] == "tray" else abs(w3 - home[5]) + abs(home[5] - math.degrees(q_tray[5])), 1)
+                    r["travel"]["carry"] = round(abs(way["w3_turn_deg"]) if r["via"] == "tray" else abs(w3 - home[5]) + (0.0 if self.out() else abs(home[5] - math.degrees(q_tray[5]))), 1)
             put_ok = True
-            if to_tray and tray and self.out():                    # ... on the TABLE, from HOME
+            if to_tray and self.out():                             # ... on the TABLE, from HOME
                 turned = self._table_put(dict(lim, table_z_mm=table_z), t, name, heading, jaw_ref, put_dz, j_limit) if ocfg["rotate"] else 0.0
                 put_ok = turned is not None
                 r["travel"]["place"] = round(turned or 0.0, 1)
@@ -1319,7 +1316,7 @@ class ArmMove:
             word = {"pick": "PICK", "place": "PLACEAT", "move": "TDIP" if p.get("tray") else "MOVEABOVE"}[p["kind"]]
             info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg", "shape", "heading_deg", "g", "m")}
             o = p.get("orient") or {}
-            info.update(tool_deg=o.get("tool_deg") if o.get("reliable") else None, length_mm=o.get("length_mm"))
+            info.update(tool_deg=o.get("tool_deg") if o.get("reliable") else None, length_mm=o.get("length_mm"), from_tray=bool(p.get("tray")))
             w = p.get("travel") or {}
             info["wrist_planned_deg"] = None if not w else w.get("total") if p["kind"] != "pick" else round(w["pick"] + (w["carry"] if p.get("tray") else 0.0), 1)
             if self.sequences and self._turn_off_now(p.get("tray")):
@@ -1351,11 +1348,11 @@ class ArmMove:
             job = {"pick": (p["command"], info), "place": place, "pick_pixel": p["pixel"], "straight": straight}
             if straight:                                        # from above the tool straight to TRAY; the table is looked at the next time at HOME
                 steps = ["pick", "check_grip", "tray"]
-            elif not place and self.can_carry():
+            elif not place and not self.out() and self.can_carry():
                 steps.append("tray")                            # then to the tray, holding it: click there to put it down
             self.cycle.forget(p["pixel"])                       # (this one is taken on purpose: an older table picture must not miss it)
         else:                                                   # holding: the person clicked where it goes
-            steps = ["place", "home", "verify_place"] + (["tray"] if self.out() else [])       # tray -> table: back for the next tool
+            steps = ["place", "home", "verify_place"] + (["tray"] if self.out() and self._held().get("from_tray") else [])       # tray -> table: back for the next tool, if it came from there
             job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
         job.update(steps=steps, name=p["name"], view=p["view"], tray=bool(p.get("tray")), out=self.out())
         self.plan_ = None
@@ -1520,7 +1517,7 @@ class ArmMove:
             if word == "PICK":
                 self.dry_held, self.held_name, self.dry_closed = True, info.get("class"), True
                 self.dry_info = {"rot": info.get("rot_deg") or 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm"),
-                                 "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg")}
+                                 "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg"), "from_tray": info.get("from_tray")}
             elif word == "PLACEAT":
                 self.dry_held, self.dry_closed, self.dry_info = False, False, {}
             self.last = {"cmd": word, "command": cmd, "ok": True, "dry_run": True, "reply": "DRY RUN: would send %s (nothing was sent)" % cmd,
@@ -1575,7 +1572,8 @@ class ArmMove:
                     self.held_name = info.get("class")
                     rot = m(r"\brot=(-?\d+)", reply)                      # the robot's own word for how it is turned
                     self.held_info = {"rot": int(rot) if rot else 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm"),
-                                      "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg")}
+                                      "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg"),
+                                      "from_tray": info.get("from_tray")}
                     pos = m(r"\bpos=(\d+)", reply)
                     if pos:
                         self.held_info["pos"] = int(pos)
@@ -1718,9 +1716,11 @@ class ArmMove:
         if self.holding():
             if tray:
                 return "Holding %s - press Home, or click in the tray to put it back" % tool, P.OK
+            if not self._held().get("from_tray") and st.get("at_pose", True):
+                return "Holding %s - click where to put it, or press Tray" % tool, P.OK
             return ("Holding %s - click where to put it" % tool, P.OK) if st.get("at_pose", True) else ("Holding %s - press Home" % tool, P.WARN)
         if not tray:
-            return ("Press Tray to start", P.OK) if st.get("at_pose", True) else ("Press Home first", P.WARN)
+            return ("Press Tray to start, or click a tool on the table", P.OK) if st.get("at_pose", True) else ("Press Home first", P.WARN)
         dets = self.fresh_tools()
         if dets is None or any(self._lies_in_tray(d) for d in dets):
             self._empty_since = None

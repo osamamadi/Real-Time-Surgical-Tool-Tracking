@@ -6,7 +6,8 @@ Without a destination for that tool: PICK -> HOME -> check, then the person clic
 Script v12, when the arm can go there in one move: PICK -> check the grip by the finger width -> TRAY, no HOME. The table is then looked at the next
 time the arm stands at HOME ("pending"): a wrong result is a clear warning then.
 Direction "Tray -> Table" (the page's default since 29 Dec 2026): in the tray PICK -> look -> HOME by itself, holding; a click on the table: PLACEAT ->
-HOME -> look -> back to TRAY by itself. A miss, a failed look, any error or STOP ends it where it is; nothing goes on by itself.
+HOME -> look -> back to TRAY by itself. A tool on the table can be picked too: PICK -> HOME -> look; put down on the table it stays at HOME, or the
+person presses Tray and puts it in the tray. A miss, a failed look, any error or STOP ends it where it is; nothing goes on by itself.
 In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
 Every motion goes through ArmMove (all its checks, STOP, dry run). Any reply that is not OK, any failed check and STOP end the cycle:
 nothing is retried and nothing more moves. The next instrument is detected again from HOME.

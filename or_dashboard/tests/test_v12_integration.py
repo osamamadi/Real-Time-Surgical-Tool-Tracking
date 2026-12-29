@@ -166,7 +166,7 @@ class TrayToTable(_Lab):
     def start(self, tools, **kw):
         self.day(tools, **kw)
         self.arm.direction = AM.TO_TABLE
-        self.assertEqual(self.status(), "Press Tray to start")
+        self.assertEqual(self.status(), "Press Tray to start, or click a tool on the table")
         self.assertEqual(self.robot.moves, [], "the arm moved by itself")
         self.arm.tray()
         self.assertTrue(wait_until(lambda: not self.arm.busy(), 60.0))
@@ -238,6 +238,49 @@ class TrayToTable(_Lab):
         self.go(self.click((-290.0, -95.0), TABLE + 8))
         self.assertEqual(self.sent()[n:], ["PLACEAT"])
         self.assertTrue(self.arm.at_tray() and not self.arm.held)
+
+    def finish(self, act):
+        act()
+        self.assertTrue(wait_until(lambda: not self.arm.busy(), 60.0))
+        self.wait_still()
+
+    def test_a_tool_on_the_table_can_be_moved_on_the_table_and_put_in_the_tray(self):
+        other = F.Tool("tweezers", -290.0, -95.0, 88.0)
+        self.day([F.Tool("stick", -300.0, 125.0, 40.0), other])
+        self.arm.direction = AM.TO_TABLE
+        stick = self.cam.tools[0]
+        with self.assertRaises(AM.ArmError):                                        # an empty spot with empty fingers: nothing
+            self.arm.plan(*self.pixel((-200.0, 220.0)))
+        self.pick(stick)
+        self.assertEqual(self.sent(), ["PICKG", "HOME"])
+        self.wait_still()
+        self.assertEqual(self.status(), "Holding stick - click where to put it, or press Tray")
+        self.go(self.click((-300.0, 200.0)))                                        # moved on the table: it stays at HOME
+        self.assertTrue(self.arm.cycle.result["ok"], self.arm.cycle.result)
+        self.assertEqual(self.sent(), ["PICKG", "HOME", "PLACEATG", "HOME"])
+        self.wait_still()
+        self.assertEqual(self.status(), "Press Tray to start, or click a tool on the table")
+        self.pick([t for t in self.cam.tools if t.cls == "stick"][0])               # again, and now into the tray
+        self.assertTrue(self.arm.held, self.arm.cycle.result)
+        self.finish(self.arm.tray)
+        self.go(self.click((-360.0, -100.0), TABLE + 8))
+        self.assertEqual(self.sent()[4:], ["PICKG", "HOME", "VIEW", "PLACEAT"])
+        self.assertTrue(self.arm.at_tray() and not self.arm.held)
+        self.wait_still()
+        self.pick(other)                                                            # and one from the tray: back to TRAY afterwards
+        self.wait_still()
+        self.go(self.click((-300.0, 150.0)))
+        self.assertEqual(self.sent()[8:], ["PICK", "HOME", "PLACEATG", "HOME", "VIEW"])
+
+    def test_a_miss_on_the_table_ends_at_home(self):
+        self.day([F.Tool("stick", -300.0, 125.0, 40.0)])
+        self.arm.direction = AM.TO_TABLE
+        p = self.click(self.cam.tools[0].base(75.0), TABLE + 4)
+        self.cam.tools = []
+        self.go(p)
+        self.assertEqual(self.sent(), ["PICKG", "HOME"])
+        self.assertEqual(self.status(), "Missed - click a tool again")
+        self.assertFalse(self.arm.held)
 
     def test_not_seen_on_the_table_stops_at_home(self):
         tool = F.Tool("stick", -290.0, -95.0, 92.0)
