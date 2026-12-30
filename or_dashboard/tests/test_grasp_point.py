@@ -269,7 +269,7 @@ class Hook(Base):
     def test_the_page_draws_pads_and_contacts_in_the_one_overlay(self):
         here = os.path.dirname(os.path.abspath(__file__))
         text = ""
-        for name in ("control.js", "control.css"):
+        for name in ("view.js", "control.css"):                  # the drawing is shared with the Auto page (view.js)
             with open(os.path.join(here, "..", "static", name), encoding="utf-8") as fh:
                 text += fh.read()
         for needle in ("drawPlan", "d.pads", "d.contacts", "#over .pad", "#over .contact"):
