@@ -374,7 +374,8 @@ def F_length(cls):
 
 class Tool:
     def __init__(self, cls, x, y, deg, thick=4.0, tips=False):
-        """tips: tweezers drawn with a joined end (x = 0) and two open arms, not as a plain bar."""
+        """tips: drawn with its real ends, not as a plain bar: tweezers with a joined end (x = 0) and two open arms, stick and
+        scissors with a thicker handle end."""
         self.tips = bool(tips)
         self.cls, self.xy, self.deg, self.thick = cls, (float(x), float(y)), float(deg), float(thick)
 
@@ -435,7 +436,10 @@ def render(tools, T, intr, table_z):
         else:
             L, W = BARS[t.cls]
             bodies = [[(0, -W / 2), (L, -W / 2), (L, W / 2), (0, W / 2)]]
-            if t.tips:
+            if t.tips and t.cls != "tweezers":
+                hw, hl = {"stick": (5.5, 60.0), "scissors": (17.0, 24.0)}[t.cls]
+                bodies.append([(0, -hw), (hl, -hw), (hl, hw), (0, hw)])
+            elif t.tips:
                 bodies = [[(0, -W / 2), (50, -W / 2), (50, W / 2), (0, W / 2)]] + [[(45, 0.0), (45, s * W / 2), (L, s * 11.0), (L, s * 8.0)] for s in (-1, 1)]
             for body in bodies:
                 fill(mask, body, 1)
@@ -551,7 +555,7 @@ def calib_copy(src, jaw_axis=None, rotate=False, into=None):
 
 DEMO_TOOLS = (("scissors_small", -300.0, 170.0, 132.0), ("tweezers", -260.0, 80.0, 60.0))          # base mm, heading deg
 DEMO_TRAY = (("stick", -380.0, -95.0, 92.0), ("tweezers", -290.0, -95.0, 88.0), ("scissors", -210.0, -95.0, 100.0))       # --tray
-DEMO_AUTO = (("stick", -455.0, 150.0, 80.0), ("tweezers", -425.0, 150.0, 90.0, 4.0, True), ("scissors", -385.0, 150.0, 270.0),
+DEMO_AUTO = (("stick", -455.0, 150.0, 80.0, 4.0, True), ("tweezers", -425.0, 150.0, 90.0, 4.0, True), ("scissors", -385.0, 150.0, 270.0, 4.0, True),
              ("scissors_small", -340.0, 160.0, 90.0), ("scissors_large", -280.0, 150.0, 90.0), ("round box", -225.0, 205.0, 0.0))       # --auto
 DEMO_DESTINATIONS = {"scissors_small": [{"x_mm": -340.0, "y_mm": 90.0, "axis_deg": 90.0}],
                      "tweezers": [{"x_mm": -230.0, "y_mm": 215.0, "axis_deg": 90.0}]}
