@@ -72,8 +72,8 @@ class V15Script(unittest.TestCase):
         with self.assertRaises(SystemExit):
             M.make(tmp)
 
-    def test_v14_is_still_the_script_of_this_pc(self):
-        self.assertEqual(current.VERSION, "v14")
+    def test_v15_is_the_script_of_this_pc(self):
+        self.assertEqual(current.VERSION, "v15")
 
     def test_the_paths_do_not_get_worse(self):
         before, got = (C.pc_check(os.path.dirname(p), 4, 3) for p in (V14, V15))

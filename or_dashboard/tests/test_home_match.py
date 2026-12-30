@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from robot import current
 from or_dashboard import arm_move as AM
 from or_dashboard.tests import fake_stack as F
 from or_dashboard.tests.test_v12_integration import TABLE, WholeDay as _Day
@@ -61,7 +62,7 @@ class HomeMatch(_Day):
         self.pair("-homeB9758", -72.58, True)
 
     def test_matching_pairs(self):
-        for script, base, bad in (("v12-move-pick", -72.58, False), ("v13-move-homeB9758", -97.58, False), ("v13-move-homeB9758", -72.58, True),
+        for script, base, bad in (("v12-move-pick", -72.58, False), ("v15-move-homeB9758-pickfloor40", -97.58, False), ("v14-move-tray2-homeB9758", -97.58, current.VERSION != "v12"), ("v13-move-homeB9758", -72.58, True),
                                   ("v12-move-pick", -97.58, True), ("", -97.58, False)):
             a = SimpleNamespace(robot=SimpleNamespace(state=lambda s=script: {"script": s}), capture={"joints_deg": [base, 0, 0, 0, 0, 0]})
             self.assertEqual(AM.ArmMove.mixed(a), bad, (script, base))

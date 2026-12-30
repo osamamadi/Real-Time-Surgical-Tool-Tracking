@@ -59,14 +59,14 @@ class Replace(unittest.TestCase):
         self.assertFalse(any("STAYS BLOCKED" in line for line in self.run_app((OLD, NEW, ""), "")))
 
     def test_the_current_script_is_offered_and_copied_after_yes(self):
-        self.assertEqual(os.path.basename(A.SCRIPTS_DIR), "v14")
+        self.assertEqual(os.path.basename(A.SCRIPTS_DIR), "v15")
         self.assertIn("copied", self.run_app((NEW, NEW + "-homeB9758", ""), "yes"))
 
     def test_one_of_our_own_scripts_is_replaced_without_a_question(self):
         log = self.run_app((NEW, NEW + "-homeB9758", "v12"), "")
         self.assertNotIn("asked", log)
         self.assertEqual(log.count("copied"), 1)
-        self.assertEqual(sum("Copied script v14 to the robot (it had v12)" in line for line in log), 1, log)
+        self.assertEqual(sum("Copied script v15 to the robot (it had v12)" in line for line in log), 1, log)
 
     def test_ours_means_every_file_byte_for_byte(self):
         def sha(v, name):

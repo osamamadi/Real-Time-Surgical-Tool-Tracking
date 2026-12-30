@@ -245,7 +245,7 @@ class Hook(Base):
     def test_other_classes_keep_todays_behaviour_exactly(self):
         s = Synth(SMALL, 350, 200, 0, ppm=1.215)
         self.cam.color = s.color
-        for name in ("tweezers", "stick", "round box", "scissors"):
+        for name in ("tweezers", "stick", "round box"):          # (the scissors are held at the blades since 30 Dec 2026: test_blade_grip.py)
             self.tools = [det(s.mask, name)]
             p = self.arm.plan(350, 200)
             lim = AM.load_limits(self.path, CAPTURE_FULL)

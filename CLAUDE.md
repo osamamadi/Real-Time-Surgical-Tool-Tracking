@@ -5,8 +5,8 @@
 - UR3e (192.168.1.2) + Robotiq 2F-85 + RealSense D415 on the wrist. 6 tools: stick, scissors, round box,
   scissors_large, scissors_small, tweezers. Model v3, thresholds 0.35.
 - Poses: HOME (table; base joint -97.58 deg since v13, -72.58 before) and TRAY (VIEW#3#). Started from the desktop icon (robot/tracker_app.py ->
-  or_dashboard --live). This PC works with robot script v14 (robot/current.py is the ONE place; v13, but faster) since 30 Dec 2026; it works
-  on the real arm. The icon copies this PC's script by itself when the robot has another one of robot/versions; it asks only for an unknown one. v13 = v12 + the new HOME (REF, TCP_ERR, CAP_Q turned by -25 deg), the table zone, the tray's numbers
+  or_dashboard --live). This PC works with robot script v15 (robot/current.py is the ONE place) since 30 Dec 2026, not yet copied to the robot and not yet
+  proven on the arm; v14 (v13, but faster) works on the real arm. The icon copies this PC's script by itself when the robot has another one of robot/versions; it asks only for an unknown one. v13 = v12 + the new HOME (REF, TCP_ERR, CAP_Q turned by -25 deg), the table zone, the tray's numbers
   (robot/tools/make_home.py wrote the script and data/calib together; old files: data/calib/backup_old_home). Script and files must match
   (arm_move.mixed()): else every arm command is refused. BRING_BACK_30DEC.bat brings back the version before (tag v7-before-auto).
 - Pages: / = menu, /manual = the main page, /auto (auto_mode.py, docs/AUTO_CONTRACT.md), /collect, /calib. One owner of the arm: control.mode_block().
@@ -18,7 +18,7 @@
   Auto: put down (gripper open) = done, a picture never stops it; a put-down that touches something = one more try at another free spot. It ends for
   STOP, robot / link errors, a contact while carrying, a second put-down contact, a gripper that is not empty when it should be.
 - Heights in the tray (cloth measured 4.9 mm above the table, 3-6): v14 picks from TRAY_FLOOR = 8 mm: thin tools are missed in the tray, 8 of 8. v15
-  (robot/tools/make_v15.py, docs/v14_to_v15.diff; NOT current, NOT deployed) = v14 + TRAY_PICK_FLOOR = 4 mm for picks; put-downs keep 8. With v15 the PC adds
+  (robot/tools/make_v15.py, docs/v14_to_v15.diff; the current one) = v14 + TRAY_PICK_FLOOR = 4 mm for picks; put-downs keep 8. With v15 the PC adds
   0 ... 3 mm for the cloth around the tool from the depth picture, 1 without good depth (tray_depth.py). Camera plane in the tray: 5 mm (tray.LIES_MM).
 - v14 (robot/tools/make_v14.py, docs/v13_to_v14.diff): joint moves 1.0 rad/s (holding 0.7), travel 0.30 m/s, grip force 120 for thin tools. After STOP up to about 13 cm.
 - Tests: python -m or_dashboard.tests.run_all (older suites run with TRACKER_SCRIPT=v12 and the old files).

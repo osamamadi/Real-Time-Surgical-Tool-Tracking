@@ -2,8 +2,6 @@
 import math
 import os
 import re
-import shutil
-import tempfile
 import unittest
 from unittest import mock
 
@@ -14,10 +12,11 @@ from or_dashboard import tray as TR
 from or_dashboard.tests import fake_stack as F
 from or_dashboard.tests.test_arm_move import wait_until
 from or_dashboard.tests.test_v12_integration import ERR_MM, TABLE, WholeDay as _Day
+from robot import current
 from robot.tools import make_v15 as M
 
 REAL_MM = 5.0                # the fake tray's real floor (measured: 3 - 6 mm)
-AREA, ERROR_EDIT = TR.area, F.tcp_error_edit
+AREA = TR.area
 ALONG = {"stick": 75.0, "tweezers": 20.0, "scissors": 70.0, "scissors_small": 60.0, "scissors_large": 105.0, "round box": 0.0}
 
 
@@ -27,24 +26,14 @@ class SameRules(_Day):
         super().setUp()                                            # (the lab gives every tool 3 mm: here the real heights count)
         GH.CLASS_MM.update(real)
 
-    @staticmethod
-    def _both(edit):
-        def both(name, text):
-            text = edit(name, text)
-            return M.script(text) if "-fast1\"" in text else text
-        return both
-
     def begin(self, tools, v15=False, direction=AM.TO_TABLE, real_mm=REAL_MM):
-        """v15: script v15 on BOTH sides (it is not the current one). real_mm: how high the cloth lies, for the fingers and in the depth picture."""
-        if v15 and not os.path.dirname(TR.SCRIPT).endswith("v15"):
-            folder = tempfile.mkdtemp()
-            self.addCleanup(shutil.rmtree, folder, True)
-            path = os.path.join(M.make(folder)[0], "setup.script")
-            for mod, name, value in ((TR, "SCRIPT", path), (FF, "SCRIPT", path), (TR, "area", lambda script=path: AREA(script)),
-                                     (F, "tcp_error_edit", lambda err, then=None: self._both(ERROR_EDIT(err, then)))):
-                p = mock.patch.object(mod, name, value)
-                p.start()
-                self.addCleanup(p.stop)
+        """v15: that script on BOTH sides, else v14. real_mm: how high the cloth lies, for the fingers and in the depth picture."""
+        name = "v15" if v15 else "v14"
+        path = os.path.join(M.VERSIONS, name, "setup.script")
+        for mod, key, value in ((current, "VERSION", name), (TR, "SCRIPT", path), (FF, "SCRIPT", path), (TR, "area", lambda script=path: AREA(script))):
+            p = mock.patch.object(mod, key, value)
+            p.start()
+            self.addCleanup(p.stop)
         self.day(tools)
         self.arm.direction = direction
         self.robot.gripper.real_floor_mm = real_mm
