@@ -1,0 +1,7 @@
+==== or_dashboard started 2026-12-30 10:38:17 ====
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1)
+<- STEP Gripper closing
+<- OK GRIP pos=229 object=no
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
