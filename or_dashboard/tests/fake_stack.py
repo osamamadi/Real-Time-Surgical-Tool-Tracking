@@ -551,6 +551,8 @@ def calib_copy(src, jaw_axis=None, rotate=False, into=None):
 
 DEMO_TOOLS = (("scissors_small", -300.0, 170.0, 132.0), ("tweezers", -260.0, 80.0, 60.0))          # base mm, heading deg
 DEMO_TRAY = (("stick", -380.0, -95.0, 92.0), ("tweezers", -290.0, -95.0, 88.0), ("scissors", -210.0, -95.0, 100.0))       # --tray
+DEMO_AUTO = (("stick", -455.0, 150.0, 80.0), ("tweezers", -425.0, 150.0, 90.0, 4.0, True), ("scissors", -385.0, 150.0, 270.0),
+             ("scissors_small", -340.0, 160.0, 90.0), ("scissors_large", -280.0, 150.0, 90.0), ("round box", -225.0, 205.0, 0.0))       # --auto
 DEMO_DESTINATIONS = {"scissors_small": [{"x_mm": -340.0, "y_mm": 90.0, "axis_deg": 90.0}],
                      "tweezers": [{"x_mm": -230.0, "y_mm": 215.0, "axis_deg": 90.0}]}
 
@@ -578,11 +580,14 @@ def main(argv=None):
     ap.add_argument("--weights", required=True)
     ap.add_argument("--live", action="store_true", help="send commands to the FAKE robot")
     ap.add_argument("--tray", action="store_true", help="robot script v12 with the tools in the tray (use with --live --rotate)")
+    ap.add_argument("--auto", action="store_true", help="six tools on the table for /auto (switches --tray --live --rotate on)")
     ap.add_argument("--rotate", action="store_true", help="gripper rotation on: PC copy of orientation.json AND the fake robot's ROTATE_OK")
     ap.add_argument("--jaw-axis", choices=("x", "y"), default="x", help="written into the private calibration copy only (FAKE fingers)")
     ap.add_argument("--step-s", type=float, default=0.12, help="the fake arm takes 10 x this per straight leg")
     ap.add_argument("--seconds", type=float, default=600.0, help="stop by itself after this long")
     a = ap.parse_args(argv)
+    if a.auto:
+        a.tray = a.live = a.rotate = True
     calib = calib_copy(a.calib, a.jaw_axis, a.rotate)
     data = tempfile.mkdtemp(prefix="v10_data_")
     ports = {k: free_port() for k in ("robot", "dash", "stop")}
@@ -603,7 +608,7 @@ def main(argv=None):
             T = T.copy()
             T[:2, 3] += [0.9, -25.0]
         true_fc = np.linalg.inv(V.flange_matrix(tcp, list(robot.offset) + [0.0, 0.0, 0.0])) @ T
-        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_TRAY if a.tray else DEMO_TOOLS)])
+        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_AUTO if a.auto else DEMO_TRAY if a.tray else DEMO_TOOLS)])
         robot.gripper.camera, robot.gripper.table_z = camera, table_z
         robot.gripper.tip_err_m = (0.0009, -0.025) if a.tray else (0.0, 0.0)
     rtde = FakeRtde(robot)
