@@ -99,3 +99,22 @@ TRAY picture. Open fingers over any slot touch no other slot's tool and no wall,
   app needs some). Skip no check because it is slow. Scripts that measure something: about a minute, longer only when the result needs it.
 - Delete nothing you did not create. Commit on your own branch only; no push, no merge into another branch (merging `feat/auto` INTO yours is fine).
 - No questions: take the simplest safe option and say so in the report.
+
+## 8. Addition (asked for by the user, 30 Dec 2026)
+**Auto keeps going until everything is done** (replaces "at most 2 tries per tool"). An uncertain picture is never a reason to stop. For each tool, in
+this order: several fresh frames -> another grasp point (`shift_mm`) -> the other way round (`avoid`) -> other tools first, then come back. At most 2
+tries per VISIT; after each successful pick every remaining tool gets a new chance. Pause only when a full round over all remaining tools brings nothing,
+and then name the tools and why. Stop at once, no retry: STOP, robot error / protective stop, lost link, unclear hold.
+"skipped" in the state = the tools that are waiting for a new chance or were given up, with the reason; `tries` counts all visits.
+
+**E clear tools** owns: `grasp_point.py`, `plain.py`, `grasp.py`, `tweezers.py`, new `ring_templates.py` + `data/calib/tool_templates.json`, new
+`refused_pictures.py`, their tests, a report `docs/REFUSALS_REPORT.md`. Changes E wants in `arm_move.py` (lead) or `finger_fit.py` (D) go into its report as
+exact proposals. Interfaces the lead uses:
+```python
+GP.select(...)            # as today, plus "end_known": bool. End unknown but shape clear: ok, a point near the pivot, end_known False
+GP.which_end(name, mask, color=None, axis_px=None, ppm=None) -> {"known": bool, "ring_px": [u, v] | None, "tip_px": [u, v] | None, "by": "shape" | "holes" | "both" | ""}
+refused_pictures.save(color, dets, clicked, pixel, reason, sentence, extra=None, folder=None) -> path | None
+    # never raises, never blocks the plan (own thread), keeps the newest 500; default folder data/reports/refused/
+```
+Lead: arm_move calls `save` for every refused pick or put-down, and with `end_known` False looks again after the pick, before the straight put-down is planned.
+Never loosened: walls, neighbours, reach, force, STOP.
