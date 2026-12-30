@@ -356,7 +356,8 @@ def document(bench, pieces, at):
         hold = bench.xy(pieces[c]["hold"])
         slots[c] = {"x_mm": round(float(xy[0]), 1), "y_mm": round(float(xy[1]), 1),
                     "outline_mm": [[round(float(v), 1) for v in q] for q in bench.xy(line[::max(1, len(line) // 90)]) + xy],
-                    "hold_mm": [round(float(hold[0]), 1), round(float(hold[1]), 1)], "opening_mm": round(float(pieces[c]["opening"]), 1)}
+                    "hold_mm": [round(float(hold[0]), 1), round(float(hold[1]), 1)], "opening_mm": round(float(pieces[c]["opening"]), 1),
+                    "either_end": len(outlines(pieces[c], c)) == 2}
     order = sorted(CLASSES, key=lambda c: -float(at[c][0]))         # from the right of the picture to the left (nothing blocks, this is only the nicest to watch)
     return {"saved": time.strftime("%Y-%m-%dT%H:%M:%S"), "source": "C_v2_v3 adjusted", "order": order, "slots": slots}
 

@@ -6,7 +6,7 @@ ArmMove's plan() / go() / home() / tray(): the same plan, checks and commands as
 
   - every choice is made on fresh pictures; an old plan or old detections are never used
   - a miss or "caught more" (the robot has let go): another grasp point, then the other way round, at most VISIT_TRIES real tries, then other tools
-    first. After each success every waiting tool gets a new chance. A whole round without a success: pause, and say which tools and why. So it ends:
+    first. No tool is given up before the other way round was tried. After each success every waiting tool gets a new chance. A whole round without a success: pause, and say which tools and why. So it ends:
     every success takes one tool away, and between two successes each tool has a limited number of tries (and MAX_PICKS is a last limit).
   - STOP (from any page), a robot error, a lost link, an unclear hold, a wrong table check, a HOME that needs a full wrist turn, an error in here:
     everything stops, nothing is tried again
@@ -38,7 +38,7 @@ NO_PICTURE_S = 8.0           # no detection of a still picture for this long = n
 VISIT_TRIES = 2              # real picks per visit to a tool
 MAX_PICKS = 100              # a run never sends more picks than this
 SHIFT_MM = 12.0              # the other grasp points
-VARIANTS = ((0.0, False), (SHIFT_MM, False), (-SHIFT_MM, False), (0.0, True), (SHIFT_MM, True), (-SHIFT_MM, True))      # (along the tool, the other way round)
+VARIANTS = ((0.0, False), (SHIFT_MM, False), (0.0, True), (-SHIFT_MM, False), (SHIFT_MM, True), (-SHIFT_MM, True))      # (along the tool, the other way round)
 SAME_MM, NUDGED_MM = 20.0, 60.0      # the same tool in two looks: unmoved / nudged by a failed try
 TOUCH_PX = 4
 ON_TOP_MM = PO.LEVEL_MM      # this much higher than the tool it touches: it lies on top
@@ -47,6 +47,7 @@ GRID_MM = 10.0
 SPOTS = 30                   # free spots that are really planned
 STOP_ANSWER_S = 0.9
 NEED_START = " Then press Start."
+NO_ROOM = "No room in the tray for it"
 
 
 class _End(Exception):
@@ -64,6 +65,7 @@ class _Tool:
         self.cls, self.xy, self.where = cls, xy, "there"      # "there" (seen at the source), "lost" (not seen any more), "unsure" (put down, not seen)
         self.det = None
         self.tries, self.misses, self.waiting = 0, {}, False
+        self.other_way = False                                # the other way round was tried (or cannot be planned)
         self.reason, self.neighbour, self.turn, self.seconds = "", None, None, 0.0
 
 
@@ -524,14 +526,22 @@ class AutoMode:
         """Detections -> [{"class", "xy", "outline", "det"}], one per thing (the detector sometimes gives one tool two names), without the held one."""
         if self.arm.holding():
             dets = self._without_held(dets)
-        good = []
+        good, g = [], self._geometry()
         for d in sorted((d for d in dets if getattr(d, "mask", None) is not None and d.mask.any()), key=lambda d: -d.score):
             if any(float((d.mask & o["det"].mask).sum()) > 0.5 * float((d.mask | o["det"].mask).sum()) for o in good):
                 continue
             o = self.arm.outline_of(d)
             if o is not None:
-                good.append({"class": d.class_name, "xy": np.array(o["xy_mm"], float), "outline": o["outline_mm"], "det": d})
+                good.append({"class": d.class_name, "xy": np.array(o["xy_mm"], float), "outline": self._contour(d, g) or o["outline_mm"], "det": d})
         return good
+
+    @staticmethod
+    def _contour(det, g):
+        """The real outline on the floor (outline_of() gives its convex hull: beside a blade that would hide free room)."""
+        if g is None:
+            return None
+        cnt = max(cv2.findContours(np.uint8(det.mask), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea).reshape(-1, 2).astype(float)
+        return None if len(cnt) < 3 else G.table_points(cnt[:, 0], cnt[:, 1], g["T"], g["intr"], g["z"])[:, :2].tolist()
 
     def _without_held(self, dets):
         g = self._geometry()
@@ -578,8 +588,9 @@ class AutoMode:
                     found.append(dict(s, n=1, last=i, det=s["det"] if i == 0 else None))
         found = [f for f in found if f["n"] >= len(frames) // 2 + 1]
         if not tray:
-            self._outside = [f["class"] for f in found if not self._on_table(f["xy"])]
-            found = [f for f in found if self._on_table(f["xy"])]
+            near = [any(self._on_table(p) for p in [f["xy"]] + list(f["outline"])) for f in found]      # (partly inside: plan() decides)
+            self._outside = [f["class"] for f, ok in zip(found, near) if not ok]
+            found = [f for f, ok in zip(found, near) if ok]
         return found
 
     def _look_source(self, n=LOOKS):
@@ -725,7 +736,7 @@ class AutoMode:
         """False only when the last look at the tray shows no place at all for that tool."""
         if self._to_seen is None or self._dst() == "table" or cls not in self._slots()[0]["slots"]:
             return True
-        return self._own_free(cls, self._to_seen) or next(self._tray_spots(cls, self._to_seen), None) is not None
+        return self._own_free(cls, self._to_seen, 0.5) or next(self._tray_spots(cls, self._to_seen), None) is not None
 
     # ---- one tool
     def _visit(self, tool):
@@ -734,7 +745,7 @@ class AutoMode:
         try:
             if self._room_known(tool.cls):
                 return self._try(tool)
-            tool.reason, tool.neighbour, tool.waiting = "No room in the tray for it", None, True
+            tool.reason, tool.neighbour, tool.waiting = NO_ROOM, None, True
             return False
         finally:
             if self.current is tool and not self.arm.holding():
@@ -771,6 +782,7 @@ class AutoMode:
                     break
                 else:
                     p = None
+            tool.other_way = tool.other_way or other
             if p is None:
                 continue
             self._picks += 1
@@ -787,7 +799,7 @@ class AutoMode:
                 raise _End("stopped", "Not clear what the gripper holds.", P.BAD)
             real += 1
             tool.tries += 1
-            tool.misses = dict(tool.misses, **{n: tool.misses.get(n, 0) + 1}) if False else {**tool.misses, n: tool.misses.get(n, 0) + 1}
+            tool.misses = {**tool.misses, n: tool.misses.get(n, 0) + 1}
             if not other:
                 tool.turn = p.get("rot_deg") or 0
             tool.reason, tool.neighbour = "%s (%s)" % ("Missed" if code == "miss" else "Caught more than one", "1 try" if tool.tries == 1 else "%d tries" % tool.tries), None
@@ -797,7 +809,7 @@ class AutoMode:
         if real == 0:
             told = told or {"sentence": "Not seen clearly enough", "neighbour": None}
             tool.reason, tool.neighbour = told["sentence"], told["neighbour"]
-        tool.waiting = True
+        tool.waiting = real == 0 or tool.other_way                 # (never given up before the other way round had its turn; it is reached on the second visit)
         return False
 
     def _job_seconds(self):
@@ -862,9 +874,9 @@ class AutoMode:
                     return True
         return False
 
-    def _own_free(self, cls, seen):
+    def _own_free(self, cls, seen, mm=2.0):
         slot = self._slots()[0]["slots"][cls]
-        return _Floor([o for _c, o in seen]).room(needs_of(slot, self._tray_up()) + [slot["x_mm"], slot["y_mm"]]) >= 2.0
+        return _Floor([o for _c, o in seen]).room(needs_of(slot, self._tray_up()) + [slot["x_mm"], slot["y_mm"]]) >= mm
 
     def _tray_places(self, cls):
         """((x, y), note): its own slot first (a few fresh pictures when it looks free), then the free spots, the nearest first."""
@@ -978,6 +990,9 @@ class AutoMode:
 
     def _stuck(self):
         """A whole round brought nothing: which tools, why, and what to do."""
+        full = [j.cls for j in self.jobs if j.where == "there" and j.reason == NO_ROOM]
+        if full and len(full) == sum(j.where == "there" for j in self.jobs):
+            return "No room in the tray for the %s - make room there and press Start" % _list(full)
         pairs, said, others = [], set(), []
         for j in (j for j in self.jobs if j.where == "there"):
             if not j.neighbour:
@@ -1054,15 +1069,16 @@ class AutoMode:
                 if o != c and _Floor([other["outline_mm"]]).room(need) < 2.0:
                     return self._answer("Not saved - %s and %s are too close for the fingers, move them apart" % (_say(c), _say(o)))
         moved, gone = [], []
-        for c in [c for c in old["order"] if c not in new]:        # not in the tray now: the old place if it still has room, else the nearest one
-            slot = old["slots"][c]
-            xy = self._place_beside(c, slot, new, up)
-            if xy is None:
-                gone.append(c)
-                continue
-            if xy != (slot["x_mm"], slot["y_mm"]):
-                moved.append(c)
-            new[c] = moved_slot(slot, xy)
+        rest = [c for c in old["order"] if c not in new]           # not in the tray now: the old place if it still has room ...
+        for keep in (True, False):                                 # ... and only when all of those stand, the nearest place for the others
+            for c in [c for c in rest if c not in new]:
+                xy = self._place_beside(c, old["slots"][c], new, up, keep)
+                if xy is not None:
+                    new[c] = moved_slot(old["slots"][c], xy)
+                    if not keep:
+                        moved.append(c)
+                elif not keep:
+                    gone.append(c)
         if gone:
             return self._answer("Not saved - no room left for the %s, move the tools closer together" % _list(gone))
         order = [c for c in old["order"] if c in new] + [c for c in new if c not in old["order"]]
@@ -1088,14 +1104,14 @@ class AutoMode:
         load_slots(tmp)
         os.replace(tmp, self.slots_path)
 
-    def _place_beside(self, cls, slot, new, up):
-        """The nearest place for a slot next to the ones in `new`, both ways clear of each other; its own if possible. None: none."""
+    def _place_beside(self, cls, slot, new, up, own):
+        """A place for a slot next to the ones in `new`, both ways clear of each other: its own one, or the nearest other one. None: none."""
         a, need, home = TR.area(), needs_of(slot, up), (slot["x_mm"], slot["y_mm"])
         body = _fill(slot["outline_mm"]) - home
         there, hands = _Floor([s["outline_mm"] for s in new.values()]), _Floor([h for s in new.values() for h in hands_of(s, up)])
         lo, hi = np.array([a["x_lo"], a["y_lo"]]), np.array([a["x_hi"], a["y_hi"]])
         grid = [(float(x), float(y)) for x in np.arange(lo[0], hi[0], 5.0) for y in np.arange(lo[1], hi[1], 5.0)]
-        for xy in [home] + sorted(grid, key=lambda p: math.hypot(p[0] - home[0], p[1] - home[1])):
+        for xy in [home] if own else sorted(grid, key=lambda p: math.hypot(p[0] - home[0], p[1] - home[1])):
             p = need + xy
             if (p.min(0) >= lo).all() and (p.max(0) <= hi).all() and there.room(p) >= 3.0 and hands.room(body + xy) >= 2.0 and self.arm.slot_ok(cls, xy)[0]:
                 return xy

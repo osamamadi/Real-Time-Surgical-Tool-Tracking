@@ -78,7 +78,7 @@ are examples from the fake lab, not measured spots.
 - A destination counts as free if no shown detection is near it; the force guard is the backstop.
 - Ring tools without rotation are accepted only when lying within 10° of across the jaw line.
 - The end-to-end tests depend on timing; a very busy PC could make one fail.
-- Autonomous sorting (`cycle.AutoSorter`) is tested on the fake lab only and is not reachable from the page.
+- Autonomous sorting: the old `cycle.AutoSorter` was replaced by the Auto page (`or_dashboard/auto_mode.py`, `docs/AUTO_CONTRACT.md`).
 - Reviewer tests are in `review/`; the fake lab is `python -m or_dashboard.tests.fake_stack` (127.0.0.1 only).
 
 ## Saved real pictures (144 scissors detections, jaw axis x, rotation assumed)
