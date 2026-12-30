@@ -23,10 +23,17 @@ AMBIGUOUS_BELOW_MM = 3      # the old floor: below this the robot script must ha
 
 # the height used when the field is left empty ("auto"), per tool: 2 mm for all (first real Auto run, 30 Dec 2026: at 3 mm
 # the stick and the large scissors slipped out twice each, at 1 mm the fingers touch the table).
-CLASS_MM = {"scissors": 2, "scissors_small": 2, "scissors_large": 2, "stick": 2, "tweezers": 2, "round box": 2}
+CLASS_MM = {"scissors": 1, "scissors_small": 2, "scissors_large": 1, "stick": 2, "tweezers": 2, "round box": 2}
 RAISE_MM = 2                # the one automatic try after "caught more than one" or a contact goes this much higher ...
 LOWER_MM = 1                # ... and the one after a tool slipped out this much lower
 PUT_MIN_MM = 3              # a put-down never goes lower than this (robot/versions/v9/setup.script DZ_PUT_MIN, the same number)
+
+
+RAISE_BY_CLASS = {"scissors": 1, "scissors_large": 1}      # held at the thin blades: 1 mm, then 2 mm
+
+
+def raise_for(name):
+    return RAISE_BY_CLASS.get(name, RAISE_MM)
 
 
 def for_class(name):

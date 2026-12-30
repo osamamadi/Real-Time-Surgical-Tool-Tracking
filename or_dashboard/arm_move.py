@@ -83,6 +83,7 @@ NEEDS_OPEN = "-open1"            # ... this for opening the fingers only partly 
 NEEDS_SHORT = "-short1"          # ... this for going from above a picked tool straight to TRAY ...
 NEEDS_TRAY = "-tray2"            # ... and this for working in the tray (script v12: straight from TRAY, no HOME)
 from . import finger_fit as FF
+from . import blade_grip as BG
 from . import grasp_height as GH
 from . import tray as TR
 from . import tray_path as TP
@@ -639,11 +640,12 @@ class ArmMove:
             self._refuse(P.tcp([v * 1000.0 for v in off[:3]], want),
                          "active TCP %s mm is not the calibrated one %s mm" % ([round(v * 1000.0, 1) for v in off[:3]], want), P.BAD)
 
-    def plan(self, u, v, source="click", dz_mm=None, turn=0, avoid=None, shift_mm=0, put_turn=None, careful=False, announced=None):
+    def plan(self, u, v, source="click", dz_mm=None, turn=0, avoid=None, shift_mm=0, put_turn=None, careful=False, announced=None, blade_at=None):
         """What a click means: PICK (on a tool), PLACEAT (empty spot while holding) or MOVEABOVE (empty spot). Sends nothing.
         turn: 180 = the page's Flip 180 is on: a put-down with the handles at the other end.
         Second tries of Auto: avoid = pick turns (deg) not to use again; shift_mm = grab this much farther towards the tip (- : the handles).
         careful = less room to the neighbours (finger_fit.CAREFUL_*), for tools close together when nothing else worked.
+        blade_at = scissors / scissors_large only: the share of the length to hold them at (blade_grip.py), None = the first choice.
         announced = when Auto said that this put-down comes: the countdown runs from then on.
         put_turn (round box only, tools/tcp_offset_lab.py): put it down turned exactly this much more than it was picked. Every check stays."""
         stops = self.stops
@@ -737,10 +739,19 @@ class ArmMove:
                 if dz_mm in (None, ""):
                     warnings.append("grasp height %d mm: changed after the failed try" % auto_dz)
             dz = self._dz(auto_dz if dz_mm in (None, "") else dz_mm)
-            ring_tool = GP.handles(name)
+            ring_tool, blade = GP.handles(name), None
             shape = GP.largest_blob(det.mask)                    # a mask may carry bits of a neighbour: ONE shape for the axis (and the rings)
             cut = self._cut_off(det.mask, f, w, h)
             ax = O.tool_axis(shape, T, intr, lim["table_z_mm"])                    # the tool's long axis in the BASE frame, from THIS view
+            if BG.is_blade_tool(name):                           # held at the blades, the jaws across THEM (the rings pull the whole tool's axis a little)
+                mx, my = (float(k.mean()) for k in shape.nonzero()[::-1])
+                blade = BG.find(name, shape, getattr(f, "color", None), G.jaw_in_picture(mx, my, T, intr, lim["table_z_mm"], jaw)[1], cut=bool(cut), at=blade_at)
+            if blade is not None:
+                two = G.table_points([blade["u"], blade["u"] + 40.0 * blade["dir_px"][0]], [blade["v"], blade["v"] + 40.0 * blade["dir_px"][1]], T, intr, lim["table_z_mm"])[:, :2]
+                blade["heading_deg"] = _deg_of(two[1] - two[0])
+                ax = dict(ax, angle_deg=blade["heading_deg"] % 180.0, reliable=True)
+                ring_tool = False
+                extra["blade"] = {k: blade[k] for k in ("frac", "taper_mm", "end_by", "width_mm")}
             turned_jaw = None                                    # None: the jaw line as the gripper stands (HOME: REF)
             if ocfg["rotate"] and ax["reliable"] and not boxed:
                 turned_jaw = O.target_jaw(lim["ref_rotvec"], cfg["jaw_axis"], ax)
@@ -754,6 +765,8 @@ class ArmMove:
             if extra["dz_report"]["ambiguity"]:
                 warnings.append("grasp height %d mm: %s" % (dz, extra["dz_report"]["ambiguity"]))
             axis_px = None
+            if blade is not None:
+                g = {"u": blade["u"], "v": blade["v"], "width_mm": blade["width_mm"]}
             plain = g                                            # the ordinary point: the fallback for a ring tool that is cut off
             if ring_tool:                                        # class-specific point, judged across the jaw line that WILL be used
                 if ax["angle_deg"] is not None:                 # the SAME long axis as the orientation, drawn into this picture
@@ -790,7 +803,8 @@ class ArmMove:
             # how far open, and where along the tool, so that each finger passes beside it and nothing else is touched
             fit = FF.fit_pick(name, shape, [d for d in dets if d is not det], T, intr, lim["table_z_mm"], _deg_of(jaw if turned_jaw is None else turned_jaw), g,
                               color=getattr(f, "color", None), walls=area, keepout=TR.footprint(self._tray_file()),
-                              class_info={"tweezers": extra.get("tweezers"), "axis_px": axis_px, "cut": bool(cut)}, careful=careful)
+                              class_info={"tweezers": extra.get("tweezers"), "axis_px": axis_px, "cut": bool(cut) and blade is None,
+                                          "blade": None if blade is None else blade["range_px"]}, careful=careful)
             if boxed and not fit["ok"] and ocfg["rotate"]:              # no room the way the fingers stand: the smallest turn that fits
                 for k in _both_ways(TURN_STEP_DEG, TURN_MAX_DEG):
                     line = _turned(jaw, k)
@@ -801,6 +815,9 @@ class ArmMove:
                     if fit_["ok"]:
                         fit, g, base_turn = fit_, g_, base_turn + k
                         break
+            if blade is None and BG.is_blade_tool(name) and not cut and fit["ok"]:      # never at the wide middle: it slips out there
+                fit = dict(fit, ok=False, reason="no free stretch of the blades between %d and %d %% of the length" % tuple(100 * k for k in BG.ALLOWED),
+                           sentence="The blades of the %s are not free" % P.tool(name))
             if shift_mm and moved is None and fit["ok"]:
                 fit = dict(fit, ok=False, reason="no other grasp point %+.0f mm along the tool" % shift_mm, sentence="No other place to grab the %s" % P.tool(name))
             if careful and fit["ok"]:
@@ -851,7 +868,9 @@ class ArmMove:
         if kind == "pick":                                         # how it will hang from the fingers (for the put-down and its preview)
             extra["shape"] = TR.shape_of(shape, T, intr, lim["table_z_mm"], u, v)
             extra["heading_deg"] = TR.heading_deg(name, shape, T, intr, lim["table_z_mm"], ring, extra.get("tweezers"))
-            extra["end_known"] = ring is None or ring.get("end_known") is not False        # False: looked at again before it is put down straight
+            if blade is not None:
+                extra["heading_deg"] = blade["heading_deg"]
+            extra["end_known"] = (ring is None or ring.get("end_known") is not False) and (blade is None or blade["end_by"] != "wider end")        # False: looked at again before it is put down straight
         if kind == "pick" and not refused and not tray and lim.get("zone"):
             polys = list(fit.get("pads_mm") or []) + [TR.turned(extra["shape"], (x_mm, y_mm), 0.0)]
             refused, sentence = TZ.clear_of(fit.get("pads_mm") or [], (x_mm, y_mm), self._reach_out(polys, (x_mm, y_mm)), lim["zone"], self.tcp_err_mm)

@@ -25,6 +25,7 @@ import cv2
 import numpy as np
 
 from . import arm_move as AM
+from . import blade_grip as BG
 from . import grasp as G
 from . import grasp_height as GH
 from . import pick_order as PO
@@ -52,6 +53,9 @@ _UP = GH.RAISE_MM
 _LOW = -GH.LOWER_MM
 VARIANTS = ((0.0, False, 0), (SHIFT_MM, False, 0), (0.0, True, 0), (-SHIFT_MM, False, 0), (0.0, False, _LOW), (0.0, False, _UP), (SHIFT_MM, True, 0), (-SHIFT_MM, True, 0), (0.0, True, _UP),
             (SHIFT_MM, False, _UP), (-SHIFT_MM, False, _UP), (SHIFT_MM, True, _UP), (-SHIFT_MM, True, _UP))      # (mm along the tool, the other way round, mm higher)
+BLADE = ((0.0, False, 0), (5.0, False, 0), (-5.0, False, 0), (0.0, True, 0), (5.0, True, 0), (-5.0, True, 0), (0.0, False, 1), (0.0, True, 1))
+# ... scissors, scissors_large (blade_grip.py): (percent of the length from the start at 62 %, the other way round, mm higher)
+SAME_FRAC = 0.02             # two places on the blades this close together are the same try
 FAILED = {"miss": "Missed", "caught_more": "Caught more than one", "contact": "Touched something", "slipped": "Slipped out"}      # nothing is held after these: tried again
 SAME_MM, NUDGED_MM = 20.0, 60.0      # the same tool in two looks: unmoved / nudged by a failed try
 TOUCH_PX = 4
@@ -79,6 +83,7 @@ class _Tool:
     def __init__(self, cls, xy):
         self.cls, self.xy, self.where = cls, xy, "there"      # "there" (seen at the source), "lost" (not seen any more), "unsure" (put down, not seen)
         self.det = None
+        self.grips = []                                       # (share of the length, other way, higher) of failed tries on blades
         self.tries, self.tried, self.waiting = 0, set(), False       # tried: the ways that failed since Start
         self.refused_scene = None                             # the tools around it when the arm said no to it
         self.laps = {}                                        # seconds per step
@@ -92,7 +97,7 @@ def _say(name):
 
 
 def _way_text(way):
-    shift, other, up = way
+    shift, other, up = way                                     # (shift: mm, or percent on the blades)
     parts = (["the other way round"] if other else []) + (["another place on the tool"] if shift else []) + (["%d mm %s" % (abs(up), "higher" if up > 0 else "lower")] if up else [])
     return ", ".join(parts) or "the usual place"
 
@@ -307,7 +312,7 @@ class AutoMode:
             if self._phase == "done":
                 self._clear()
             for t in self.jobs:                                    # everything gets a new chance
-                t.waiting, t.tried, t.contacts, t.refused_scene = False, set(), 0, None
+                t.waiting, t.tried, t.contacts, t.refused_scene, t.grips = False, set(), 0, None, []
             if self.direction == TO_TRAY and not self.jobs and not self.done:
                 for cls, xy in self.memory.lost():                 # a restart in the middle: these were not found
                     j = _Tool(cls, np.array(xy, float))
@@ -843,16 +848,19 @@ class AutoMode:
         """The ways not tried yet on this tool, the best first: after "caught more" / a contact the same grip 2 mm higher, after a slip 1 mm lower (each once);
         then what worked most often before on this type; what failed at this very place lately comes last. Never the same try again."""
         usual = GH.for_class(tool.cls)
-        worked, failed = self.memory.worked(tool.cls, usual), self.memory.failed_here(tool.cls, tool.xy, usual)
-        learnt = [w for w, n in worked.items() if n >= 2 and w not in VARIANTS]                # (another height that worked twice)
-        left = [w for w in list(VARIANTS) + learnt if w not in tool.tried and usual + w[2] >= GH.MIN_MM]
+        blade = BG.is_blade_tool(tool.cls)
+        grip, all_ways = ("blade", BLADE) if blade else (None, VARIANTS)
+        worked, failed = self.memory.worked(tool.cls, usual, grip), self.memory.failed_here(tool.cls, tool.xy, usual, grip)
+        learnt = [] if blade else [w for w, n in worked.items() if n >= 2 and w not in VARIANTS]                # (another height that worked twice)
+        left = [w for w in list(all_ways) + learnt if w not in tool.tried and usual + w[2] >= GH.MIN_MM]
         first = None
         if last is not None and code in ("caught_more", "contact") and not any(w[2] > 0 for w in tool.tried):
-            first = (last[0], last[1], GH.RAISE_MM)
-        elif last is not None and code == "slipped" and not any(w[2] < 0 for w in tool.tried):
+            first = (last[0], last[1], GH.raise_for(tool.cls))
+            left += [first] if first not in left else []
+        elif last is not None and code == "slipped" and not blade and not any(w[2] < 0 for w in tool.tried):
             first = (last[0], last[1], -GH.LOWER_MM)
-        count = lambda w: worked.get(w, 0) if w in VARIANTS[:1] or worked.get(w, 0) >= 2 else 0                     # noqa: E731  (once may be luck)
-        return sorted(left, key=lambda w: (w != first, w in failed, -count(w), VARIANTS.index(w) if w in VARIANTS else 99))
+        count = lambda w: worked.get(w, 0) if w in all_ways[:1] or worked.get(w, 0) >= 2 else 0                     # noqa: E731  (once may be luck)
+        return sorted(left, key=lambda w: (w != first, w in failed, -count(w), all_ways.index(w) if w in all_ways else 99))
 
     def _try(self, tool):
         chosen, real, looked, told, last, code, refused, careful = self.why, 0, True, None, None, "", set(), False
@@ -875,7 +883,10 @@ class AutoMode:
                 continue
             at = self._pixel_on(tool.det, [j.det for j in self.jobs if j.det is not None])
             kw = {"dz_mm": GH.for_class(tool.cls) + up}
-            if shift:
+            blade = BG.is_blade_tool(tool.cls)
+            if shift and blade:
+                kw["blade_at"] = BG.START + shift / 100.0
+            elif shift:
                 kw["shift_mm"] = shift
             if careful:
                 kw["careful"] = True
@@ -913,6 +924,11 @@ class AutoMode:
                         break
                     refused.discard(way)
                 continue
+            grip = (p.get("blade") or {}).get("frac")
+            if grip is not None and any(abs(grip - f) < SAME_FRAC and (o, u) == (other, up) for f, o, u in tool.grips):
+                self.arm.cancel()                                  # the same place as a try that failed
+                refused.add(way)
+                continue
             if not self._confirm(p, self._gate):
                 refused.add(way)
                 looked = False
@@ -940,6 +956,8 @@ class AutoMode:
                 last = way
                 tool.tries += 1
                 tool.tried.add(way)
+                if grip is not None:
+                    tool.grips.append((grip, other, up))
                 if not other:
                     tool.turn = p.get("rot_deg") or 0
                 tool.reason, tool.neighbour = "%s (%s)" % (FAILED[code], "1 try" if tool.tries == 1 else "%d tries" % tool.tries), None
@@ -949,7 +967,7 @@ class AutoMode:
                 after = self._after(tool, before, code)
             finally:
                 self.memory.add(tool=tool.cls, before=before, angle_deg=(p.get("orient") or {}).get("tool_deg"), turn_deg=p.get("rot_deg"), height_mm=p.get("dz_mm"),
-                                grasp_mm=[p["x_mm"], p["y_mm"]], way=list(way), result=code, after=after)
+                                grasp_mm=[p["x_mm"], p["y_mm"]], way=list(way), result=code, after=after, **({"grip": "blade", "at": grip} if grip is not None else {}))
             if tool.where != "there" or tool not in self.jobs:
                 return False
             if tool.contacts > 1:                                  # once more was enough: this tool is left for the person

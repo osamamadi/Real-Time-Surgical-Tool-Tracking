@@ -320,7 +320,10 @@ def _along(name, tool, frame, mask, color, neighbours, jaw_deg, start_q, info, b
     ys, xs = np.nonzero(mask)
     jpx, ppm = G.jaw_in_picture(float(xs.mean()), float(ys.mean()), frame.T, frame.intr, frame.z, frame.d)
     limit, holes, judge = FLAT_MM, None, None
-    if GP.handles(name):
+    if info.get("blade"):                                          # blade_grip.py: only on that stretch of the blades
+        two = sorted(frame.from_px(*k)[1] for k in info["blade"])
+        lo, hi = max(lo, two[0]), min(hi, two[1])
+    elif GP.handles(name):
         judge = info.get("judge")
         if judge is None:
             return
@@ -414,7 +417,7 @@ def fit_pick(name, mask, others, T, intr, z_mm, jaw_deg, start, color=None, wall
     blind = not start or start.get("u") is None or start.get("v") is None
     a = math.radians(jaw_deg)
     jaw = np.array([math.cos(a), math.sin(a)])
-    if GP.handles(name) and not info.get("cut"):
+    if GP.handles(name) and not info.get("cut") and not info.get("blade"):
         jpx, ppm = G.jaw_in_picture(float(xs.mean()), float(ys.mean()), T, intr, z_mm, jaw)
         made = []
 
