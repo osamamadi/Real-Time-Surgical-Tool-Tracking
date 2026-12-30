@@ -86,6 +86,7 @@ from . import finger_fit as FF
 from . import grasp_height as GH
 from . import tray as TR
 from . import tray_path as TP
+from . import table_zone as TZ
 DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = GH.DEFAULT_MM, GH.MIN_MM, GH.MAX_MM     # LIVE grasp height above TABLE_Z (the robot clamps to the same range); a dry run may plan 0 ... 2 too
 TOOL_TOP_MM = 8.0                # a tool's top above the table, when its own depth cannot be used ...
 TOOL_TOP_BY_CLASS = {"scissors_small": 4.0, "scissors_large": 4.0, "scissors": 4.0}       # ... thinner: measured 0.4 - 5.4 mm on saved depth
@@ -130,14 +131,18 @@ def load_limits(path, capture):
         same = False
     if not same:
         raise ArmError("hand_eye.json was made at another capture pose than the one saved now")
-    b = k["box_m"]
-    return {"T": T, "T_fc": T_fc, "tcp_offset_mm": list(doc.get("tcp_offset_mm") or []), "table_z_mm": k["table_z_m"] * 1000.0, "ref_rotvec": k["ref_rotvec"], "saved": doc.get("saved"),
+    b, zone = k["box_m"], TZ.zone()
+    if zone:                                                   # robot script v13: the table zone instead of the box around the touched points
+        b = {n: v / 1000.0 for n, v in TZ.bounds(zone).items()}
+    return {"zone": zone, "T": T, "T_fc": T_fc, "tcp_offset_mm": list(doc.get("tcp_offset_mm") or []), "table_z_mm": k["table_z_m"] * 1000.0, "ref_rotvec": k["ref_rotvec"], "saved": doc.get("saved"),
             "box_mm": {"x_lo": b["x_lo"] * 1000.0, "x_hi": b["x_hi"] * 1000.0, "y_lo": b["y_lo"] * 1000.0, "y_hi": b["y_hi"] * 1000.0},
             "n_points": doc.get("n_points"), "max_mm": doc.get("max_mm")}
 
 
 def check_xy(x_mm, y_mm, limits):
     """"" if the (whole-mm) target is inside the allowed box, else why not. The robot checks the same box again."""
+    if limits.get("zone"):
+        return TZ.bad_target(x_mm, y_mm, limits["zone"])
     b = limits["box_mm"]
     if not (b["x_lo"] <= x_mm <= b["x_hi"] and b["y_lo"] <= y_mm <= b["y_hi"]):
         return ("target x %d, y %d mm is outside the allowed area (x %.1f ... %.1f, y %.1f ... %.1f mm)"
@@ -323,7 +328,7 @@ class ArmMove:
         self.tools, self.grip_probe, self.grip_read = tools, grip_probe, grip_read
         self.grasp_path = grasp_path or os.path.join(os.path.dirname(hand_eye_path), "grasp.json")
         self.orient_path = os.path.join(os.path.dirname(hand_eye_path), "orientation.json")     # {"rotate": true} turns the jaws (default: only shown)
-        self.tcp_err_mm = tuple(1000.0 * v for v in (tcp_error_m() if tcp_err is None else tcp_err))
+        self.tcp_err_mm = tuple(1000.0 * v for v in (tcp_error_m(TR.SCRIPT) if tcp_err is None else tcp_err))
         self.held_info, self.dry_info = {}, {}    # of the held object: {"rot", "dz", "tool_deg", "length_mm"}
         self.sequences, self.crop_of, self.classes = bool(sequences), crop_of, tuple(classes)
         self.destinations_path = destinations_path or os.path.join(os.path.dirname(hand_eye_path), "destinations.json")
@@ -333,6 +338,7 @@ class ArmMove:
         self.owner = "manual"                              # who moved the arm last: "manual" or "auto" (control.ControlApp.mode_block)
         self.forced_direction = None                      # the direction of a running Auto; the person's own switch stays as it is
         self.refused_dir, self._last_refused = refused_dir, (None, 0.0)
+        self._mask = (None, None)
         self._empty_since = None                          # since when no tool is seen in the tray
         self.pending = None                               # a table pick that went straight to TRAY: its table picture, still to be looked at from HOME
         self.home_warning = None                          # HOME would turn wrist 3 a whole turn: said first, sent only after the countdown
@@ -659,6 +665,13 @@ class ArmMove:
                 self._refuse("That is outside the picture")
         dets = self.tools() if self.tools else []
         det = G.tool_at(dets, u, v)
+        if det is None and not tray and lim.get("zone"):            # outside the thin line: one answer, whatever a click would mean here
+            at = G.table_points(u, v, T, intr, table_z)[0]
+            edge = TR.footprint(self._tray_file())
+            if TR.in_tray(at[0], at[1], edge, 0.0):
+                self._refuse(TZ.OUT + " - press Tray to work in the tray", "x %.0f, y %.0f mm is on the tray" % (at[0], at[1]))
+            if TZ.bad_target(at[0], at[1], lim["zone"]):
+                self._refuse(TZ.OUT, TZ.bad_target(at[0], at[1], lim["zone"]))
         if det is not None and self.holding():
             self._refuse("Hand is full", "a tool was clicked while holding one")
         kind = "pick" if det is not None else ("place" if self.holding() else "move")
@@ -821,7 +834,7 @@ class ArmMove:
             refused, sentence = "x %d, y %d mm is on the tray" % (x_mm, y_mm), "That is the tray - press Tray and click there"
         if not tray and not refused:
             refused = check_xy(x_mm, y_mm, lim)
-            sentence = "Outside the work area" if refused else ""
+            sentence = (TZ.OUT if lim.get("zone") else "Outside the work area") if refused else ""
         if not tray and not refused and code == 0 and not arm_turn:          # the map is for the reference orientation (a turned put-down: the path check)
             refused, sentence = "x %d, y %d mm is out of reach (reach map)" % (x_mm, y_mm), "Out of reach"
 
@@ -831,6 +844,9 @@ class ArmMove:
             extra["shape"] = TR.shape_of(shape, T, intr, lim["table_z_mm"], u, v)
             extra["heading_deg"] = TR.heading_deg(name, shape, T, intr, lim["table_z_mm"], ring, extra.get("tweezers"))
             extra["end_known"] = ring is None or ring.get("end_known") is not False        # False: looked at again before it is put down straight
+        if kind == "pick" and not refused and not tray and lim.get("zone"):
+            polys = list(fit.get("pads_mm") or []) + [TR.turned(extra["shape"], (x_mm, y_mm), 0.0)]
+            refused, sentence = TZ.clear_of(fit.get("pads_mm") or [], (x_mm, y_mm), self._reach_out(polys, (x_mm, y_mm)), lim["zone"], self.tcp_err_mm)
         if kind == "pick" and not refused:
             theta = O.turn_for(ax, O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"])) if ocfg["rotate"] and ax["reliable"] and not boxed else base_turn
             way = self._pick_way(tray, q_path, lim, table_z, (x_mm, y_mm), extra["dz_mm"], theta, name, extra["heading_deg"], ocfg, cfg, avoid)
@@ -870,7 +886,7 @@ class ArmMove:
                     self._held_now().update(heading_deg=seen_deg, end_known=True)
             lies = TR.lies_deg(O.jaw_angle_deg(lim["ref_rotvec"], cfg["jaw_axis"], 0), picked, held.get("heading_deg"))
             seen = T if tray else lim["T"]                              # on the table: up-down as in the HOME picture
-            up = TR.up_deg(seen, intr, lim["table_z_mm"], TR.angle_of_tray(self._tray_file()) if tray else None)
+            up = TR.up_deg(seen, intr, lim["table_z_mm"], TR.angle_of_tray(self._tray_file()) if tray or lim.get("zone") else None)      # (v13: on the table too along the tray's short side)
             want = int(round(TR.wrap180(up - lies + picked)))
             first, second = [want], [int(TR.wrap180(want + 180))]
             if TR.either_end(name):                                  # tweezers: straight is enough, the end that turns the wrist least
@@ -893,6 +909,14 @@ class ArmMove:
         dz_ = extra.get("dz_mm") if kind == "pick" else max(held.get("dz") or 0, GH.PUT_MIN_MM) if kind == "place" else None
 
         def lay(t):
+            got = lay_(t)
+            if got[2] or tray or kind != "place" or not lim.get("zone"):
+                return got
+            polys = list(got[0].get("pads_mm") or []) + ([got[1]] if got[1] is not None else [])
+            detail, sentence_ = TZ.clear_of(polys, (x_mm, y_mm), self._reach_out(polys, (x_mm, y_mm)), lim["zone"], self.tcp_err_mm)
+            return got[0], got[1], detail, sentence_
+
+        def lay_(t):
             """Room for the fingers and the held tool, put down turned t. -> (finger_fit's dict, the tool's outline or None, refused, sentence)"""
             by = t - picked + (lies - held["heading_deg"] if straight and held.get("heading_deg") is not None else 0)
             hull_ = TR.turned(held["shape"], (x_mm, y_mm), by) if kind == "place" and held.get("shape") else None
@@ -1048,6 +1072,24 @@ class ArmMove:
             r = judge(u, v) if judge else None
             return None if r is None else {"u": float(r[0]), "v": float(r[1]), "width_mm": r[2]}
         return {"u": u, "v": v, "width_mm": hi - lo}
+
+    @staticmethod
+    def _reach_out(polys, spot):
+        """How far the open fingers (the links stand 22 mm wider than the tips) or the tool reach from the fingers' middle, whichever way they are turned."""
+        return max([42.5 + FF.BODY_T] + [math.hypot(float(p[0]) - spot[0], float(p[1]) - spot[1]) for q in polys for p in q])
+
+    def table_mask(self, f):
+        """For the detector at HOME: the pixels it may see (table_zone.picture_mask), or None = the whole picture (TRAY, no zone, no pose)."""
+        lim, _err = self.limits()
+        if lim is None or not lim.get("zone") or getattr(f, "flange", None) is None:
+            return None
+        T = f.flange @ lim["T_fc"]
+        if not V.is_capture_view(T, lim["T"]):
+            return None
+        key = (lim["saved"], f.color.shape[:2], tuple(np.round(T, 3).ravel()))
+        if self._mask[0] != key:
+            self._mask = (key, TZ.picture_mask(T, dict(f.intr), lim["table_z_mm"], lim["zone"], TR.footprint(self._tray_file())))
+        return self._mask[1]
 
     def _held_now(self):
         return self.dry_info if self.dry_run else self.held_info
@@ -1349,7 +1391,7 @@ class ArmMove:
         if name == "round box":
             return 0.0
         intr = {"fx": 600.0, "fy": 600.0, "ppx": 320.0, "ppy": 240.0}
-        want = int(round(TR.wrap180(TR.up_deg(lim["T"], intr, lim["table_z_mm"]) - TR.lies_deg(jaw_ref, t, heading) + t)))
+        want = int(round(TR.wrap180(TR.up_deg(lim["T"], intr, lim["table_z_mm"], TR.angle_of_tray(self._tray_file()) if lim.get("zone") else None) - TR.lies_deg(jaw_ref, t, heading) + t)))
         ways = [O.wrist_path([math.radians(v) for v in self.home_deg()], lim["ref_rotvec"], spot, lim["table_z_mm"], put_dz, w, j_limit, back=bool(w),
                              tcp_err_mm=self.tcp_err_mm) for w in [e + k for e in ((want, want + 180) if TR.either_end(name) else (want,)) for k in (0, -360, 360)] if abs(w) <= ROT_PUT_MAX]
         return min((r["wound_deg"] + r["wound_back_deg"] for r in ways if r["ok"]), default=None)
@@ -1562,7 +1604,7 @@ class ArmMove:
                 self._refuse("The arm moved - click again", "the arm moved between the click and the send")
             bad = "" if p.get("tray") else check_xy(p["x_mm"], p["y_mm"], lim)     # the tray: its own area, checked in plan() and on the robot
             if bad:
-                self._refuse("Outside the work area", bad)
+                self._refuse(TZ.OUT if lim.get("zone") else "Outside the work area", bad)
             for dz_ in (p.get("dz_mm"), (p.get("place") or {}).get("dz_mm")):        # defence in depth: a plan with a height outside 1 ... 60 is never sent
                 if dz_ is not None and not GH.resolve(dz_)["valid"]:
                     self._refuse("Grasp height must be %d to %d mm" % (DZ_MIN_MM, DZ_MAX_MM), "grasp height %s is outside %d ... %d" % (dz_, DZ_MIN_MM, DZ_MAX_MM))
@@ -1916,15 +1958,14 @@ class ArmMove:
         return key, T, dict(f.intr), lim
 
     def shading(self):
-        """-> {"available", "key", "red": [[x0, y0, x1, y1], ...] (cannot reach), "no_depth": [x0, y0, x1, y1]}."""
+        """-> {"available", "key", "line": the border of the usable table, closed lines in pixels; nothing at TRAY or without a zone}. No shading."""
         k = self._shade_key()
         if k is None:
-            return {"available": False, "key": None, "red": [], "no_depth": None}
+            return {"available": False, "key": None, "line": []}
         key, T, intr, lim = k
         if self._shade[0] != key:
-            w, h = int(intr.get("width") or 640), int(intr.get("height") or 480)
-            red = [] if self.at_tray() else V.shade(T, intr, lim["table_z_mm"], lim["box_mm"], self.reach_map(), width=w, height=h)      # (the TABLE's reach)
-            self._shade = (key, {"available": True, "key": key, "red": red, "no_depth": [0, 0, C.NO_DEPTH_LEFT_PX, h]})
+            line = [] if self.at_tray() or not lim.get("zone") else TZ.border_px(T, intr, lim["table_z_mm"], lim["zone"], TR.footprint(self._tray_file()))
+            self._shade = (key, {"available": True, "key": key, "line": line})
         return self._shade[1]
 
     # -- what the page shows

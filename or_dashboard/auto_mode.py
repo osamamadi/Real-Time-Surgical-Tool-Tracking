@@ -588,7 +588,8 @@ class AutoMode:
 
     def _table_up(self, g):
         """Which way a straight tool's tip points on the TABLE (base frame, deg): as plan() puts it down there."""
-        return TR.up_deg(self.arm.limits()[0]["T"], g["intr"], g["z"])
+        lim = self.arm.limits()[0]
+        return TR.up_deg(lim["T"], g["intr"], g["z"], TR.angle_of_tray(self.arm._tray_file()) if lim.get("zone") else None)
 
     def _tray_up(self):
         """... and in the TRAY (known without being there)."""

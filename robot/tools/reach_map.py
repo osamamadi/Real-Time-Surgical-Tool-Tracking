@@ -74,10 +74,14 @@ def _line_ok(ok, i0, j0, i1, j1):
     return all(ok[int(round(i0 + (i1 - i0) * k / n)), int(round(j0 + (j1 - j0) * k / n))] for k in range(n + 1))
 
 
-def build(he, step_mm=STEP_MM, log=print):
+def build(he, step_mm=STEP_MM, log=print, zone=False):
+    """zone: over the table zone of the newest script (robot/tools/make_home.py) instead of the old box."""
     k = MC.constants(he)
     ref = k["ref_rotvec"]
     box = {n: v for n, v in k["box_m"].items()}
+    if zone:
+        from robot.tools import make_home as H
+        box = {"x_lo": -H.ZONE["R_MAX"] / 1000.0, "x_hi": H.ZONE["X_HI"] / 1000.0, "y_lo": H.ZONE["Y_LO"] / 1000.0, "y_hi": H.ZONE["Y_HI"] / 1000.0}
     cap_q = np.array(he["capture_pose"]["joints_rad"], float)
     cap_xy = he["capture_pose"]["tcp_pose"][:2]
     grids = []

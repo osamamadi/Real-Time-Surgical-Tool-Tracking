@@ -1,11 +1,9 @@
 """One whole Auto run on the fake lab (the real script v12 on a fake arm, real sockets, the real ArmMove and AutoMode): six tools, one miss, one
 "caught more", two tools too close to each other, and a STOP while a tool is carried. A passing fake robot is not proof."""
-import json
 import os
 import time
 import unittest
 from types import SimpleNamespace
-from unittest import mock
 
 import numpy as np
 
@@ -14,26 +12,15 @@ from or_dashboard import paths
 from or_dashboard import tray as TR
 from or_dashboard.auto_mode import AutoMode
 from or_dashboard.tests import fake_stack as F
-from or_dashboard.tests import test_v10_integration as LAB
 from or_dashboard.tests.test_arm_move import wait_until
 from or_dashboard.tests.test_v12_integration import ERR_MM, WholeDay as _Day
 
-TOOLS = (("stick", -462.0, 150.0, 90.0), ("tweezers", -450.0, 150.0, 90.0), ("scissors", -400.0, 150.0, 270.0), ("scissors_small", -350.0, 160.0, 90.0),
-         ("scissors_large", -285.0, 150.0, 90.0), ("round box", -225.0, 200.0, 0.0))          # the first two: too close to each other
+TOOLS = (("stick", -386.0, 235.0, 90.0), ("tweezers", -374.0, 235.0, 90.0), ("scissors", -325.0, 250.0, 270.0), ("scissors_small", -268.0, 250.0, 90.0),
+         ("scissors_large", -200.0, 255.0, 90.0), ("round box", -130.0, 260.0, 0.0))          # the first two: too close to each other
 
 
 class WholeRun(_Day):
     def begin(self):
-        """The REAL calibration (the slots only fit that one): the camera stands where it really is, the file is off by the fingertip error."""
-        with open(os.path.join(paths.CALIB_DIR, "hand_eye.json"), encoding="utf-8") as f:
-            doc = json.load(f)
-        T = np.array(doc["T_base_cam"], float)
-        T[:2, 3] += ERR_MM[:2]
-        doc.pop("T_flange_cam", None)
-        for name, value in (("T_CAP", T), ("INTR", doc["intrinsics"]), ("hand_eye_doc", lambda: json.loads(json.dumps(doc)))):
-            p = mock.patch.object(LAB, name, value)
-            p.start()
-            self.addCleanup(p.stop)
         self.day([F.Tool(*t, tips=t[0] in ("tweezers", "stick", "scissors")) for t in TOOLS])
         self.auto = AutoMode(self.arm, self.cam.detections, os.path.join(paths.CALIB_DIR, "tray_slots.json"), log=lambda s: None,
                              block=lambda: C.ControlApp.mode_block(self.app, "auto"))
@@ -67,7 +54,7 @@ class WholeRun(_Day):
         self.assertRegex(s["message"]["text"].lower(), r"(?=.*tweezers)(?=.*stick)")
         picks = [w for w in self.words() if w.startswith("PICKG")]
         self.assertGreaterEqual(len(picks), 6, "4 good picks, a miss and a caught more")
-        self.cam.tools = [t if t.cls != "stick" else F.Tool("stick", -380.0, 150.0, 90.0, tips=True) for t in self.cam.tools]          # the person separates them
+        self.cam.tools = [t if t.cls != "stick" else F.Tool("stick", -300.0, 230.0, 90.0, tips=True) for t in self.cam.tools]          # the person separates them
         self.wait_still()
         r = self.auto.start()
         self.assertTrue(r["ok"], r)

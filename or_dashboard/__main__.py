@@ -213,6 +213,7 @@ def build(argv=None):
         app.arm_move.refused_dir = os.path.join(REPO, "data", "reports", "refused") if os.path.abspath(a.data) == os.path.abspath(DATA) else os.path.join(a.data, "refused")
         from .auto_mode import AutoMode
         app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, memory_path=os.path.join(a.data, "auto_memory.jsonl"), on_event=app.arm_move._event, block=lambda: app.mode_block("auto"))
+        loop.mask_of = app.arm_move.table_mask              # at HOME only the usable table: no floor, no edge, no tray
         loop.full_frame = app.arm_move.full_frame           # the training crop only in the capture view
 
     if cam.alive():                                    # /collect and /usb need a real stream

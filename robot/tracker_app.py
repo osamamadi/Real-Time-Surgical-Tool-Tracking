@@ -18,6 +18,7 @@ import urllib.request
 import webbrowser
 
 import config
+import current
 import deploy
 import start_robot
 
@@ -67,7 +68,7 @@ def connect_robot():
     return ask, s.close
 
 
-SCRIPTS_DIR = os.path.join(config.HERE, "versions", "v12")
+SCRIPTS_DIR = current.FOLDER
 
 
 def version_of(text):
@@ -78,6 +79,12 @@ def version_of(text):
 def looks_newer(robot_version, pc_version):
     """True when the robot's script names a feature this PC's script does not have (the names are -joined feature words)."""
     return bool(set(robot_version.split("-")) - set(pc_version.split("-")))
+
+
+def home_tag(version):
+    """The HOME a script was made for ("homeB9758"); "" = the old one."""
+    m = re.search(r"-(homeB\d+)", version or "")
+    return m.group(1) if m else ""
 
 
 def compare_scripts():
@@ -101,7 +108,7 @@ def compare_scripts():
 
 def may_replace(theirs, ours):
     """Never replaced without a typed yes: a script can be newer, or fixed, without this program knowing."""
-    print("\nThe robot's scripts are NOT the same as this PC's (versions/v12).")
+    print("\nThe robot's scripts are NOT the same as this PC's (versions/%s)." % current.VERSION)
     print("  on the robot: %s" % theirs)
     print("  on this PC  : %s" % ours)
     if looks_newer(theirs, ours):
@@ -144,6 +151,9 @@ def run():
                         need = bool(differ and may_replace(*differ))
                         if differ and not need:
                             print("Keeping the robot's scripts. Nothing was copied.")
+                            if home_tag(differ[0]) != home_tag(differ[1]):
+                                print("THE ARM STAYS BLOCKED: the robot's script has another HOME than this PC's files. Only STOP and open / close work.\n"
+                                      "Start this again and type yes to use the arm.")
                     if need and ask("programState").upper().startswith("STOPPED"):
                         say("Copying the new robot scripts to the robot ...")
                         if not copy_scripts():

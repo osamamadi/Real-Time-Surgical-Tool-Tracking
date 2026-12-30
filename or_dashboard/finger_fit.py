@@ -23,13 +23,14 @@ import re
 import cv2
 import numpy as np
 
+from robot import current
+
 from . import grasp as G
 from . import grasp_point as GP
-from . import paths
 from . import tray as TR
 from . import tweezers as TW
 
-SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v12", "setup.script")
+SCRIPT = current.SETUP
 # ---- the fingers (ASSUMED 2F-85 values, not measured on this gripper; the tips are the same numbers as in the robot script)
 FINGER_W = 22.0            # one fingertip across the closing direction
 FINGER_T = 10.0            # ... and along it, outside the opening

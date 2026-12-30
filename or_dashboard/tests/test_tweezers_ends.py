@@ -36,7 +36,8 @@ class Ends(_Day):
             self.assertTrue(new["allowed"], (angle, end, new["refused"]))
             if old["allowed"]:
                 self.assertLessEqual(new["travel"]["total"], old["travel"]["total"] + 0.5, (angle, end))
-            self.assertLessEqual(new["travel"]["place"], 95.0, "a put-down turned for the end")
+            self.assertLessEqual(new["travel"]["place"], 190.0 if title == "tray -> table" else 95.0,      # (tray -> table: there and back)
+                                 "a put-down turned for the end")
         for (a, _e, _o, tips), (_a, _e2, _o2, joined) in zip(rows[::2], rows[1::2]):
             self.assertLess(abs(tips["travel"]["total"] - joined["travel"]["total"]), 40.0, "%d deg: the end changes the turning" % a)
 

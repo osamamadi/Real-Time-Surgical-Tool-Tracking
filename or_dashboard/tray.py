@@ -11,6 +11,8 @@ import re
 import cv2
 import numpy as np
 
+from robot import current
+
 from . import grasp as G
 from . import paths
 from .camera.pose_gate import joint_diff
@@ -20,7 +22,7 @@ COMMAND = "VIEW#3#"
 AT_DEG = 0.1                 # as HOME's pose gate
 NEAR_DEG = 1.0               # the robot's own VIEW starts only within this of HOME or a view pose
 GUARD_MM = 30.0              # no TABLE target within this of the tray's outer corners (inside it: only from the TRAY view, with the tray rules)
-SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v12", "setup.script")
+SCRIPT = current.SETUP
 POSITION = os.path.join(paths.CALIB_DIR, "tray_position.json")
 
 

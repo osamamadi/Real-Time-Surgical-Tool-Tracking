@@ -1,0 +1,32 @@
+{
+ "saved": "2026-12-20T16:43:13",
+ "robot_ip": "192.168.1.2",
+ "joints_deg": [
+  -72.58,
+  -92.6698,
+  41.5997,
+  -37.2603,
+  -87.0098,
+  285.4199
+ ],
+ "joints_rad": [
+  -1.26676,
+  -1.617394,
+  0.726052,
+  -0.650314,
+  -1.518608,
+  4.981518
+ ],
+ "tcp_pose": [
+  -0.19949,
+  0.17132,
+  0.26575,
+  2.17739,
+  2.2573,
+  -0.0857
+ ],
+ "tolerance_deg": 0.1,
+ "still_spread_deg": 0.0059,
+ "readings": 400,
+ "note": "wrist-mounted D415 capture pose, read only from port 30013 (the TCP pose is the ACTIVE TCP of that moment: x y z in metres, rotation vector in rad). Frames are used only within tolerance_deg of joints_deg on every joint."
+}

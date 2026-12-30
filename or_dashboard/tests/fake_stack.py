@@ -42,6 +42,28 @@ from robot.tools import ur3e_ik as K
 ON = set_const("ROTATE_OK", "ROTATE_OK = False", "ROTATE_OK = True")     # only ever on the FAKE robot's copy of the script
 
 
+def home_of(version):
+    """What belongs to a script's HOME, read from the script itself: {"CAP_Q", "REF", "TCP_ERR" (m)}."""
+    import re
+    from or_dashboard import paths
+    with open(os.path.join(paths.REPO, "robot", "versions", version, "setup.script"), encoding="utf-8") as f:
+        s = f.read()
+    one = lambda n: float(re.search(r"^global %s\s*=\s*(-?[\d.]+)" % n, s, re.M).group(1))                       # noqa: E731
+    return {"CAP_Q": [float(v) for v in re.search(r"^global CAP_Q\s*=\s*\[([^\]]*)\]", s, re.M).group(1).split(",")], "REF": [one("REF_R" + a) for a in "XYZ"],
+            "TCP_ERR": (one("TCP_ERR_X"), one("TCP_ERR_Y"))}
+
+
+def stand_at(test, version):
+    """For this test the fake arm's HOME and REF are those of that script (the fakes' own constants are the old HOME's)."""
+    from unittest import mock
+    h = home_of(version)
+    for name in ("CAP_Q", "REF"):
+        p = mock.patch.object(sys.modules[__name__], name, h[name])
+        p.start()
+        test.addCleanup(p.stop)
+    return h
+
+
 def tcp_error_edit(err_m, then=None):
     """The fake robot's script with TCP_ERR_X / _Y set (and `then` applied first)."""
     ex = set_const("TCP_ERR_X", "TCP_ERR_X = 0.0", "TCP_ERR_X = %r" % float(err_m[0]))
@@ -150,7 +172,7 @@ class KinematicRobot(Rig):
         """at_capture_joints: stand at exactly CAP_Q (the TCP is then where the nominal kinematics put it, about 1 mm from start_tcp).
         back: W3_BACK as v12 ships it, and the arm stands there too (wrist 3 one turn less)."""
         super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port, version=version, back=back)
-        self.by_width = version == "v12"
+        self.by_width = version in ("v12", "v13")
         self._klock = threading.RLock()
         self.gripper = WorldGripper(self)
         if at_capture_joints:
@@ -574,8 +596,8 @@ def calib_copy(src, jaw_axis=None, rotate=False, into=None):
 
 DEMO_TOOLS = (("scissors_small", -300.0, 170.0, 132.0), ("tweezers", -260.0, 80.0, 60.0))          # base mm, heading deg
 DEMO_TRAY = (("stick", -380.0, -95.0, 92.0), ("tweezers", -290.0, -95.0, 88.0), ("scissors", -210.0, -95.0, 100.0))       # --tray
-DEMO_AUTO = (("stick", -455.0, 150.0, 80.0, 4.0, True), ("tweezers", -425.0, 150.0, 90.0, 4.0, True), ("scissors", -385.0, 150.0, 270.0, 4.0, True),
-             ("scissors_small", -340.0, 160.0, 90.0), ("scissors_large", -280.0, 150.0, 90.0), ("round box", -225.0, 205.0, 0.0))       # --auto
+DEMO_AUTO = (("stick", -385.0, 235.0, 80.0, 4.0, True), ("tweezers", -350.0, 240.0, 90.0, 4.0, True), ("scissors", -310.0, 250.0, 270.0, 4.0, True),
+             ("scissors_small", -262.0, 250.0, 90.0), ("scissors_large", -198.0, 255.0, 90.0), ("round box", -130.0, 260.0, 0.0))       # --auto
 DEMO_DESTINATIONS = {"scissors_small": [{"x_mm": -340.0, "y_mm": 90.0, "axis_deg": 90.0}],
                      "tweezers": [{"x_mm": -230.0, "y_mm": 215.0, "axis_deg": 90.0}]}
 
@@ -602,7 +624,7 @@ def main(argv=None):
     ap.add_argument("--picture", help="a saved color.png as the camera; without it: rendered tools on a fake table that the fake gripper moves")
     ap.add_argument("--weights", required=True)
     ap.add_argument("--live", action="store_true", help="send commands to the FAKE robot")
-    ap.add_argument("--tray", action="store_true", help="robot script v12 with the tools in the tray (use with --live --rotate)")
+    ap.add_argument("--tray", action="store_true", help="the newest robot script with the tools in the tray (use with --live --rotate)")
     ap.add_argument("--auto", action="store_true", help="six tools on the table for /auto (switches --tray --live --rotate on)")
     ap.add_argument("--rotate", action="store_true", help="gripper rotation on: PC copy of orientation.json AND the fake robot's ROTATE_OK")
     ap.add_argument("--jaw-axis", choices=("x", "y"), default="x", help="written into the private calibration copy only (FAKE fingers)")
@@ -614,10 +636,16 @@ def main(argv=None):
     calib = calib_copy(a.calib, a.jaw_axis, a.rotate)
     data = tempfile.mkdtemp(prefix="v10_data_")
     ports = {k: free_port() for k in ("robot", "dash", "stop")}
+    from robot import current
+    err = (0.0009, -0.025)
+    if a.tray:
+        h = home_of(current.VERSION)
+        globals().update(CAP_Q=h["CAP_Q"], REF=h["REF"])
+        err = h["TCP_ERR"]
     dash = FakeDashboard(ports["dash"])
     dash.start()
-    robot = KinematicRobot(ports["robot"], ports["stop"], step_s=a.step_s, edit=tcp_error_edit((0.0009, -0.025), ON) if a.tray else ON if a.rotate else None, at_capture_joints=True,
-                           **(dict(version="v12", back=True) if a.tray else {}))
+    robot = KinematicRobot(ports["robot"], ports["stop"], step_s=a.step_s, edit=tcp_error_edit(err, ON) if a.tray else ON if a.rotate else None, at_capture_joints=True,
+                           **(dict(version=current.VERSION, back=True) if a.tray else {}))
     T, intr, table_z, tcp = at_fake_capture(calib, robot)
     if a.rotate:
         with open(os.path.join(calib, "grasp.json"), "w", encoding="utf-8") as f:
@@ -629,11 +657,11 @@ def main(argv=None):
             json.dump({} if a.tray else DEMO_DESTINATIONS, f)
         if a.tray:                                           # the calibration absorbed the fingertip error: the real camera stands that much further
             T = T.copy()
-            T[:2, 3] += [0.9, -25.0]
+            T[:2, 3] += [1000.0 * v for v in err]
         true_fc = np.linalg.inv(V.flange_matrix(tcp, list(robot.offset) + [0.0, 0.0, 0.0])) @ T
         camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_AUTO if a.auto else DEMO_TRAY if a.tray else DEMO_TOOLS)])
         robot.gripper.camera, robot.gripper.table_z = camera, table_z
-        robot.gripper.tip_err_m = (0.0009, -0.025) if a.tray else (0.0, 0.0)
+        robot.gripper.tip_err_m = err if a.tray else (0.0, 0.0)
     rtde = FakeRtde(robot)
     rtde.start()
     M.open_camera = lambda args: camera

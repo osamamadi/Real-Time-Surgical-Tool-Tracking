@@ -4,7 +4,7 @@
    View.live(img, recon)              start the live picture: never black, reconnects for ever; recon = the "reconnecting" label
    View.draw(svg, state, reachKey, top)   the whole overlay from /api/control/state; top(svg) draws the page's own things last (not while the arm moves)
    View.target(svg, plan, left)       a plan on the picture; left = seconds for the countdown badge, null = no badge
-   View.loadReach(key, done)          fetch the red "cannot reach" shading of a new view
+   View.loadReach(key, done)          fetch the thin border line of the usable table for a new view
    View.status(chips, open)  View.detail(box, chip)  View.notes(state)  View.banner(box, text)
    View.TOOLS  View.colorOf(name)  View.el(tag, cls, text)  View.shape(svg, tag, attrs, cls) */
 (function () {
@@ -99,21 +99,18 @@
     }
     if (top) top(svg);
   }
-  var reach = { key: "", red: "", strip: null, loading: false };
-  function loadReach(key, done) {                             // what the arm cannot reach, in THIS view (new key = new view)
+  var reach = { key: "", line: [], loading: false };
+  function loadReach(key, done) {                             // the border of the usable table in THIS view (new key = new view)
     if (reach.loading || key === reach.key) return;
     reach.loading = true;
     fetch("/api/arm/reach", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (r) {
       reach.key = r.available ? r.key : key;
-      reach.red = r.available ? r.red.map(function (q) { return "M" + q[0] + " " + q[1] + "H" + q[2] + "V" + q[3] + "H" + q[0] + "Z"; }).join("") : "";
-      reach.strip = r.available ? r.no_depth : null;
-    }).catch(function () { reach.key = key; reach.red = ""; reach.strip = null; }).then(function () { reach.loading = false; done(); });
+      reach.line = (r.available && r.line) || [];
+    }).catch(function () { reach.key = key; reach.line = []; }).then(function () { reach.loading = false; done(); });
   }
   function drawReach(svg, key) {
     if (!key || key !== reach.key) return;
-    var n = reach.strip;
-    if (n) shape(svg, "rect", { x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1] }, "nodepth");
-    if (reach.red) shape(svg, "path", { d: reach.red }, "reach");
+    reach.line.forEach(function (l) { shape(svg, "polygon", { points: l.map(function (c) { return c[0] + "," + c[1]; }).join(" ") }, "zoneline"); });
   }
   function target(svg, p, left) {
     drawPlan(svg, p.draw);
