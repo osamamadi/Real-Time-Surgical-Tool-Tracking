@@ -1,0 +1,2 @@
+==== or_dashboard started 2026-12-30 10:08:58 ====
+gripper: cannot read the gripper driver from this PC (invalid literal for int() with base 10: '?')
