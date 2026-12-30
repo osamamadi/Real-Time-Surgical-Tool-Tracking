@@ -310,7 +310,7 @@ def cmd_ends(a):
 
 # ------------------------------------------------------------------------------------------------ the user's case of 30 Dec 2026, rebuilt
 PLACES = {"refused place (-282, 145)": (344.0, 305.5), "accepted place (-330, 101)": (287.0, 236.0), "evenly lit table": None}
-TROUBLES = ("none", "ring shadow", "glare", "dim", "all three")
+TROUBLES = ("none", "light ring shadow", "ring shadow", "glare", "dim", "all three")
 
 
 def cutouts(n=6):
@@ -347,8 +347,8 @@ def rebuilt(cut, table, at, heading, trouble):
     size = (table.shape[1], table.shape[0])
     ratio = ratio.astype(np.float32).copy()
     metal = m & ~(cv2.dilate(holes.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
-    if trouble in ("ring shadow", "all three"):
-        ratio[holes] *= 0.90
+    if "ring shadow" in trouble or trouble == "all three":        # (measured in the saved pictures: the table inside a ring is 1 to 5 % darker)
+        ratio[holes] *= 0.96 if "light" in trouble else 0.90
     if trouble in ("glare", "all three"):                         # shiny metal: as bright as the table and more
         ratio[metal] = np.clip(ratio[metal] * 1.6, 0, 1.5)
     near = (cv2.dilate(m.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0).astype(np.float32)
@@ -373,8 +373,9 @@ def cmd_case(a):
     cuts, GPs, table = cutouts(), {"before": rule("old"), "after": rule("new")}, []
     os.makedirs(os.path.join(OUT, "case"), exist_ok=True)
     pics = []
+    print("table inside the rings / table around the tool, saved cut-outs:", [round(float(np.median(c[0][c[2]])), 3) for c in cuts])
     for place, at in PLACES.items():
-        for trouble in TROUBLES:
+        for trouble in part_of(TROUBLES, a.part):
             row = {"place": place, "trouble": trouble}
             for which, GP in GPs.items():
                 bad, wrong, zero, n = {}, 0, 0, 0
@@ -389,15 +390,49 @@ def cmd_case(a):
                         if d.get("ring_end") and d.get("blade_end"):
                             v = np.array(d["ring_end"]) - np.array(d["blade_end"])
                             wrong += bool(v @ np.array([math.cos(math.radians(h)), math.sin(math.radians(h))]) < 0)
-                        if ci == 0 and h == 90 and at == (344.0, 305.5) and trouble in ("none", "all three"):
+                        if ci == 0 and h == 90 and at == (344.0, 305.5) and trouble in ("light ring shadow", "all three"):
                             pics.append(GP.draw_overlay(img, s, title="%s, %s: %s" % (which, trouble, "ok" if s["ok"] else "REFUSED"), scale=2, crop=(224, 190, 464, 420)))
                 row[which] = {"n": n, "refused": sum(bad.values()), "no_rings_seen": zero, "wrong_end": wrong, "refused_by_heading": bad}
             table.append(row)
             print("%-28s %-12s before: refused %3d/%d wrong %d | after: refused %d/%d wrong %d | before, by heading: %s" % (
                 place, trouble, row["before"]["refused"], row["before"]["n"], row["before"]["wrong_end"], row["after"]["refused"], row["after"]["n"], row["after"]["wrong_end"],
                 " ".join("%d:%d" % kv for kv in row["before"]["refused_by_heading"].items())), flush=True)
-    json.dump(table, open(os.path.join(OUT, "case", "case.json"), "w"), indent=1)
-    cv2.imwrite(os.path.join(OUT, "case", "straight_rings_down.png"), np.hstack(pics))
+    json.dump(table, open(os.path.join(OUT, "case", "case_%s.json" % a.part.replace("/", "of")), "w"), indent=1)
+    if pics:
+        cv2.imwrite(os.path.join(OUT, "case", "straight_rings_down_%s.png" % a.part.replace("/", "of")), np.hstack(pics))
+
+def cmd_chain(a):
+    """The rest of the picking chain on the table: grasp point + finger_fit for every free, whole tool of all six classes. What is still refused, and why?"""
+    import collections
+    import re
+    from types import SimpleNamespace
+    from .. import finger_fit as FF
+    from .. import plain as P
+    from . import finger_fit_report as FR
+    he = json.load(open(os.path.join(paths.CALIB_DIR, "hand_eye.json"), encoding="utf-8"))
+    T, z, ref = np.array(he["T_base_cam"]), float(he["table_z_mm"]), he["reference_orientation"]["rotvec"]
+    n, bad, where = collections.Counter(), collections.Counter(), []
+    lines = [json.loads(x) for f in sorted(glob.glob(os.path.join(OUT, "masks_*.jsonl"))) for x in open(f, encoding="utf-8")]
+    for r in part_of([r for r in lines if "tray_pose" not in r["picture"]], a.part):
+        img = cv2.imread(os.path.join(paths.DATA_DIR, r["picture"]))
+        intr = json.load(open(os.path.join(paths.DATA_DIR, os.path.dirname(r["picture"]), "intrinsics.json"), encoding="utf-8"))
+        dets = [SimpleNamespace(class_name=d["name"], score=d["score"], mask=unpack(d)) for d in r["dets"]]
+        for d, raw in zip(dets, r["dets"]):
+            if not free_and_whole(dict(r, name="scissors", det=raw), d.mask, 1.38, "any"):
+                continue
+            start, info, jaw_deg, ax = FR.rule_point(d, dets, img, T, intr, z, ref, "x", False)
+            fit = FF.fit_pick(d.class_name, FF.GP.largest_blob(d.mask), [o for o in dets if o is not d], T, intr, z, jaw_deg, start, color=img, class_info=info)
+            n[d.class_name] += 1
+            if not fit["ok"]:
+                why = info.get("ring_reject") if start is None and info.get("ring_reject") else fit["reason"]
+                sentence = P.ring_refused(d.class_name, why) if start is None and info.get("ring_reject") else fit["sentence"]
+                bad[(d.class_name, sentence, re.sub(r"[\d.]+", "N", why)[:120])] += 1
+                where.append([r["picture"], d.class_name, round(d.score, 2), ax["length_mm"], fit.get("clearance_mm"), why[:160]])
+    print("free and whole:", dict(n))
+    for k, v in bad.most_common():
+        print("%4d  %s" % (v, k))
+    for w in where:
+        print("   ", w)
 
 
 def cmd_summary(a):
@@ -496,7 +531,7 @@ def cmd_templates(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("masks", "sheets", "templates", "study", "case", "ends", "summary"))
+    ap.add_argument("what", choices=("masks", "sheets", "templates", "study", "case", "ends", "chain", "summary"))
     ap.add_argument("--part", default="0/1")
     ap.add_argument("--rule", default="new")
     ap.add_argument("--lights", default="", help="only these of the light variants, with commas")
