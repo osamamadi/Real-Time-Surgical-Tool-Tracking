@@ -513,6 +513,8 @@ class ArmMove:
         lim, _err = self.limits()
         if lim is None or getattr(f, "flange", None) is None:
             return False
+        if lim.get("zone"):                                        # the new HOME sees another part of the table than the training pictures: all of it counts
+            return True
         return not V.is_capture_view(f.flange @ lim["T_fc"], lim["T"])
 
     def view(self):

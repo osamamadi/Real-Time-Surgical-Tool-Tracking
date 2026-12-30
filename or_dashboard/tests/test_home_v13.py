@@ -110,6 +110,23 @@ class SameTool(I.WholeDay):
         self.assertEqual(self.arm.shading()["line"], [])
 
 
+class Hidden(unittest.TestCase):
+    def test_outside_is_painted_in_the_colour_of_the_table(self):
+        from or_dashboard.detector import DetectionLoop, hide
+        pic = np.full((480, 640, 3), 128, np.uint8)
+        pic[:, :100] = 7
+        see = np.ones((480, 640), bool)
+        see[:, :100] = False
+        self.assertTrue((hide(pic, see) == 128).all())
+        self.assertIs(hide(pic, np.ones((480, 640), bool)), pic)
+        got = []
+        frame = type("F", (), {"seq": 1, "t": 0.0, "color": pic})()
+        loop = DetectionLoop(type("Cam", (), {"wait_new": lambda s, n, timeout: frame})(), type("Det", (), {"crop": (1, 2, 3, 4), "detect": lambda s, c, full=False: got.append((c, full)) or loop._stop.set() or []})(),
+                             full_frame=lambda f: True, mask_of=lambda f: see)
+        loop._run()
+        self.assertTrue((got[0][0] == 128).all() and got[0][1])
+
+
 class Zone(unittest.TestCase):
     Z = {"r_min": 150.0, "r_max": 480.0, "x_hi": -60.0, "y_hi": 415.0, "y_lo": -81.0, "edge_y": 455.0, "metal": (14.0, 24.0, 309.0, 419.0), "metal_room": 40.0}
 
@@ -123,6 +140,26 @@ class Zone(unittest.TestCase):
         self.assertEqual(TZ.clear_of([], (-80, 350), 60, self.Z)[1], TZ.NEAR_METAL)
         self.assertEqual(TZ.clear_of([], (-90, 350), 60, self.Z), ("", ""))
         self.assertEqual(TZ.clear_of([], (-90, 350), 60, self.Z, (12.0, 0.0))[1], TZ.NEAR_METAL, "the stricter of the two")
+
+
+@unittest.skipIf(current.VERSION == "v12", "needs the new script")
+class RobotSide(unittest.TestCase):
+    def test_the_script_itself_refuses_targets_outside_the_zone(self):
+        from robot.tests import kin_rig as KR
+        h = F.home_of(current.VERSION)
+        for name, value in (("TCP_ERR", h["TCP_ERR"]), ("CAP_Q", h["CAP_Q"])):
+            p = mock.patch.object(KR, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        z = TZ.zone()
+        for x, y in ((-250, 250), (-60, 200), (-59, 200), (-100, 416), (-90, 100), (-470, 130), (-300, -50), (-300, 40), (-200, 400)):
+            r = KR.KinRig(["PICKG#%d#%d#3#0#100#0#" % (x, y)], q=h["CAP_Q"], back=True, version=current.VERSION)
+            r.run()
+            said = [t for t in r.sent if t.startswith(("OK", "ERR", "MISS"))][-1]
+            out = bool(TZ.bad_target(x, y, z)) or TR.in_tray(x, y, TR.footprint(), 15.0)
+            self.assertEqual("outside_zone" in said, out, (x, y, said))
+            if out:
+                self.assertEqual((r.moves, r.gripper.sets), ([], []), "something moved")
 
 
 @unittest.skipIf(current.VERSION == "v12", "needs the new script")

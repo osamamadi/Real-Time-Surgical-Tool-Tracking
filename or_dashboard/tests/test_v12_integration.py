@@ -22,6 +22,7 @@ from or_dashboard.tests.test_arm_move import wait_until
 from or_dashboard.tests import test_v10_integration as LAB
 from or_dashboard.tests.test_v10_integration import Lab as _Lab
 from robot import current
+from robot.tests import kin_rig as KR
 from robot.tests.kin_rig import TCP_ERR, VIEW_Q3, KinRig
 from robot.tests.test_motion_v9 import CAP_Q
 
@@ -31,6 +32,7 @@ NEW = current.VERSION != "v12"
 if NEW:                                                        # the newest script: its HOME, REF and fingertip error, and the calibration files made for it
     TCP_ERR = F.home_of(current.VERSION)["TCP_ERR"]
     ERR_MM = [1000.0 * v for v in TCP_ERR]
+    CAP_Q, REF = F.home_of(current.VERSION)["CAP_Q"], F.home_of(current.VERSION)["REF"]
 TRAY = {"corners_mm": [[-130.5, -230.2], [-452.3, -241.5], [-451.3, 30.6], [-137.8, 30.9]], "angle_deg": 2.02}
 
 
@@ -43,12 +45,20 @@ def said(r):
 
 
 class SameVerdict(unittest.TestCase):
+    """... for the script this PC works with (robot/current.py)."""
+
+    def setUp(self):
+        for name, value in (("TCP_ERR", TCP_ERR), ("CAP_Q", CAP_Q)):
+            p = mock.patch.object(KR, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_tray_picks_with_refusals(self):
         seen = {}
         for back in (False, True):
             for x, y in ((-294, -94), (-390, -160), (-390, -30), (-200, -160), (-200, -30)):
                 for a, dz in ((89, 2), (-91, 2), (0, 2), (180, 2), (30, 2), (-30, 2), (150, 2), (89, 15), (89, 20), (-91, 25)):
-                    r = KinRig(["PICK#%d#%d#%d#%d#170#0#" % (x, y, dz, a)], back=back)
+                    r = KinRig(["PICK#%d#%d#%d#%d#170#0#" % (x, y, dz, a)], back=back, version=current.VERSION)
                     r.run()
                     s = said(r)[-1]
                     if "tray_wall" in s:
@@ -66,9 +76,9 @@ class SameVerdict(unittest.TestCase):
     def test_the_carry_from_the_table_with_refusals(self):
         seen, same = {}, 0
         for back in (False, True):
-            for x, y in ((-330, 125), (-480, 100), (-450, 230), (-250, 200), (-220, 100)):
+            for x, y in ((-330, 125), (-450, 150), (-400, 250), (-120, 300), (-70, 200), (-200, 400)) if NEW else ((-330, 125), (-480, 100), (-450, 230), (-250, 200), (-220, 100)):
                 for a, dz in ((0, 2), (60, 2), (120, 2), (180, 2), (-60, 2), (-120, 2), (-170, 2), (0, 30)):
-                    r = KinRig(["PICKG#%d#%d#%d#%d#150#0#" % (x, y, dz, a), "VIEW#3#"], q=CAP_Q, back=back)
+                    r = KinRig(["PICKG#%d#%d#%d#%d#150#0#" % (x, y, dz, a), "VIEW#3#"], q=CAP_Q, back=back, version=current.VERSION)
                     stood = []
                     keep = r.movej
                     r.movej = lambda q, keep=keep, r=r, **k: (stood.append(list(r.q)), keep(q, **k))          # where the carry started
