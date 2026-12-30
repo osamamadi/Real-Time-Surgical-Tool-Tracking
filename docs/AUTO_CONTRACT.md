@@ -129,3 +129,11 @@ Never loosened: walls, neighbours, reach, force, STOP.
 - `data/app/auto_memory.jsonl` (`auto_memory.py`): one line per try. The way that worked most often for a type is tried first; the same try is never made
   twice since Start. A bad file means "nothing remembered".
 - Manual, Table -> Tray: after the put-down the arm goes HOME by itself. Auto (`forced_direction` set) decides that itself.
+
+## 10. Addition (30 Dec 2026): the tray is picked by the rules of the table
+- One path for both places, in Manual and Auto: height per tool (`grasp_height.py`), grasp point, opening, force, careful try, check of the finger width after the pick.
+  Different in the tray, because of the walls and the TRAY pose only: the heights (script: `TRAY_PICK_FLOOR` for picks from v15 on, `TRAY_FLOOR` for put-downs; `tray_depth.py` adds 0-3 mm for the cloth; camera plane 5 mm), the walls and the rim, the
+  joint move from TRAY and back (`tray_path.py`), and which gripper turns are possible there.
+- After a miss or a slip `cycle.py` makes the next automatic height 1 mm lower (never under 1 mm, there it stays); after "caught more" or a contact higher, once.
+- cycle code `place_contact` (Auto only): a put-down touched something, the tool is STILL held and the arm went back by itself to HOME (tray: over HOME to TRAY).
+  Auto makes one more try at another free spot, then stops. By hand the arm stays 20 mm above the spot and the page says what to press.

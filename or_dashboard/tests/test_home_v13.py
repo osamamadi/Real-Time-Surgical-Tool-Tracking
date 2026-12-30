@@ -49,7 +49,7 @@ class SameTool(I.WholeDay):
         T = np.array(doc["T_base_cam"], float)
         T[:2, 3] += 1000.0 * np.array(h["TCP_ERR"])
         doc.pop("T_flange_cam", None)
-        area = functools.partial(TR.area, V12)
+        area = (lambda real: lambda *a: real(V12))(TR.area)
         for target, name, value in ((I.LAB, "T_CAP", T), (I.LAB, "INTR", doc["intrinsics"]), (I.LAB, "hand_eye_doc", lambda: json.loads(json.dumps(doc))),
                                     (I.LAB, "CAPTURE_FULL", doc["capture_pose"]), (TZ, "zone", lambda *a: None), (TR, "area", area)):
             p = mock.patch.object(target, name, value)
@@ -186,7 +186,10 @@ class Files(unittest.TestCase):
                 g.write(f.read())
         H.write_calib(d, [0.9, -25.0], reach=False, log=lambda s: None)
         for n in ("hand_eye.json", "capture_pose.json", "tray_position.json"):       # (the slots were laid out again since: the stick may lie either end up)
-            self.assertEqual(json.load(open(os.path.join(d, n))), json.load(open(os.path.join(paths.CALIB_DIR, n))), n)
+            made, now = (json.load(open(os.path.join(k, n))) for k in (d, paths.CALIB_DIR))
+            for k in (made, now):
+                k.pop("floor_above_table_mm", None)                  # (measured again on 30 Dec 2026: 4.9, not 8.1)
+            self.assertEqual(made, now, n)
         with self.assertRaises(SystemExit):
             H.write_calib(d, [0.9, -25.0], reach=False)
         with open(V12, encoding="utf-8") as f, open(V12.replace("v12", "v13"), encoding="utf-8") as g, open(os.path.join(OLD, "tray_position.json"), encoding="utf-8") as t:

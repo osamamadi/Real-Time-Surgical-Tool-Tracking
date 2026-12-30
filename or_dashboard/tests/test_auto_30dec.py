@@ -1,10 +1,12 @@
 """The first real Auto run (30 Dec 2026, 10:45-10:53) again on the fake lab: box and tweezers are never seen in the tray, the stick and the large scissors
 slip out twice, the large scissors are not seen once, the small scissors lie 12 mm from the stick. Auto must reach 6 of 6 without a click."""
 import json
+import math
 import os
 import time
 import unittest
 
+from or_dashboard import auto_mode as A
 from or_dashboard import paths
 from or_dashboard.auto_mode import AutoMode
 from or_dashboard.tests import fake_stack as F
@@ -53,10 +55,15 @@ class ThatRun(I.WholeRun):
         self.assertEqual((s["state"], s["progress"]["done"], s["progress"]["total"]), ("done", 6, 6), s)
         self.assertEqual(self.in_tray(), {t[0] for t in TOOLS})
         self.assertEqual((s["skipped"], slips), ([], {"stick": 0, "scissors_large": 0}))
-        rows = [r for r in map(json.loads, open(memory, encoding="utf-8")) if "tool" in r]
+        with open(memory, encoding="utf-8") as f:
+            lines = f.readlines()
+        rows = [r for r in map(json.loads, lines) if "tool" in r]
         for c in ("stick", "scissors_large"):
-            ways = [tuple(r["way"]) + (r["height_mm"],) for r in rows if r["tool"] == c]
-            self.assertEqual(len(ways), len(set(ways)), "the same try twice: %s" % ways)
+            tries = [dict(at=r["grasp_mm"], xy=r["before"], dz=r["height_mm"], turn=r["turn_deg"]) for r in rows if r["tool"] == c]
+            print("  ", c, tries)
+            for i, a in enumerate(tries):                              # what was really sent, unless the tool has clearly moved since
+                for b in tries[:i]:
+                    self.assertFalse(math.dist(a["xy"], b["xy"]) <= A.SAME_MM and A._same_try(a, b), "the same try twice: %s" % tries)
         from or_dashboard import refused_pictures
         refused_pictures.wait()
         self.assertGreaterEqual(len([n for n in os.listdir(missed) if n.endswith(".png")]), 2)

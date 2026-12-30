@@ -180,7 +180,7 @@ class TableStill(Base):
 class OnlyThatOne(Base):
     """After the lift: the clicked tool is gone, every other one is still there."""
 
-    def pick(self, after, reply="OK PICK pos=150 held=1"):
+    def pick(self, after, reply="OK PICK pos=215 held=1"):
         """A stick with a round box 40 mm beside it; after = what the camera shows once the arm is back."""
         self.arm._hides = lambda *a: None                                     # (this test camera is not where the real one is: see the last test)
         self.stick, self.box = self.tool(*CENTRE_MM), self.tool(CENTRE_MM[0] - 10.0, CENTRE_MM[1] + 40.0, "round box", 24.0, 20.0)

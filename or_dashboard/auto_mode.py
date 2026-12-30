@@ -5,10 +5,13 @@ ArmMove's plan() / go() / home() / tray(): the same plan, checks and commands as
     tray -> table:            the same the other way round, from TRAY
 
   - every choice is made on fresh pictures; an old plan or old detections are never used
-  - a miss or "caught more" (the robot has let go): another grasp point, then the other way round, at most VISIT_TRIES real tries, then other tools
-    first. A tool that slipped out (the fingers closed all the way) is the same: open, back, look where it lies now, another way. Every try and its
-    result is remembered (auto_memory.py): what worked most often for a type is tried first, the same try is never made twice. No tool is given up before the other way round was tried. After each success every waiting tool gets a new chance. A whole round without a success: pause, and say which tools and why. So it ends:
-    every success takes one tool away, and between two successes each tool has a limited number of tries (and MAX_PICKS is a last limit).
+  - table and tray, both directions: ONE set of rules. The tray differs only where its walls, its floor or the TRAY pose need it
+  - a failed try (nothing is held after it) is remembered as what was REALLY sent: grasp point, height, turn. The same command is never sent again since
+    Start, until the tool has clearly moved. After a miss or a slip: 1 mm lower and another point; after "caught more" or a contact: higher
+  - two failures in a row on a tool (VISIT_TRIES): another tool, and back to this one later. Tools that lie too close get their careful try before that.
+    After each success every waiting tool gets a new chance. A whole round without a success: pause, and say which tools and why. So it ends:
+    every success takes one tool away, and between two successes each tool has at most MAX_VISITS visits (and MAX_PICKS is a last limit)
+  - a put-down that touched something, the tool still held: one more try at another free spot, then stop
   - STOP (from any page), a robot error, a lost link, an unclear hold, a wrong table check, a HOME that needs a full wrist turn, an error in here:
     everything stops, nothing is tried again
   - state() only reads what the worker thread left; stop() waits for nobody
@@ -26,6 +29,7 @@ import numpy as np
 
 from . import arm_move as AM
 from . import blade_grip as BG
+from . import stick_grip as SG
 from . import grasp as G
 from . import grasp_height as GH
 from . import pick_order as PO
@@ -49,13 +53,10 @@ QUIET_CHANGE = 6.0           # mean colour difference in the slot, before / afte
 VISIT_TRIES = 2              # real picks per visit to a tool
 MAX_PICKS = 100              # a run never sends more picks than this
 SHIFT_MM = 12.0              # the other grasp points
-_UP = GH.RAISE_MM
-_LOW = -GH.LOWER_MM
-VARIANTS = ((0.0, False, 0), (SHIFT_MM, False, 0), (0.0, True, 0), (-SHIFT_MM, False, 0), (0.0, False, _LOW), (0.0, False, _UP), (SHIFT_MM, True, 0), (-SHIFT_MM, True, 0), (0.0, True, _UP),
-            (SHIFT_MM, False, _UP), (-SHIFT_MM, False, _UP), (SHIFT_MM, True, _UP), (-SHIFT_MM, True, _UP))      # (mm along the tool, the other way round, mm higher)
-BLADE = ((0.0, False, 0), (5.0, False, 0), (-5.0, False, 0), (0.0, True, 0), (5.0, True, 0), (-5.0, True, 0), (0.0, False, 1), (0.0, True, 1))
-# ... scissors, scissors_large (blade_grip.py): (percent of the length from the start at 62 %, the other way round, mm higher)
-SAME_FRAC = 0.02             # two places on the blades this close together are the same try
+BLADE_SHIFT = 5.0            # ... on the blades of scissors, scissors_large (blade_grip.py): percent of the length from the start at 62 %
+MAX_VISITS = 6               # to one tool between two successes, refused ones too
+SAME_TRY_MM, SAME_TURN_DEG = 5.0, 10.0      # two commands this close together, at the same height, are the same try
+AWAY_MM = 40.0               # after a put-down that touched something: the other spot is at least this far away
 FAILED = {"miss": "Missed", "caught_more": "Caught more than one", "contact": "Touched something", "slipped": "Slipped out"}      # nothing is held after these: tried again
 SAME_MM, NUDGED_MM = 20.0, 60.0      # the same tool in two looks: unmoved / nudged by a failed try
 TOUCH_PX = 4
@@ -66,7 +67,7 @@ SPOTS = 30                   # free spots that are really planned
 STOP_ANSWER_S = 0.9
 OPEN_MORE = 14               # gripper positions: "open" after a put-down = at most this much more closed than it was told to open
 NEED_START = " Then press Start."
-NO_ROOM = "No room in the tray for it"
+NO_ROOM = {"tray": "No room in the tray for it", "table": "No room on the table for it"}
 
 
 class _End(Exception):
@@ -83,13 +84,38 @@ class _Tool:
     def __init__(self, cls, xy):
         self.cls, self.xy, self.where = cls, xy, "there"      # "there" (seen at the source), "lost" (not seen any more), "unsure" (put down, not seen)
         self.det = None
-        self.grips = []                                       # (share of the length, other way, higher) of failed tries on blades
-        self.tries, self.tried, self.waiting = 0, set(), False       # tried: the ways that failed since Start
+        self.tries, self.waiting = 0, False
+        self.visits, self.missed = 0, 0                       # visits and failed tries since the last success of any tool
+        self.failed = []                                      # the tries that failed since Start, as they were really sent: way, at, xy, dz, turn, moved, code
+        self.careful = False                                  # refused because another tool is too close: the next visit is the careful try
         self.refused_scene = None                             # the tools around it when the arm said no to it
         self.laps = {}                                        # seconds per step
         self.contacts = 0                                     # touched something on the way down: tried once more, then left
         self.other_way = False                                # the other way round was tried (or cannot be planned)
-        self.reason, self.neighbour, self.turn, self.seconds = "", None, None, 0.0
+        self.reason, self.neighbour, self.seconds = "", None, 0.0
+
+    def here(self):
+        """The failed tries that still count: the tool has not clearly moved since."""
+        return [f for f in self.failed if math.dist(f["xy"], self.xy) <= SAME_MM]
+
+
+def _turn_off(a, b):
+    return abs((a - b + 180.0) % 360.0 - 180.0)
+
+
+def _real(p, tool):
+    """What a plan really sends (the place asked for may have been moved: a neighbour, the shape of the tool)."""
+    return {"at": (float(p["x_mm"]), float(p["y_mm"])), "xy": tuple(float(v) for v in tool.xy), "dz": p.get("dz_mm"), "add": p.get("floor_add_mm") or 0, "turn": p.get("rot_deg") or 0, "moved": abs(p.get("moved_along_mm") or 0.0)}
+
+
+def _same_grip(a, b):
+    """The same grasp point and turn? In the robot's frame, or on the tool when it was nudged a little."""
+    on = lambda t: (t["at"][0] - t["xy"][0], t["at"][1] - t["xy"][1])                               # noqa: E731
+    return _turn_off(a["turn"], b["turn"]) <= SAME_TURN_DEG and min(math.dist(a["at"], b["at"]), math.dist(on(a), on(b))) <= SAME_TRY_MM
+
+
+def _same_try(a, b):
+    return a["dz"] == b["dz"] and _same_grip(a, b)
 
 
 def _say(name):
@@ -312,9 +338,9 @@ class AutoMode:
             if self._phase == "done":
                 self._clear()
             for t in self.jobs:                                    # everything gets a new chance
-                t.waiting, t.tried, t.contacts, t.refused_scene, t.grips = False, set(), 0, None, []
-            if self.direction == TO_TRAY and not self.jobs and not self.done:
-                for cls, xy in self.memory.lost():                 # a restart in the middle: these were not found
+                t.waiting, t.failed, t.contacts, t.refused_scene, t.visits, t.missed, t.careful, t.other_way = False, [], 0, None, 0, 0, False, False
+            if not self.jobs and not self.done:
+                for cls, xy in self.memory.lost(self._src()):                 # a restart in the middle: these were not found
                     j = _Tool(cls, np.array(xy, float))
                     j.where, j.reason = "lost", "Lost - look for it"
                     self.jobs = self.jobs + [j]
@@ -421,6 +447,7 @@ class AutoMode:
         while self.arm.busy() and time.monotonic() < end:
             time.sleep(0.05)
         self.arm.forced_direction = None
+        self.arm.raise_next = {}                                   # (a height for Auto's next try is nothing for the next click in Manual)
         if self._t0 is not None:
             self.seconds, self._t0 = self.seconds + self.clock() - self._t0, None
         t, holding = self.current, self.arm.holding()
@@ -611,7 +638,7 @@ class AutoMode:
         lim, f = arm.limits()[0], arm.cam.newest()
         if lim is None or f is None or getattr(f, "flange", None) is None:
             return None
-        z = lim["table_z_mm"] + (TR.area()["floor"] if arm.at_tray() else 0.0)
+        z = lim["table_z_mm"] + (TR.LIES_MM if arm.at_tray() else 0.0)
         return {"lim": dict(lim, table_z_mm=z), "frame": f, "T": arm._true_view(lim, f, f.flange @ lim["T_fc"]), "intr": dict(f.intr), "z": z}
 
     def _table_up(self, g):
@@ -693,7 +720,7 @@ class AutoMode:
             j.cls, j.xy, j.det, j.where = s["class"], s["xy"], s["det"], "there"
         for j in jobs:
             if not known(j) and j.where == "there":
-                j.where, j.reason = "lost", "Not seen %s any more" % ("on the table" if self._src() == "table" else "in the tray")
+                j.where, j.reason = "lost", "Not seen %s any more" % self._where(self._src())
         for s in seen:
             if not taken(s):
                 j = _Tool(s["class"], s["xy"])
@@ -745,19 +772,22 @@ class AutoMode:
         return None if depth is None else PO.height_mm(mask, depth, g["T"], g["intr"], g["z"])
 
     def _choose(self):
-        """The next tool: untried before tried, free before covered, then the order of the slots. None: nobody has a chance left in this round."""
+        """The next tool: untried ones, then the careful try on those that lie too close, then those that failed (the fewest visits first); free before
+        covered, then the order of the slots. None: nobody has a chance left in this round."""
         self._tell("choosing", "Choosing the next tool")
-        order = (self._slots()[0] or {}).get("order", [])
+        order, first = (self._slots()[0] or {}).get("order", []), self._first
+        self._first = None                                         # (once: when it fails too, it waits like the others)
         there, rows = [j for j in self.jobs if j.where == "there"], []
         for j in there:
             if j.waiting:
                 continue
             rank, text = self._cover(j, [o for o in there if o is not j]) if j.det is not None else (4, "The last one left to try")
-            if j.reason:
+            stage = 2 if j.failed else 1 if j.careful or j.reason else 0
+            if stage:
                 text = "Another chance: the other tools were looked at first"
-            if j.cls == self._first:
+            if j.cls == first:
                 text = "Lies close to another one, so it goes first"
-            rows.append(((j.cls != self._first, bool(j.reason), rank, order.index(j.cls) if j.cls in order else 99, len(rows)), text, j))
+            rows.append(((j.cls != first, stage, j.visits if stage else 0, rank, order.index(j.cls) if j.cls in order else 99, len(rows)), text, j))
         if not rows:
             return None
         _key, self.why, tool = min(rows, key=lambda r: r[0])
@@ -833,40 +863,53 @@ class AutoMode:
 
     # ---- one tool
     def _visit(self, tool):
-        """Up to VISIT_TRIES real picks: the usual point, another point, the other way round. True: the tool is at its place."""
+        """Up to VISIT_TRIES real picks. True: the tool is at its place."""
+        tool.visits += 1
         self.current, self._job_t0 = tool, self.clock()
         try:
             if self._room_known(tool.cls):
                 return self._try(tool)
-            tool.reason, tool.neighbour, tool.waiting = NO_ROOM, None, True
+            tool.reason, tool.neighbour, tool.waiting = NO_ROOM[self._dst()], None, True
             return False
         finally:
             if self.current is tool and not self.arm.holding():
                 tool.seconds, self._job_t0, self.current = self._job_seconds(), None, None
 
-    def _ways(self, tool, last, code):
-        """The ways not tried yet on this tool, the best first: after "caught more" / a contact the same grip 2 mm higher, after a slip 1 mm lower (each once);
-        then what worked most often before on this type; what failed at this very place lately comes last. Never the same try again."""
-        usual = GH.for_class(tool.cls)
-        blade = BG.is_blade_tool(tool.cls)
-        grip, all_ways = ("blade", BLADE) if blade else (None, VARIANTS)
+    def _ways(self, tool, later=()):
+        """The ways to try now, the best first: (mm along the tool - percent on the blades -, the other way round, mm above the usual height). First what worked
+        most often for this type; what failed at this very place lately comes last. After a miss / a slip: 1 mm lower and another point (at the lowest
+        height only another point or the other way round), never higher again. After "caught more" / a contact: the same grip higher, then another one there.
+        later: ways whose real point was the last one again."""
+        usual, blade = GH.for_class(tool.cls), BG.is_blade_tool(tool.cls)
+        step, grip = (BLADE_SHIFT, "blade") if blade else (SHIFT_MM, SG.GRIP if SG.is_stick(tool.cls) else None)
+        step = -step if tool.cls == "stick" else step                # (towards its thick end first: towards the thin one it slipped, 30 Dec 2026)
+        points, high = (0.0, step, -step), GH.raise_for(tool.cls)
+        low = GH.MIN_MM - usual - ((tool.failed[-1].get("add") or 0) if tool.failed else 0)      # (add: plan() puts what the tray's cloth is higher there on top)
         worked, failed = self.memory.worked(tool.cls, usual, grip), self.memory.failed_here(tool.cls, tool.xy, usual, grip)
-        learnt = [] if blade else [w for w, n in worked.items() if n >= 2 and w not in VARIANTS]                # (another height that worked twice)
-        left = [w for w in list(all_ways) + learnt if w not in tool.tried and usual + w[2] >= GH.MIN_MM]
-        first = None
-        if last is not None and code in ("caught_more", "contact") and not any(w[2] > 0 for w in tool.tried):
-            first = (last[0], last[1], GH.raise_for(tool.cls))
-            left += [first] if first not in left else []
-        elif last is not None and code == "slipped" and not blade and not any(w[2] < 0 for w in tool.tried):
-            first = (last[0], last[1], -GH.LOWER_MM)
-        count = lambda w: worked.get(w, 0) if w in all_ways[:1] or worked.get(w, 0) >= 2 else 0                     # noqa: E731  (once may be luck)
-        return sorted(left, key=lambda w: (w != first, w in failed, -count(w), all_ways.index(w) if w in all_ways else 99))
+        count = lambda w: worked.get(w, 0) if w == (0.0, False, 0) or worked.get(w, 0) >= 2 else 0                  # noqa: E731  (once may be luck)
+        here = tool.here()
+        tried = {f["way"] for f in here if f["moved"] <= SAME_TRY_MM}
+        if not here:
+            ways = [(p, o, u) for u in dict.fromkeys((0, max(low, -GH.LOWER_MM), high)) for o in (False, True) for p in points]
+            ways += [] if blade else [w for w, n in worked.items() if n >= 2 and w not in ways and w[2] >= low]      # (another height that worked twice)
+            fell = tool.failed[-1] if tool.failed and tool.failed[-1]["code"] in ("miss", "slipped") else None      # it slipped and lies somewhere else now: lower all the same
+            deep = None if fell is None else max(low, fell["way"][2] - GH.LOWER_MM)
+            return sorted(ways, key=lambda w: (fell is not None and w[2] != deep, w in later, fell is not None and w[:2] == fell["way"][:2], w in failed, -count(w), ways.index(w)))
+        last = here[-1]
+        up, raised = last["way"][2], last["code"] in ("caught_more", "contact")
+        target = max(up, high) if raised else max(low, up - GH.LOWER_MM)
+        turn = True if len(here) >= VISIT_TRIES and not tool.other_way else last["way"][1]                         # (the second visit begins the other way round)
+        ways = [(p, o, u) for u in ([target] if raised else range(target, low - 1, -1)) for o in (False, True) for p in points]
+        same = lambda w: w[:2] == last["way"][:2]                                                                    # noqa: E731
+        key = (lambda w: (not same(w),)) if target > up else (lambda w: (w[1] != turn, same(w)))
+        return sorted((w for w in ways if w not in tried), key=lambda w: (target - w[2], w in later) + key(w) + (w in failed, -count(w), ways.index(w)))
 
     def _try(self, tool):
-        chosen, real, looked, told, last, code, refused, careful = self.why, 0, True, None, None, "", set(), False
+        chosen, real, looked, told, refused, later = self.why, 0, True, None, set(), set()
+        careful, tool.careful = tool.careful, False
         unseen = 0
         while real < VISIT_TRIES and self._picks < MAX_PICKS:
-            way = next((w for w in self._ways(tool, last, code) if w not in refused), None)
+            way = next((w for w in self._ways(tool, later) if w not in refused), None)
             if way is None:
                 break
             shift, other, up = way
@@ -882,39 +925,37 @@ class AutoMode:
                     break
                 continue
             at = self._pixel_on(tool.det, [j.det for j in self.jobs if j.det is not None])
-            kw = {"dz_mm": GH.for_class(tool.cls) + up}
-            blade = BG.is_blade_tool(tool.cls)
-            if shift and blade:
+            kw, here = {"dz_mm": GH.for_class(tool.cls) + up}, tool.here()
+            if shift and BG.is_blade_tool(tool.cls):
                 kw["blade_at"] = BG.START + shift / 100.0
             elif shift:
                 kw["shift_mm"] = shift
             if careful:
                 kw["careful"] = True
             if other:
-                if tool.turn is None:                              # (what the usual way would be: only planned, not sent)
+                turn = next((f["turn"] for f in reversed(here) if not f["way"][1]), None)
+                if turn is None:                                   # (what the usual way would be: only planned, not sent)
                     usual, no = self._plan(*at, tool.cls, **({"careful": True} if careful else {}))
                     if usual is None:
                         told = told or no
                         refused.add(way)
                         continue
-                    tool.turn = usual.get("rot_deg") or 0
-                kw["avoid"] = [tool.turn]
+                    turn = usual.get("rot_deg") or 0
+                kw["avoid"] = [turn]
             self._tell("picking", "Picking the %s" % _say(tool.cls), "Close to another one: trying carefully, with less room" if careful else
-                       chosen if not tool.tried and way == VARIANTS[0] else
-                       "Try %d: %s" % (tool.tries + 1, _way_text(way)) if tool.tried else chosen + ". It worked best this way before: " + _way_text(way))
+                       "Try %d: %s" % (tool.tries + 1, _way_text(way)) if here else
+                       chosen if way == (0.0, False, 0) else chosen + ". It worked best this way before: " + _way_text(way))
             p, no = self._plan(*at, tool.cls, **kw)
             self._lap("plan")
             tool.other_way = tool.other_way or other
             if p is None and no["neighbour"]:                      # another tool is in the way, whatever way round: no second plan on this picture
                 told = no
-                if careful:
-                    break
-                near = next((j for j in self.jobs if j.cls == no["neighbour"] and j is not tool and j.where == "there" and not j.waiting and not j.reason), None)
-                if near is not None and not self._same_scene(near):
-                    self._first = near.cls                         # take that one first
-                    break
-                careful = True
-                continue
+                if not careful:                                    # the others first, then the careful try on this one
+                    tool.careful = True
+                    near = next((j for j in self.jobs if j.cls == no["neighbour"] and j is not tool and j.where == "there" and not j.waiting and not j.reason), None)
+                    if near is not None and not self._same_scene(near):
+                        self._first = near.cls                     # take that one first
+                break
             if p is None:
                 told = told or no
                 refused.add(way)
@@ -924,10 +965,16 @@ class AutoMode:
                         break
                     refused.discard(way)
                 continue
-            grip = (p.get("blade") or {}).get("frac")
-            if grip is not None and any(abs(grip - f) < SAME_FRAC and (o, u) == (other, up) for f, o, u in tool.grips):
-                self.arm.cancel()                                  # the same place as a try that failed
+            sent = dict(_real(p, tool), way=way)
+            if any(_same_try(sent, f) for f in here):              # whatever was asked for: this very command failed already
+                self.arm.cancel()
                 refused.add(way)
+                continue
+            again = _same_grip(sent, here[-1]) and here[-1]["code"] in ("miss", "slipped") if here else any(
+                _same_try(sent, f) for f in self.memory.failed_tries(tool.cls, tool.xy))
+            if again and way not in later:                         # the fingers would come down on the same point again: the other ways first
+                self.arm.cancel()
+                later.add(way)
                 continue
             if not self._confirm(p, self._gate):
                 refused.add(way)
@@ -940,34 +987,33 @@ class AutoMode:
             self._lap("pick and carry")
             got = self.arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
             code, after = got.get("code") or ("ok" if got["ok"] else "robot_error"), None
-            self._event("pick", cls=tool.cls, shift_mm=shift, other_way=other, higher_mm=up, careful=careful, code=code, turn=p.get("rot_deg"))
+            self._event("pick", cls=tool.cls, shift_mm=shift, other_way=other, higher_mm=up, careful=careful, code=code, turn=p.get("rot_deg"),
+                        x_mm=p["x_mm"], y_mm=p["y_mm"], dz_mm=p.get("dz_mm"), moved_along_mm=p.get("moved_along_mm"))
             try:
                 if code == "ok":
                     code = "not finished"
-                    code = self._put(tool)                         # "ok", "slipped" (noticed before it went down), or "back": no room, it lies on the table again
+                    code = self._put(tool)                         # "ok", "slipped" (noticed before it went down), or "back": no room, it lies where it came from
                     if code in ("ok", "back"):
-                        after = {"where": "in the tray" if self._dst() == "tray" and code == "ok" else "on the table"}
+                        after = {"where": self._where(self._dst() if code == "ok" else self._src())}
                         return code == "ok"
                 if code not in FAILED:
                     raise self._bad(got)
                 if self.arm.holding():
                     raise _End("stopped", "Not clear what the gripper holds.", P.BAD)
                 real += 1
-                last = way
-                tool.tries += 1
-                tool.tried.add(way)
-                if grip is not None:
-                    tool.grips.append((grip, other, up))
-                if not other:
-                    tool.turn = p.get("rot_deg") or 0
+                tool.tries, tool.missed = tool.tries + 1, tool.missed + 1
+                tool.failed.append(dict(sent, code=code))
+                refused, later = set(), set()                      # (the tool may lie a little differently now)
                 tool.reason, tool.neighbour = "%s (%s)" % (FAILED[code], "1 try" if tool.tries == 1 else "%d tries" % tool.tries), None
                 if code == "contact":                              # it stands 20 mm above the spot, empty: back first
                     tool.contacts += 1
                     self._go_home()
                 after = self._after(tool, before, code)
             finally:
-                self.memory.add(tool=tool.cls, before=before, angle_deg=(p.get("orient") or {}).get("tool_deg"), turn_deg=p.get("rot_deg"), height_mm=p.get("dz_mm"),
-                                grasp_mm=[p["x_mm"], p["y_mm"]], way=list(way), result=code, after=after, **({"grip": "blade", "at": grip} if grip is not None else {}))
+                grip = (p.get("blade") or {}).get("frac")
+                self.memory.add(tool=tool.cls, before=before, angle_deg=(p.get("orient") or {}).get("tool_deg"), turn_deg=p.get("rot_deg"), height_mm=None if p.get("dz_mm") is None else p["dz_mm"] - (p.get("floor_add_mm") or 0), floor_add_mm=p.get("floor_add_mm") or 0,
+                                grasp_mm=[p["x_mm"], p["y_mm"]], way=list(way), moved_mm=p.get("moved_along_mm"), result=code, after=after,
+                                **{"from": self._src()}, **({"grip": "blade", "at": grip} if grip is not None else {"grip": SG.GRIP} if p.get("stick") else {}))
             if tool.where != "there" or tool not in self.jobs:
                 return False
             if tool.contacts > 1:                                  # once more was enough: this tool is left for the person
@@ -977,8 +1023,15 @@ class AutoMode:
             told = told or {"sentence": tool.reason or "Every way was tried", "neighbour": None}
             tool.reason, tool.neighbour = told["sentence"], told["neighbour"]
             tool.refused_scene = self._scene(tool)
-        tool.waiting = real == 0 or tool.other_way                 # (never given up before the other way round had its turn; it is reached on the second visit)
+        else:
+            tool.careful = tool.careful or careful                 # (still too close for the normal room: careful again next time)
+        # never given up before its careful try and the other way round had their turn
+        tool.waiting = tool.visits >= MAX_VISITS or (not tool.careful if real == 0 else tool.other_way and tool.missed >= 2 * VISIT_TRIES)
         return False
+
+    @staticmethod
+    def _where(place):
+        return "in the tray" if place == "tray" else "on the table"
 
     def _prepare(self, tool):
         """While the arm carries the tool: where it will go. Confirmed at TRAY with a fresh picture."""
@@ -1008,7 +1061,7 @@ class AutoMode:
             if code == "slipped":                                  # it was in the air: perhaps it fell where it was going
                 seen = self._look_over_there()
                 if any(s["class"] == tool.cls for s in seen or []):
-                    there = "in the tray" if self._dst() == "tray" else "on the table"
+                    there = self._where(self._dst())
                     out = {"where": there}
                     self._finish_tool(tool, "it slipped and lies %s, but not in its place" % there)
                 self._go_source()
@@ -1038,104 +1091,137 @@ class AutoMode:
         self.done = self.done + [{"class": tool.cls, "name": _say(tool.cls), "seconds": round(seconds, 1), "note": note}]
         self.jobs = [j for j in self.jobs if j is not tool]
         for j in self.jobs:
-            j.waiting = j.contacts > 1                             # things have changed: everybody gets a new chance
+            j.waiting, j.visits, j.missed = j.contacts > 1, 0, 0      # things have changed: everybody gets a new chance
         self._first = None
         self._event("tool_done", cls=tool.cls, seconds=round(seconds, 1), steps=dict(tool.laps), note=note)
 
     # ---- putting it down
     def _put(self, tool):
         """Holding: into its slot (or the nearest free spot). The gripper held it on arrival, the robot put it down and the gripper is open = it is done,
-        whether the model sees it there or not. -> "ok", "slipped" or "back" (no room anywhere: it lies on the table again)."""
-        arm, tray = self.arm, self._dst() == "tray"
-        where = "in the tray" if tray else "on the table"
+        whether the model sees it there or not. It touched something and still holds the tool: ONE more try at another free spot.
+        -> "ok", "slipped" or "back" (no room anywhere: it lies where it came from again)."""
+        arm, tray, touched = self.arm, self._dst() == "tray", []
         if not arm.holding() or arm.held_name != tool.cls:
             raise _End("stopped", "Not clear what the gripper holds.", P.BAD)
-        self._reached(arm.at_tray if tray else self._at_home, "The arm is not where the tool goes down - check it.")
-        self._tell("placing", "Looking for a place for the %s" % _say(tool.cls))
-        end = time.monotonic() + PATIENCE_S
-        while self._look_destination(1) is None:
-            if time.monotonic() > end:
-                raise _End("stopped", "No picture of the %s for a minute." % self._dst(), P.BAD)
-        self._lap("look at the %s" % self._dst())
-        p, note, at, tried = None, "", None, 0
-        for at, note in self._places(tool.cls, tray):
-            self._check()
-            px = arm.slot_pixel(at) if tray else self._pixel_of(at)
-            if px is None:
-                continue
-            got, no = self._plan(*px, tool.cls)
-            tried += 1
-            if got is not None:
-                before = self._color()
-                if self._confirm(got, self._check):
-                    p = got
-                    break
-            self.log("auto: no put-down at %s: %s" % (np.round(at), no))
-            if tried >= SPOTS + LOOKS:
+        while True:
+            self._reached(arm.at_tray if tray else self._at_home, "The arm is not where the tool goes down - check it.")
+            self._tell("placing", "Looking for %s for the %s" % ("another place" if touched else "a place", _say(tool.cls)))
+            end = time.monotonic() + PATIENCE_S
+            while self._look_destination(1) is None:
+                if time.monotonic() > end:
+                    raise _End("stopped", "No picture of the %s for a minute." % self._dst(), P.BAD)
+            self._lap("look at the %s" % self._dst())
+            p, note, at, before = self._lay(tool, self._places(tool.cls, tray, touched), tray)
+            if p is None and not touched:
+                return self._put_back(tool)
+            if p is None:
+                raise _End("stopped", "Touched something while putting the %s down, and there is no other free spot." % _say(tool.cls), P.BAD)
+            self._lap("plan the put-down")
+            self._tell("placing", "Putting the %s %s" % (_say(tool.cls), "in its place" if note == "own slot" else "in a free spot"))
+            shape = None if tray else self._held_shapes(self._table_up(self._geometry()))
+            self._idle(self._think_ahead)
+            self._lap("put down")
+            got = arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
+            code = got.get("code") or ("ok" if got["ok"] else "robot_error")
+            self._event("place", cls=tool.cls, code=code, note=note, x_mm=p["x_mm"], y_mm=p["y_mm"])
+            if code != "place_contact" or not arm.holding():
                 break
-        if p is None and tray:
-            return self._put_back(tool)
-        if p is None:
-            raise _End("stopped", "No free place %s for the %s." % (where, _say(tool.cls)), P.WARN)
-        self._lap("plan the put-down")
-        self._tell("placing", "Putting the %s %s" % (_say(tool.cls), "in its place" if note == "own slot" else "in a free spot"))
-        self._idle(self._think_ahead)
-        self._lap("put down")
-        got = arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
-        code = got.get("code") or ("ok" if got["ok"] else "robot_error")
-        self._event("place", cls=tool.cls, code=code, note=note, x_mm=p["x_mm"], y_mm=p["y_mm"])
-        if code == "slipped" and not arm.holding():               # read again before going down: the fingers were empty
+            self._touched_down(tool, touched, at)
+        if code == "slipped" and not arm.holding():               # read again before going down, or lost at a contact: the fingers were empty
             return "slipped"
         if arm.holding() or code not in ("ok", "not_seen", "no_picture", "table_check"):
             raise self._bad(got)
-        pos = arm.grip_now() if tray else None
+        pos = arm.grip_now()
         if pos is not None and pos > (p.get("g") or 0) + OPEN_MORE:
             raise _End("stopped", "The gripper did not open over the %s." % _say(tool.cls), P.BAD)
         if "Not sure where the handles" in (p.get("cut_note") or ""):
             note += " - check which way the handles lie"
-        if tray:
-            slot = self._slots()[0]["slots"].get(tool.cls)
-            if slot is not None:
-                self._placed.append((tool.cls, np.array(moved_slot(slot, at)["outline_mm"], float), np.array(at, float)))
-                arm.known_in_tray = [(c, o) for c, o, _xy in self._placed]
-            if code != "ok":
-                self._keep_missed(tool.cls, p, at)
-                if not self._changed(before, self._color(), (p.get("draw") or {}).get("held")):
-                    note += " - not confirmed by camera"
-        elif code != "ok":
+        slot = self._slots()[0]["slots"].get(tool.cls)
+        if tray and slot is not None:                              # its place stays taken, seen or not
+            self._placed.append((tool.cls, np.array(moved_slot(slot, at)["outline_mm"], float), np.array(at, float)))
+            arm.known_in_tray = [(c, o) for c, o, _xy in self._placed]
+        elif not tray:
+            hull = cv2.convexHull(np.float32(np.concatenate(shape))).reshape(-1, 2) + np.array(at, float)
+            self._placed.append((tool.cls, hull, (hull.min(0) + hull.max(0)) / 2.0))
+        if tray and code != "ok":
+            self._keep_missed(tool.cls, p, at)
+        if code != "ok" and not (tray and self._changed(before, self._color(), (p.get("draw") or {}).get("held"))):      # (after a put-down on the table the arm looks elsewhere)
             note += " - not confirmed by camera"
         self._finish_tool(tool, note)
         return "ok"
 
-    def _places(self, cls, tray):
+    def _lay(self, tool, places, tray):
+        """The first of these places that plan() allows, and the put-down there is started. -> (plan or None, note, place, the picture before)."""
+        tried = 0
+        for at, note in places:
+            self._check()
+            px = self.arm.slot_pixel(at) if tray else self._pixel_of(at)
+            if px is None:
+                continue
+            p, no = self._plan(*px, tool.cls)
+            tried += 1
+            before = self._color()
+            if p is not None and self._confirm(p, self._check):
+                return p, note, at, before
+            self.log("auto: no put-down at %s: %s" % (np.round(at), no))
+            if tried >= SPOTS + LOOKS:
+                break
+        return None, "", None, None
+
+    def _touched_down(self, tool, touched, at):
+        """The put-down touched something, the tool is still held, the arm is back where it looked from. The second time it is over."""
+        touched.append(at)
+        self._prepared = None
+        if len(touched) > 1:
+            raise _End("stopped", "Touched something twice while putting the %s down." % _say(tool.cls), P.BAD)
+
+    @staticmethod
+    def _away(xy, touched):
+        return all(math.dist(xy, t) >= AWAY_MM for t in touched)
+
+    def _places(self, cls, tray, touched=()):
         if self._prepared:                                         # thought out on the way here; plan() looks at it with the fresh picture
             yield self._prepared
-        yield from self._tray_places(cls) if tray else self._table_places(cls)
+        yield from self._tray_places(cls, touched) if tray else self._table_places(cls, touched)
 
     def _put_back(self, tool):
-        """No room in the tray after all: back onto the table, and on with the others."""
+        """No room where it should go after all: back to where it came from, and on with the others."""
+        src, dst, touched = self._src(), self._dst(), []
         self._event("no_room", cls=tool.cls)
-        self._go_home()
-        self._tell("placing", "No room in the tray: putting the %s back" % _say(tool.cls))
-        keep, seen = self._to_seen, None
-        end = time.monotonic() + PATIENCE_S
-        while seen is None and time.monotonic() < end:
-            seen = self._look(1)
-        self._to_seen = [(s["class"], s["outline"]) for s in seen or []]
+        self._go_tray() if src == "tray" else self._go_home()
+        self._tell("placing", "No room %s: putting the %s back" % (self._where(dst), _say(tool.cls)))
+        keep = self._to_seen
         try:
-            for at, _note in self._table_places(tool.cls):
-                self._check()
-                p, _no = self._plan(*self._pixel_of(at), tool.cls)
-                if p is not None and self._confirm(p, self._check):
-                    self._idle()
-                    got = self.arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
-                    if self.arm.holding() or got.get("code") not in ("ok", "not_seen", "no_picture", "table_check", "slipped"):
-                        raise self._bad(got)
-                    tool.xy, tool.reason, tool.neighbour, tool.waiting = np.array(at, float), NO_ROOM, None, True
-                    return "back"
+            while True:
+                seen, end = None, time.monotonic() + PATIENCE_S
+                while seen is None and time.monotonic() < end:
+                    seen = self._look(1)
+                self._to_seen = [(s["class"], s["outline"]) for s in seen or []]
+                p, _note, at, _before = self._lay(tool, self._back_places(tool.cls, src, touched), src == "tray")
+                if p is None:
+                    raise _End("stopped", "No free place anywhere for the %s." % _say(tool.cls), P.WARN)
+                self._idle()
+                got = self.arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
+                if got.get("code") != "place_contact" or not self.arm.holding():
+                    break
+                self._touched_down(tool, touched, at)
+            if self.arm.holding() or got.get("code") not in ("ok", "not_seen", "no_picture", "table_check", "slipped"):
+                raise self._bad(got)
+            tool.xy, tool.reason, tool.neighbour, tool.waiting = np.array(at, float), NO_ROOM[dst], None, True
+            return "back"
         finally:
             self._to_seen = keep
-        raise _End("stopped", "No free place anywhere for the %s." % _say(tool.cls), P.WARN)
+
+    def _back_places(self, cls, src, touched):
+        if src == "table":
+            yield from self._table_places(cls, touched)
+        elif cls in self._slots()[0]["slots"]:
+            slot = self._slots()[0]["slots"][cls]
+            own = (slot["x_mm"], slot["y_mm"])
+            if self._away(own, touched) and self._own_free(cls, self._to_seen):
+                yield own, "own slot"
+            for xy in self._tray_spots(cls, self._to_seen, touched):
+                yield xy, "free spot"
 
     def _think_ahead(self):
         """While the arm puts this one down: which tool comes next, from the last look at the table."""
@@ -1176,21 +1262,21 @@ class AutoMode:
         slot = self._slots()[0]["slots"][cls]
         return _Floor([o for _c, o in seen]).room(needs_of(slot, self._tray_up()) + [slot["x_mm"], slot["y_mm"]]) >= mm
 
-    def _tray_places(self, cls):
+    def _tray_places(self, cls, touched=()):
         """((x, y), note): its own slot first (a few fresh pictures when it looks free), then the free spots, the nearest first."""
         slot = self._slots()[0]["slots"].get(cls)
         if slot is None:
             return
         for _ in range(LOOKS):
-            if not self._own_free(cls, self._to_seen, -3.0):       # clearly taken, seen or known from before (a neighbour a little off: plan() decides)
+            if not self._away((slot["x_mm"], slot["y_mm"]), touched) or not self._own_free(cls, self._to_seen, -3.0):       # clearly taken, seen or known from before (a neighbour a little off: plan() decides)
                 break
             yield (slot["x_mm"], slot["y_mm"]), "own slot"
             if not self._own_free(cls, self._to_seen) or self._look_destination(1) is None:
                 break
-        for xy in self._tray_spots(cls, self._to_seen):
-            yield xy, "nearest free spot (its slot was taken)"
+        for xy in self._tray_spots(cls, self._to_seen, touched):
+            yield xy, "nearest free spot (%s)" % ("it touched something at the first one" if touched else "its slot was taken")
 
-    def _tray_spots(self, cls, seen):
+    def _tray_spots(self, cls, seen, touched=()):
         """Free middles for a straight tool, the nearest to its slot first; spots that leave the slots of the tools still to come free go before the others."""
         slots, a = self._slots()[0]["slots"], TR.area()
         need, home = needs_of(slots[cls], self._tray_up()), np.array([slots[cls]["x_mm"], slots[cls]["y_mm"]])
@@ -1200,7 +1286,7 @@ class AutoMode:
         for x in np.arange(lo[0], hi[0], GRID_MM):
             for y in np.arange(lo[1], hi[1], GRID_MM):
                 p = need + [x, y]
-                if (p.min(0) < lo).any() or (p.max(0) > hi).any():
+                if (p.min(0) < lo).any() or (p.max(0) > hi).any() or not self._away((x, y), touched):
                     continue
                 room = there.room(p)
                 if room >= 3.0:
@@ -1223,7 +1309,7 @@ class AutoMode:
         u, v = G.pixel_of([xy[0], xy[1], g["z"]], g["T"], g["intr"])
         return float(u), float(v)
 
-    def _table_places(self, cls):
+    def _table_places(self, cls, touched=()):
         """((x, y) of the grasp point, note): where the held tool lies straight, off the tray, in the camera's view and with room to be picked up
         again. They fill the table from one side, so that all six fit. Only a proposal: plan() has the last word."""
         g = self._geometry()
@@ -1243,7 +1329,7 @@ class AutoMode:
         for x in np.arange(box["x_lo"] + 5.0, box["x_hi"] - 4.0, GRID_MM):
             for y in np.arange(box["y_lo"] + 5.0, box["y_hi"] - 4.0, GRID_MM):
                 at = np.array([x, y])
-                if not self._on_table(at) or tray.room(body + at) < 20.0 or tray.room(hand + at) < 32.0:
+                if not self._on_table(at) or not self._away(at, touched) or tray.room(body + at) < 20.0 or tray.room(hand + at) < 32.0:
                     continue
                 if zone and TZ.clear_of([hull + at, hand + at], at, far, zone, self.arm.tcp_err_mm)[0]:
                     continue                                       # the table's edge, the metal part beside it: plan() would refuse
@@ -1256,7 +1342,7 @@ class AutoMode:
                 tight = a < 14.0                                   # (14: the fingers beside it, when it or its neighbour is taken again)
                 rows.append((tight, round(float(at @ n) / GRID_MM), -float(at @ d), (float(x), float(y))))
         for r in sorted(rows)[:SPOTS]:
-            yield r[3], "free spot"
+            yield r[3], "free spot (it touched something at the first one)" if touched else "free spot"
 
     # ---- the whole run
     def _loop(self):
@@ -1297,7 +1383,9 @@ class AutoMode:
         if self._picks >= MAX_PICKS:
             raise _End("paused", "Tried %d times - look at the tools, then press Start" % self._picks, P.WARN)
         for j in there:
-            if self._same_scene(j):
+            if not self._same_scene(j):
+                j.careful = j.careful and bool(j.failed)           # things have moved: the normal way first
+            elif not j.careful:
                 j.waiting = True                                   # nothing around it has moved since the arm said no
         tool = self._choose()
         if tool is None:
@@ -1310,7 +1398,7 @@ class AutoMode:
         self._visit(tool)
 
     def _finished(self):
-        where = "in the tray" if self._dst() == "tray" else "on the table"
+        where = self._where(self._dst())
         done, total = len(self.done) + len(self.already), self._total()
         have = {d["class"] for d in self.done} | set(self.already) | {j.cls for j in self.jobs}
         out = [c for c in dict.fromkeys(self._outside) if c not in have]
@@ -1323,13 +1411,13 @@ class AutoMode:
 
     def _stuck(self):
         n = len(self.done) + len(self.already)
-        return ("%d of %d %s. " % (n, self._total(), "in the tray" if self._dst() == "tray" else "on the table") if n else "") + self._stuck_why()
+        return ("%d of %d %s. " % (n, self._total(), self._where(self._dst())) if n else "") + self._stuck_why()
 
     def _stuck_why(self):
         """A whole round brought nothing: which tools, why, and what to do."""
-        full = [j.cls for j in self.jobs if j.where == "there" and j.reason == NO_ROOM]
+        full = [j.cls for j in self.jobs if j.where == "there" and j.reason == NO_ROOM[self._dst()]]
         if full and len(full) == sum(j.where == "there" for j in self.jobs):
-            return "No room in the tray for the %s - make room there and press Start" % _list(full)
+            return "No room %s for the %s - make room there and press Start" % (self._where(self._dst()), _list(full))
         pairs, said, others = [], set(), []
         lost = [j for j in self.jobs if j.where == "lost"]
         look = ". The %s: %s" % (_list([j.cls for j in lost]), "lost - look for it" if len(lost) == 1 else "lost - look for them") if lost else ""

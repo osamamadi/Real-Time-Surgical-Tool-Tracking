@@ -44,7 +44,7 @@ class Lab(Base):
     def pixel(self, x, y):
         """Where the point (x, y) on the tray floor is in the picture."""
         T = self.cam.flange() @ self.arm.limits()[0]["T_fc"]
-        u, v = G.pixel_of([x, y, self.arm.limits()[0]["table_z_mm"] + AREA["floor"]], T, INTR)
+        u, v = G.pixel_of([x, y, self.arm.limits()[0]["table_z_mm"] + tray.LIES_MM], T, INTR)
         return float(u), float(v)
 
     def click(self, x, y, turn=0):

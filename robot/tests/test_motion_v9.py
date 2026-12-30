@@ -24,7 +24,7 @@ REF = [2.1774, 2.2573, -0.0857]
 CAPTURE_TCP = [-0.19949, 0.17132, 0.26575, 2.17739, 2.2573, -0.0857]
 CAP_Q = [-1.26676, -1.617394, 0.726052, -0.650314, -1.518608, 4.981518]
 V9 = os.path.join(REPO, "robot", "versions", "v9")
-if os.environ.get("STOP_TEST_VERSION") in ("v13", "v14"):                # test_stop_v10 on v13: the fake arm stands at the new HOME, turned as its REF
+if os.path.basename(os.environ.get("STOP_TEST_VERSION", "")) in ("v13", "v14", "v15"):                # test_stop_v10 on v13: the fake arm stands at the new HOME, turned as its REF
     from robot.tools.make_home import HOME_TURN_DEG, turn_pose, turned_rotvec
     REF, CAPTURE_TCP = turned_rotvec(REF), turn_pose(CAPTURE_TCP)
     CAP_Q = [CAP_Q[0] + math.radians(HOME_TURN_DEG)] + CAP_Q[1:]

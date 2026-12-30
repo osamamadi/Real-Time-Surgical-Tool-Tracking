@@ -98,12 +98,21 @@ class WorldGripper(FakeGripper):
         self.tip_err_m = (0.0, 0.0)
         self.slips = []                              # per good pick: None or ("lift" | "carry", None = falls under the hand | (x, y) world mm | "gone")
         self._slip = None
+        self.real_floor_mm = None                    # how high the tray's floor REALLY is above the table (None: heights do not matter, as before)
         self.surprises = []                          # what the next closings do instead: "miss", "caught_more" or "" (as usual)
         self.jaw_deg = math.degrees(math.atan2(*G.jaw_direction(REF, "x")[1::-1]))                           # the closing line at REF (base frame): a round box is pushed to the middle of the fingers along it
 
     def jaw(self):
         tcp = list(self.robot.tcp)
         return np.array(tcp[:2]) * 1000.0 + (_rz2(turn_of(tcp)) @ np.array(self.tip_err_m)) * 1000.0
+
+    def reaches(self, tool, tip_mm):
+        """Do the fingertips, tip_mm above the table, close beside this tool or above it? Thin tools are 4 mm thick, the round box is tall."""
+        if self.real_floor_mm is None:
+            return True
+        x, y = tool.xy
+        floor = self.real_floor_mm if -445.0 < x < -120.0 and -245.0 < y < 30.0 else 0.0
+        return tip_mm - floor <= (30.0 if tool.cls in ROUND else tool.thick)
 
     def follow(self):
         """Called while the arm moves: does the held tool slip out here? The fingers then close all the way."""
@@ -130,13 +139,14 @@ class WorldGripper(FakeGripper):
         words = line.split()
         v = {words[i]: int(words[i + 1]) for i in range(1, len(words), 2)}
         if self.camera is not None and v.get("POS") == 255:
-            jaw, low = self.jaw(), self.robot.tcp[2] * 1000.0 < self.table_z + 45.0
+            jaw, tip = self.jaw(), self.robot.tcp[2] * 1000.0 - self.table_z
+            low = tip < 45.0
             best = None
             for t in self.camera.tools:
                 a, b = t.base(0.0), t.base(F_length(t.cls))
                 k = max(0.0, min(1.0, float((jaw - a) @ (b - a) / max(1e-9, float((b - a) @ (b - a))))))
                 d = float(np.linalg.norm(jaw - (a + k * (b - a))))
-                if low and d < 14.0 and (best is None or d < best[0]):
+                if low and d < 14.0 and self.reaches(t, tip) and (best is None or d < best[0]):
                     best = (d, t)
             surprise = self.surprises.pop(0) if self.surprises and low else ""
             if best is None or surprise == "miss":
@@ -172,7 +182,7 @@ class KinematicRobot(Rig):
         """at_capture_joints: stand at exactly CAP_Q (the TCP is then where the nominal kinematics put it, about 1 mm from start_tcp).
         back: W3_BACK as v12 ships it, and the arm stands there too (wrist 3 one turn less)."""
         super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port, version=version, back=back)
-        self.by_width = version in ("v12", "v13", "v14")
+        self.by_width = version not in ("v9", "v10", "v11")
         self._klock = threading.RLock()
         self.gripper = WorldGripper(self)
         if at_capture_joints:
@@ -499,6 +509,7 @@ class SceneCamera:
     def __init__(self, robot, true_T_fc, intr, table_z, tools):
         self.robot, self.T_fc, self.intr, self.table_z, self.tools = robot, true_T_fc, dict(intr), table_z, tools
         self.seq, self._cache = 0, (None, None)
+        self.cloth = None                            # (the tray's 4 corners in the world, mm; how high its cloth lies above the table, mm): only in the depth picture
 
     def T(self, tcp=None):
         return V.flange_matrix(list(self.robot.tcp if tcp is None else tcp), list(self.robot.offset) + [0.0, 0.0, 0.0]) @ self.T_fc
@@ -506,7 +517,12 @@ class SceneCamera:
     def look(self):
         key = (tuple(round(v, 4) for v in self.robot.tcp), tuple((t.cls, t.xy, t.deg) for t in self.tools))
         if self._cache[0] != key:
-            self._cache = (key, render(self.tools, self.T(), self.intr, self.table_z))
+            color, depth, out = render(self.tools, self.T(), self.intr, self.table_z)
+            if self.cloth is not None:
+                T, m = self.T(), np.zeros(depth.shape, np.uint8)
+                cv2.fillPoly(m, [np.int32([np.round(G.pixel_of([p[0], p[1], self.table_z], T, self.intr)) for p in self.cloth[0]])], 1)
+                depth = np.where((m > 0) & (depth > 0), depth - int(round(self.cloth[1])), depth).astype(np.uint16)
+            self._cache = (key, (color, depth, out))
         return self._cache[1]
 
     def detections(self):

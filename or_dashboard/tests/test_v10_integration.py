@@ -216,7 +216,7 @@ class AnyPose(Lab):
 
 class FullCycle(Lab):
     def test_pick_turned_put_down_from_the_turned_view_next_pick_and_home(self):
-        a, b = scissors(), tweezers()
+        a, b = scissors(), tweezers(at=(-220.0, 80.0))                                        # (at x -260 the scissors would be laid 0.2 mm beside them: refused)
         self.lab([a, b], rotate_pc=True, rotate_robot=True, jaw_axis="x")
         p = self.click_tool(a)
         rot = p["orient"]["rot_deg"]

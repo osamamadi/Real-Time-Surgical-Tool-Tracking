@@ -1,6 +1,7 @@
 """auto_memory.py - what Auto tried and how it went, one line per try in data/app/auto_memory.jsonl (no database). It survives Pause and a restart.
 
-A line: tool, before (where it lay), angle_deg, turn_deg, height_mm, grasp_mm, way = [mm along the tool, other way round, mm higher], result, after
+A line: tool, before (where it lay), angle_deg, turn_deg, height_mm, grasp_mm, way = [mm along the tool, other way round, mm higher] as it was ASKED for,
+moved_mm = how far from there the fingers really went (a neighbour), from ("table" | "tray", missing in old lines), result, after
 ({"where": "same place" | "moved" | "in the tray" | "on the table" | "not seen anywhere", "xy_mm"}). {"end": phase} closes a run.
 A missing, bad or unwritable file only means: nothing remembered. It never raises.
 """
@@ -13,6 +14,7 @@ from collections import deque
 KEEP = 3000                  # the newest lines that are read
 SAME_MM = 20.0
 RECENT_S = 3600.0
+MOVED_MM = 5.0               # moved further than this: the line says nothing about the way that was asked for
 
 
 class Memory:
@@ -63,31 +65,46 @@ class Memory:
             up = int(round(h - usual))
         return float(r["way"][0]), bool(r["way"][1]), up
 
+    @staticmethod
+    def _as_asked(r):
+        m = r.get("moved_mm")
+        return not isinstance(m, (int, float)) or abs(m) <= MOVED_MM
+
     def worked(self, tool, usual=None, grip=None):
         """{way: how often it worked} for this tool type."""
         out = {}
         for r in self._tries(tool):
-            if r["result"] == "ok" and r.get("grip") == grip:      # (scissors: tries at the old middle say nothing about the blades)
+            if r["result"] == "ok" and r.get("grip") == grip and self._as_asked(r):      # (scissors: tries at the old middle say nothing about the blades)
                 out[self.way(r, usual)] = out.get(self.way(r, usual), 0) + 1
         return out
 
-    def failed_here(self, tool, xy, usual=None, grip=None):
-        """The ways that failed for this tool at this very place within the last hour, since it last worked."""
-        out = set()
-        for r in reversed([r for r in self._tries(tool) if r.get("grip") == grip]):
+    def _failed(self, tool, xy):
+        """The lines of the tries that failed for this tool at this very place within the last hour, since it last worked."""
+        out = []
+        for r in reversed(self._tries(tool)):
             if r["result"] == "ok" or self.clock() - r["t"] > RECENT_S:
                 break
             if math.hypot(r["before"][0] - xy[0], r["before"][1] - xy[1]) <= SAME_MM:
-                out.add(self.way(r, usual))
+                out.append(r)
         return out
 
-    def lost(self):
-        """[(tool, where it lay)] that were not seen anywhere at the end of a run that never got done (a restart in the middle)."""
+    def failed_here(self, tool, xy, usual=None, grip=None):
+        """... as the ways that were asked for."""
+        return {self.way(r, usual) for r in self._failed(tool, xy) if r.get("grip") == grip and self._as_asked(r)}
+
+    def failed_tries(self, tool, xy):
+        """... as what was really sent: [{"at", "xy", "dz", "turn"}]."""
+        number = lambda v: isinstance(v, (int, float)) and math.isfinite(v)                                       # noqa: E731
+        return [{"at": tuple(r["grasp_mm"]), "xy": tuple(r["before"]), "dz": r["height_mm"] + (r.get("floor_add_mm") or 0), "turn": r["turn_deg"]} for r in self._failed(tool, xy)
+                if isinstance(r.get("grasp_mm"), list) and len(r["grasp_mm"]) == 2 and all(number(v) for v in r["grasp_mm"] + [r.get("height_mm"), r.get("turn_deg")])]
+
+    def lost(self, src="table"):
+        """[(tool, where it lay)] of the tools taken from there (src) that were not seen anywhere at the end of a run that never got done (a restart in the middle)."""
         last = {}
         for r in list(self.rows):
             if r.get("end") == "done":
                 last = {}
-            elif "tool" in r:
+            elif "tool" in r and r.get("from", "table") == src:
                 last[r["tool"]] = r
         return [(c, r["before"]) for c, r in last.items()
                 if isinstance(r.get("after"), dict) and r["after"].get("where") == "not seen anywhere" and self.clock() - r["t"] < RECENT_S]

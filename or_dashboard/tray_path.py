@@ -22,7 +22,7 @@ SAMPLES = 40                # steps of the joint move that are looked at (the co
 STEP_M = 0.005              # the straight way down is followed with the kinematics in steps of this
 UPPER_ARM_M, FOREARM_M = 0.24355, 0.2132
 _DEFAULTS = {"TRAY_RIM": 0.0574, "JP_CLEAR": 0.020, "JP_R_OPEN": 0.055, "JP_R_HELD": 0.110, "W3_MAX": 3.5, "J_LIM": 6.10, "J_STEP": 0.6,
-             "DZ_ABOVE": 0.100, "DZ_STEP": 0.005, "TRAY_UP": 0.090, "TRAY_FLOOR": 0.008, "TRAY_DIP": 0.020}
+             "DZ_ABOVE": 0.100, "DZ_STEP": 0.005, "TRAY_UP": 0.090, "TRAY_DIP": 0.020}
 TOO_LOW, LIMIT, WRIST, REACH = "joint_path_too_low", "joint_limit", "wrist_turn_too_big", "unreachable"
 SENTENCES = {TOO_LOW: "The arm would pass too low over the tray rim there", LIMIT: "The arm can't turn that far there",
              WRIST: "The wrist can't turn that far there", REACH: "Out of reach over the tray"}
@@ -31,7 +31,9 @@ HANGS_LOW = "The tool hangs too low to cross the tray rim"
 
 
 def constants(path=None):
-    return {k: script_value(k, v, path or TR.SCRIPT) for k, v in _DEFAULTS.items()}
+    c = {k: script_value(k, v, path or TR.SCRIPT) for k, v in _DEFAULTS.items()}
+    floor = script_value("TRAY_FLOOR", None, path or TR.SCRIPT)                # no default: the floor's height is only known from the script
+    return dict(c, TRAY_FLOOR=floor, TRAY_PICK_FLOOR=script_value("TRAY_PICK_FLOOR", floor, path or TR.SCRIPT))      # (v15 on; before, picks count from TRAY_FLOOR)
 
 
 def _offset(offset_mm):
@@ -117,6 +119,8 @@ def check(q_now, ref_rotvec, xy_mm, deg, table_z_mm, kind, dz_mm=None, held_dz_m
     def no(why, detail, sentence=None):
         return dict(out, why=why, detail="%s: %s" % (why, detail), sentence=sentence or SENTENCES[why])
 
+    if c["TRAY_FLOOR"] is None:
+        return no(REACH, "the robot script does not say how high the tray's floor is")
     table = table_z_mm / 1000.0
     e = np.array([tcp_err_mm[0], tcp_err_mm[1], 0.0]) / 1000.0            # as the robot's at_turn(): the jaws' real centre stays on the spot
     xy = np.array([xy_mm[0] / 1000.0, xy_mm[1] / 1000.0, 0.0]) + (np.eye(3) - _rz(deg)) @ e
@@ -164,7 +168,7 @@ def check(q_now, ref_rotvec, xy_mm, deg, table_z_mm, kind, dz_mm=None, held_dz_m
         return no(TOO_LOW, "the lowest point would be %.0f mm above the rim (%.0f needed)" % (out["clearance_mm"], 1000.0 * c["JP_CLEAR"]),
                   (PICKED_HIGH if kind == "pick" else HANGS_LOW) if only_the_hang else None)
 
-    end = table + c["TRAY_FLOOR"] + (c["TRAY_DIP"] if dz_mm is None else dz_mm / 1000.0)      # straight down (and up again: the same way)
+    end = table + c["TRAY_PICK_FLOOR" if kind == "pick" else "TRAY_FLOOR"] + (c["TRAY_DIP"] if dz_mm is None else dz_mm / 1000.0)      # straight down (and up again: the same way)
     steps = max(2, int(math.ceil((table + height - end) / STEP_M)))
     q = q1
     for k in range(1, steps + 1):

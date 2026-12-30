@@ -84,8 +84,10 @@ NEEDS_SHORT = "-short1"          # ... this for going from above a picked tool s
 NEEDS_TRAY = "-tray2"            # ... and this for working in the tray (script v12: straight from TRAY, no HOME)
 from . import finger_fit as FF
 from . import blade_grip as BG
+from . import stick_grip as SG
 from . import grasp_height as GH
 from . import tray as TR
+from . import tray_depth as TD
 from . import tray_path as TP
 from . import table_zone as TZ
 DZ_DEFAULT_MM, DZ_MIN_MM, DZ_MAX_MM = GH.DEFAULT_MM, GH.MIN_MM, GH.MAX_MM     # LIVE grasp height above TABLE_Z (the robot clamps to the same range); a dry run may plan 0 ... 2 too
@@ -337,6 +339,7 @@ class ArmMove:
         self.direction_path, self.direction = direction_path, self._load_direction(direction_path)
         self.known_in_tray = []                           # [(class, outline mm)]: put down there by Auto; an obstacle also when the model does not see it
         self._log_lock = threading.Lock()
+        self._cloth = {}                                  # tool -> (where it lay in the tray, mm added there), until it is picked
         self.raise_next = {}                              # tool -> the grasp height of its next automatic try (after "caught more" or a contact)
         self.owner = "manual"                              # who moved the arm last: "manual" or "auto" (control.ControlApp.mode_block)
         self.forced_direction = None                      # the direction of a running Auto; the person's own switch stays as it is
@@ -465,6 +468,8 @@ class ArmMove:
         script = "" if self.robot is None else self.robot.state().get("script") or ""
         if not script:
             return False                                           # nothing connected yet: not_ready() says that
+        if "-tray" in script and TR.floor_differs(script, TR.SCRIPT):         # another TRAY_FLOOR than this PC's: every height in the tray would be wrong
+            return True
         tag = HOME_TAG.search(script)
         theirs = OLD_HOME_DEG if tag is None else -int(tag.group(1)) / 100.0
         try:
@@ -664,7 +669,7 @@ class ArmMove:
             if tray:
                 if area is None or not self.sequences:
                     self._refuse("The tray is not set up - see the log", "no tray area in %s" % TR.SCRIPT, P.BAD)
-                lim = dict(lim, table_z_mm=lim["table_z_mm"] + area["floor"])      # everything below is measured from the tray floor
+                lim = dict(lim, table_z_mm=lim["table_z_mm"] + TR.LIES_MM)      # everything below is seen on the cloth
             f, T = self._view(lim)
             T = self._true_view(lim, f, T)
             intr = dict(f.intr)
@@ -716,7 +721,7 @@ class ArmMove:
         except ValueError as e:
             self._refuse("Gripper setting is wrong - see the log", str(e), P.BAD)
         seen_dets = dets                                           # (with the held tool itself, if it hangs in the picture)
-        if self.out() and kind == "place":                          # the held tool itself may hang into the picture: it is no obstacle
+        if kind == "place" and (self.out() or not tray):            # the held tool itself may hang into the picture: it is no obstacle
             dets = self._not_the_held_one(dets, f, T, intr, lim, held, now_turn if tray else arm_turn)
         if kind == "place" and tray:
             dets = dets + self._known_there(dets, T, intr, lim["table_z_mm"], (h, w))
@@ -734,11 +739,16 @@ class ArmMove:
         if kind == "pick":
             name = det.class_name
             auto_dz = GH.for_class(name)                         # empty field = this tool's own height ...
-            if self.raise_next.get(name):                        # ... or, once after "caught more" / a contact, higher
-                auto_dz = max(DZ_MIN_MM, min(DZ_MAX_MM, self.raise_next[name]))
+            if self.raise_next.get(name) is not None:            # ... or, once after "caught more" / a contact, higher
+                auto_dz = self.raise_next[name]
                 if dz_mm in (None, ""):
                     warnings.append("grasp height %d mm: changed after the failed try" % auto_dz)
-            dz = self._dz(auto_dz if dz_mm in (None, "") else dz_mm)
+            typed = dz_mm not in (None, "") and source != "auto"      # a height a person typed is sent exactly so
+            add = self._cloth_add(name, det, dets, f, T, intr, table_z, area) if tray and not typed else 0
+            if not typed:                                        # the rules' height + what the cloth is higher there; never under the lowest height
+                dz_mm = max(DZ_MIN_MM, min(DZ_MAX_MM, int(auto_dz if dz_mm in (None, "") else dz_mm) + add))
+            dz = self._dz(dz_mm)
+            extra["floor_add_mm"] = add
             ring_tool, blade = GP.handles(name), None
             shape = GP.largest_blob(det.mask)                    # a mask may carry bits of a neighbour: ONE shape for the axis (and the rings)
             cut = self._cut_off(det.mask, f, w, h)
@@ -792,13 +802,20 @@ class ArmMove:
                         warnings.append("tweezers: a steadier grasp would be %.0f mm from the joined end (used when rotation is on)" % tw["s_from_joined_mm"])
                 else:
                     warnings.append("tweezers: joined end / tips not told apart (%s): the usual grasp point is used" % tw["reason"])
+            stick = SG.find(name, shape, T, intr, lim["table_z_mm"]) if ocfg["rotate"] and ax["reliable"] else None      # on its widest stretch (docs/STICK_GRIP.md)
+            if stick is not None:
+                g = {k: stick[k] for k in ("u", "v", "width_mm")}
+                two = G.table_points([stick["thick_px"][0], stick["thin_px"][0]], [stick["thick_px"][1], stick["thin_px"][1]], T, intr, lim["table_z_mm"])[:, :2]
+                stick["heading_deg"] = _deg_of(two[1] - two[0])
+                extra["stick"] = {k: stick[k] for k in ("from_thick_mm", "taper_mm", "margin")}
             if cut:                                              # a note, never a refusal (the user's choice, 28 Dec 2026)
                 extra["cut_note"] = "The %s is not fully in the picture - grabbing the part the camera sees" % P.tool(name)
                 warnings.append(extra["cut_note"])
             moved = None
             if shift_mm:                                         # a second try: another place on the tool, by the same rules
                 moved = self._other_point(name, shape, det.mask, dets, g, float(shift_mm), T, intr, lim["table_z_mm"], jpx, ppm, axis_px, getattr(f, "color", None),
-                                          extra.get("tweezers"), ring, _deg_of(jaw if turned_jaw is None else turned_jaw)) if not cut else None
+                                          extra.get("tweezers"), ring, _deg_of(jaw if turned_jaw is None else turned_jaw),
+                                          heading=None if stick is None else stick["heading_deg"]) if not cut else None
                 g = moved or g
             # how far open, and where along the tool, so that each finger passes beside it and nothing else is touched
             fit = FF.fit_pick(name, shape, [d for d in dets if d is not det], T, intr, lim["table_z_mm"], _deg_of(jaw if turned_jaw is None else turned_jaw), g,
@@ -956,7 +973,7 @@ class ArmMove:
                 other = TR.hit([hull_], dets, T, intr, lim["table_z_mm"])
                 if other:
                     return fit_, hull_, "the held tool would lie on the " + other, "The tool would land on the %s" % P.tool(other)
-            if self.out() and not tray and hull_ is not None:         # laid out on the table: not on another tool, not on the tray's rim
+            if not tray and hull_ is not None:                       # on the table: not on another tool, not on the tray's rim
                 if TR.near_outline([hull_], TR.footprint(self._tray_file())):
                     return fit_, hull_, "the held tool would come within 5 mm of the tray", "The tool would hit the tray - click further away"
                 other = TR.hit([hull_], dets, T, intr, lim["table_z_mm"])
@@ -1063,12 +1080,29 @@ class ArmMove:
             out.pop("view")                           # matrices are not for the page
             return out                                # a refused target is returned (and shown as a status), never sent
 
-    def _other_point(self, name, shape, mask, dets, g, shift, T, intr, z, jpx, ppm, axis_px, color, tweezers, ring, jaw_deg):
+    def _cloth_add(self, name, det, dets, f, T, intr, table_z, area):
+        """How much higher than TRAY_PICK_FLOOR the cloth lies around this tool: 0 ... 3 mm, 1 when the depth does not say (tray_depth.py). The same
+        number again while the tool lies there: a second try must really be lower. 0 with a script that has no TRAY_PICK_FLOOR."""
+        if not area["measured"]:
+            return 0
+        ys, xs = det.mask.nonzero()
+        at = G.table_points(float(xs.mean()), float(ys.mean()), T, intr, table_z)[0][:2]
+        old = self._cloth.get(name)
+        if old is not None and np.linalg.norm(old[0] - at) <= 20.0:
+            return old[1]
+        floor = TD.floor_mm(getattr(f, "depth_mm", None), det.mask, [d.mask for d in dets if d is not det and getattr(d, "mask", None) is not None], T, intr, table_z,
+                            area, TR.footprint(self._tray_file()))
+        add = TD.add_mm(floor, area["pick_floor"])
+        self._cloth[name] = (at, add)
+        self._event("cloth", cls=name, floor_mm=None if floor is None else round(floor, 1), add_mm=add)
+        return add
+
+    def _other_point(self, name, shape, mask, dets, g, shift, T, intr, z, jpx, ppm, axis_px, color, tweezers, ring, jaw_deg, heading=None):
         """The grasp point `shift` mm nearer the tip (- : the handles), or None where the class rules allow none: well inside the tool, no wider
         there (no finger ring), on the joined part of the tweezers, and for ring tools by grasp_point's own tests (distance to the holes)."""
         if g is None or name == "round box":
             return None
-        heading = TR.heading_deg(name, shape, T, intr, z, ring, tweezers)
+        heading = TR.heading_deg(name, shape, T, intr, z, ring, tweezers) if heading is None else heading
         if heading is None:
             return None
         ys, xs = shape.nonzero()
@@ -1165,7 +1199,7 @@ class ArmMove:
         a, f, q = TR.area(), self.cam.newest(), self.joints_now()
         if lim is None or a is None or q is None or not self.at_tray() or f is None or getattr(f, "flange", None) is None or self.cam.moved_since(f):
             return None
-        lim = dict(lim, table_z_mm=lim["table_z_mm"] + a["floor"])
+        lim = dict(lim, table_z_mm=lim["table_z_mm"] + TR.LIES_MM)
         return lim, self._true_view(lim, f, f.flange @ lim["T_fc"]), dict(f.intr), [math.radians(v) for v in q]
 
     def slot_pixel(self, xy_mm):
@@ -1189,7 +1223,7 @@ class ArmMove:
                 ways.append((at, int(round(TR.wrap180(up - lies + picked + end)))))
             if len(ways) > 1:                                      # the end plan() will take: the one that turns the wrist least
                 off, dz = lim["tcp_offset_mm"] or (25.0, 0.0, 200.0), max(held.get("dz") or 0, GH.PUT_MIN_MM)
-                r = [TP.check(q, lim["ref_rotvec"], np.array(xy_mm) - at, t, lim["table_z_mm"] - TR.area()["floor"], "place", dz, held.get("dz") or 0, off,
+                r = [TP.check(q, lim["ref_rotvec"], np.array(xy_mm) - at, t, lim["table_z_mm"] - TR.LIES_MM, "place", dz, held.get("dz") or 0, off,
                               self.tcp_err_mm) for at, t in ways]
                 ways = [ways[min((0, 1), key=lambda k: (not r[k]["ok"], abs(r[k]["w3_turn_deg"] or 0.0)))]]
             mid = ways[0][0]
@@ -1211,7 +1245,7 @@ class ArmMove:
             if not TR.inside_area(TR.pads(xy_mm, ref + t, 70.0 if cls == "round box" else 25.0, a), a):
                 said = said or FF.WALL
                 continue
-            r = TP.check(q, lim["ref_rotvec"], xy_mm, t, lim["table_z_mm"] - a["floor"], "place", GH.PUT_MIN_MM, GH.PUT_MIN_MM, off, self.tcp_err_mm)
+            r = TP.check(q, lim["ref_rotvec"], xy_mm, t, lim["table_z_mm"] - TR.LIES_MM, "place", GH.PUT_MIN_MM, GH.PUT_MIN_MM, off, self.tcp_err_mm)
             if r["ok"]:
                 return True, ""
             said = said or r["sentence"]
@@ -1223,7 +1257,7 @@ class ArmMove:
         lim, f = self.limits()[0], self.cam.newest()
         if m is None or not m.any() or lim is None or f is None or getattr(f, "flange", None) is None:
             return None
-        z = lim["table_z_mm"] + (TR.area() or {"floor": 0.0})["floor"] * bool(self.at_tray())
+        z = lim["table_z_mm"] + TR.LIES_MM * bool(self.at_tray())
         T, intr = self._true_view(lim, f, f.flange @ lim["T_fc"]), dict(f.intr)
         shape = GP.largest_blob(m)
         ys, xs = shape.nonzero()
@@ -1326,7 +1360,7 @@ class ArmMove:
                 a = TR.area()
                 turn = int(round(TP.turn_deg(q_tray, lim["ref_rotvec"]) if up is None else TR.wrap180(up - TR.lies_deg(jaw_ref, t, heading) + t)))
                 ends = [turn] if up is None or not TR.either_end(name) else [turn, int(TR.wrap180(turn + 180))]      # tweezers: whichever end is nearer
-                puts = [TP.check(q_tray, lim["ref_rotvec"], ((a["x_lo"] + a["x_hi"]) / 2, (a["y_lo"] + a["y_hi"]) / 2), k, lim["table_z_mm"] - (a["floor"] if tray else 0),
+                puts = [TP.check(q_tray, lim["ref_rotvec"], ((a["x_lo"] + a["x_hi"]) / 2, (a["y_lo"] + a["y_hi"]) / 2), k, lim["table_z_mm"] - (TR.LIES_MM if tray else 0),
                                  "place", put_dz, put_dz, off, self.tcp_err_mm, c) for k in ends]
                 put = min(puts, key=lambda k: (not k["ok"], abs(k["w3_turn_deg"] or 0.0)))
                 put_ok = put["ok"]
@@ -1648,7 +1682,7 @@ class ArmMove:
             if not self.dry_run and p["kind"] == "pick" and GP.handles(p.get("class")) and not G.settings(self.grasp_path)[0]["jaw_axis_verified"]:
                 self._refuse("Jaw axis not checked yet - can't pick a ring tool", "live ring-tool pick refused: jaw_axis_verified is false in grasp.json")
             word = {"pick": "PICK", "place": "PLACEAT", "move": "TDIP" if p.get("tray") else "MOVEABOVE"}[p["kind"]]
-            info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg", "shape", "heading_deg", "end_known", "g", "m")}
+            info = {k: p.get(k) for k in ("x_mm", "y_mm", "dz_mm", "class", "width_mm", "axis_deg", "pixel", "name", "rot_deg", "turn_deg", "shape", "heading_deg", "end_known", "g", "m", "floor_add_mm")}
             o = p.get("orient") or {}
             info.update(tool_deg=o.get("tool_deg") if o.get("reliable") else None, length_mm=o.get("length_mm"), from_tray=bool(p.get("tray")))
             w = p.get("travel") or {}
@@ -1924,7 +1958,8 @@ class ArmMove:
                     rot = m(r"\brot=(-?\d+)", reply)                      # the robot's own word for how it is turned
                     self.held_info = {"rot": int(rot) if rot else 0, "dz": info.get("dz_mm"), "tool_deg": info.get("tool_deg"), "length_mm": info.get("length_mm"),
                                       "width_mm": info.get("width_mm"), "shape": info.get("shape"), "heading_deg": info.get("heading_deg"),
-                                      "end_known": info.get("end_known"), "from_tray": info.get("from_tray")}
+                                      "end_known": info.get("end_known"), "from_tray": info.get("from_tray"), "floor_add_mm": info.get("floor_add_mm")}
+                    self._cloth.pop(self.held_name, None)
                     pos = m(r"\bpos=(\d+)", reply)
                     if pos:
                         self.held_info["pos"] = int(pos)
@@ -1950,7 +1985,7 @@ class ArmMove:
                                 joints.get("off_capture_deg", joints.get("off_tray_deg")), joints["off_joint"]))
                 if word == "PICK":
                     pos = m(r"\bpos=(\d+)", reply)
-                    self._event("pick", cls=info.get("class"), x_mm=info.get("x_mm"), y_mm=info.get("y_mm"), dz_mm=info.get("dz_mm"),
+                    self._event("pick", cls=info.get("class"), x_mm=info.get("x_mm"), y_mm=info.get("y_mm"), dz_mm=info.get("dz_mm"), floor_add_mm=info.get("floor_add_mm"),
                                 pos=None if pos is None else int(pos), result=result, reply=reply, width_mm=info.get("width_mm"),
                                 axis_deg=info.get("axis_deg"), rot_deg=info.get("rot_deg"), pixel=info.get("pixel"))
                 if pc_side is not None:

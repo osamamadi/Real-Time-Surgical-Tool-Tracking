@@ -46,20 +46,21 @@ class OnTheBlades(_Day):
 
 
 class Order(unittest.TestCase):
-    def ways(self, memory=(), last=None, code="", tried=()):
+    def ways(self, memory=(), last=None, code=""):
         m = Memory(None, lambda: 1000.0, lambda: "", lambda s: None)
         for r in memory:
             m.add(**r)
         t = A._Tool("scissors", np.array([-300.0, 200.0]))
-        t.tried = set(tried)
+        if last:
+            t.failed = [{"way": last, "at": (-300.0, 200.0), "xy": (-300.0, 200.0), "dz": 1, "turn": 0, "moved": 0.0, "code": code}]
         holder = type("X", (), {"memory": m})()
-        return A.AutoMode._ways(holder, t, last, code)
+        return A.AutoMode._ways(holder, t)
 
     def test_67_then_57_then_the_other_way_round(self):
         self.assertEqual(self.ways()[:4], [(0.0, False, 0), (5.0, False, 0), (-5.0, False, 0), (0.0, True, 0)])
         first = (0.0, False, 0)
-        self.assertEqual(self.ways(last=first, code="slipped", tried=[first])[0], (5.0, False, 0))
-        self.assertEqual(self.ways(last=first, code="caught_more", tried=[first])[0], (0.0, False, 1))
+        self.assertEqual(self.ways(last=first, code="slipped")[0], (5.0, False, 0))
+        self.assertEqual(self.ways(last=first, code="caught_more")[0], (0.0, False, 1))
         self.assertEqual((GH.for_class("scissors"), GH.for_class("scissors_large"), GH.for_class("scissors_small"), GH.raise_for("scissors"), GH.raise_for("stick")), (1, 1, 2, 1, 2))
 
     def test_the_old_middle_does_not_pull_it_back(self):

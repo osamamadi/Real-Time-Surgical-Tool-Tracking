@@ -313,17 +313,20 @@ class Cycle:
 
     def _next_height(self, info, ok, last):
         """After "caught more" or a contact the next automatic try of this tool goes 2 mm higher, ONCE: if that fails too, back to the usual height."""
-        name, dz, reply = info.get("class"), info.get("dz_mm"), last.get("reply", "")
+        name, dz, reply, add = info.get("class"), info.get("dz_mm"), last.get("reply", ""), info.get("floor_add_mm") or 0
+        dz = None if dz is None else dz - add                       # (the rules' height; what the cloth is higher there comes on top again)
         raised = self.arm.raise_next.pop(name, None)
         if not ok and dz is not None and ("caught_more" in reply or "contact" in reply) and (raised is None or dz < raised):
             self.arm.raise_next[name] = max(GH.for_class(name), dz) + GH.raise_for(name)
             self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after=reply[:40])
+        elif not ok and last.get("miss"):
+            self._lower_next(name, dz, add, "missed")
 
-    def _lower_next(self, name, dz):
-        """After a tool slipped out its next automatic try goes 1 mm lower, ONCE."""
-        if dz is not None and dz >= GH.for_class(name) and dz - GH.LOWER_MM >= GH.MIN_MM:
-            self.arm.raise_next[name] = dz - GH.LOWER_MM
-            self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after="slipped")
+    def _lower_next(self, name, dz, add=0, after="slipped"):
+        """After a miss or a tool that slipped out its next automatic try goes 1 mm lower, never under GH.MIN_MM (there it stays; add: the part of the height that is the cloth's). Table and tray alike."""
+        if dz is not None:
+            self.arm.raise_next[name] = max(GH.MIN_MM - add, dz - GH.LOWER_MM)
+            self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after=after)
 
     def _touched(self, job, ok, text, kind):
         """After a contact in the tray the arm stays just above it, NOT at TRAY."""
@@ -336,16 +339,9 @@ class Cycle:
         table is kept for the next time at HOME."""
         if self.arm.dry_run:
             return True, "", P.OK
-        found = re.search(r"\bpos=(\d+)", (self.arm.last or {}).get("reply", ""))
-        pos, m = int(found.group(1)) if found else self.arm.gripper_view().get("pos"), job["pick"][1].get("m") or 0
-        if pos is None and self._auto():
-            return True, "", P.OK                                   # (the robot said OK; the width is read again before the put-down)
-        if pos is None:
-            return False, "Could not check the grasp - press Home", P.BAD
-        if self._empty(pos):
-            return self._slipped(job, "home")
-        if pos < m:
-            return False, "Caught more than one - press Home", P.BAD
+        bad = self._width(job, "home")
+        if bad:
+            return bad
         if self._auto():
             self.arm.pending = None                                 # (Auto compares the table itself, on the same pictures it chooses the next tool with)
             return True, "", P.OK
@@ -363,13 +359,31 @@ class Cycle:
         now = self.arm.grip_now()
         return any(p is not None and p >= CLOSED_EMPTY for p in (pos, now))
 
+    def _width(self, job, back):
+        """Is one tool really held? By the width the fingers closed to: the same check after every pick, on the table and in the tray.
+        -> None (yes), else what the step answers. back: where a tool that slipped out sends the arm (_slipped)."""
+        found = re.search(r"\bpos=(\d+)", (self.arm.last or {}).get("reply", "")) if (self.arm.last or {}).get("cmd") == "PICK" else None
+        pos = int(found.group(1)) if found else (self.arm._held() or {}).get("pos")
+        pos, m = self.arm.gripper_view().get("pos") if pos is None else pos, job["pick"][1].get("m") or 0
+        if job["pick"][0].count("#") < 7:                           # (an older script's PICK carries no lowest width: the robot did not judge it either)
+            m = 0
+        if pos is None:                                             # (Auto: the robot said OK; the width is read again before the put-down)
+            return None if self._auto() else (False, "Could not check the grasp - press Home", P.BAD)
+        if self._empty(pos):
+            return self._slipped(job, back)
+        if pos < m:
+            return False, "Caught more than one - press Home", P.BAD
+        return None
+
     def _slipped(self, job, back):
         """Nothing between the fingers: open them and go back to where the next tool comes from ("home", "tray"; None: it stands there)."""
         arm, name = self.arm, P.tool(job["name"])
         if self.aborted():
             return False, "Stopped", P.WARN
         self.code = "slipped"
-        self._lower_next(job["name"], (arm._held() or {}).get("dz"))
+        held = arm._held() or {}
+        add = held.get("floor_add_mm") or 0
+        self._lower_next(job["name"], None if held.get("dz") is None else held["dz"] - add, add)
         arm.pending = None                                          # (its picture of the table before the pick says nothing any more)
         arm._event("slipped", cls=job["name"], step=self.step, pos=arm.grip_now())
         try:
@@ -450,7 +464,28 @@ class Cycle:
             return self._slipped(job, None if here else "tray" if from_tray else "home")
         if not job.get("tray") and self.arm.pending:
             self.arm.pending["placed"] = True                       # back on the table: the older picture may show it again
-        return self._touched(job, *self._send("PLACEAT", p["command"], p["info"]))
+        ok, text, kind = self._send("PLACEAT", p["command"], p["info"])
+        if not ok and "contact" in (self.arm.last or {}).get("reply", "") and self.arm.held and not self.aborted():
+            return self._put_down_touched(job)
+        return self._touched(job, ok, text, kind)
+
+    def _put_down_touched(self, job):
+        """The put-down touched something: the robot stopped, went 20 mm up and still holds the tool. Auto goes back to where it looked from (HOME;
+        TRAY over HOME) and may try ONE other spot (auto_mode.py). By hand nothing goes on by itself."""
+        if not self._auto():
+            return False, "Touched something, still holding the %s - press Home, then click another spot" % P.tool(job["name"]), P.BAD
+        for step, go in [("home", self._home)] + ([("tray", self._tray)] if job.get("tray") else []):
+            self.step = step
+            ok, text, kind = go(job)
+            if not ok:
+                self.code = "stopped" if self.aborted() else "robot_error"
+                if text == "Press Home first":                      # (HOME would turn the wrist more than half a turn: never by itself)
+                    text = "Touched something, still holding the %s - press Home, the wrist has to turn far" % P.tool(job["name"])
+                return False, text or "Touched something - press Home", kind
+        if self._empty():
+            return self._slipped(job, None if bool((self.arm._held() or {}).get("from_tray")) == bool(job.get("tray")) else "home" if job.get("tray") else "tray")
+        self.code = "place_contact"
+        return False, "Touched something - still holding the %s" % P.tool(job["name"]), P.WARN
 
     def _tray(self, job):
         ok, text, kind = self._send("VIEW", "VIEW#3#", {})
@@ -465,9 +500,7 @@ class Cycle:
     def _verify_tray_pick(self, job):
         if self.arm.dry_run:
             return True, "would pick the %s from the tray" % P.tool(job["name"]), P.OK
-        if self._empty():
-            return self._slipped(job, None)
-        bad = self._only_that_one(job, "the tray", "in the tray")
+        bad = self._width(job, None) or self._only_that_one(job, "the tray", "in the tray")
         if bad:
             return bad
         return True, "Holding %s - click a free spot" % P.tool(job["name"]), P.OK
@@ -530,9 +563,7 @@ class Cycle:
     def _verify_pick(self, job):
         if self.arm.dry_run:
             return True, "" if job["place"] else "would pick the %s" % P.tool(job["name"]), P.OK
-        if self._empty():
-            return self._slipped(job, None)
-        bad = self._only_that_one(job, "HOME", "on the table")
+        bad = self._width(job, None) or self._only_that_one(job, "HOME", "on the table")
         if bad:
             return bad
         return True, "" if job["place"] else P.holding(job["name"]), P.OK

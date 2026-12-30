@@ -1,0 +1,64 @@
+--- v14/setup.script
++++ v15/setup.script
+@@ -12,7 +12,7 @@
+ # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
+ # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
+ 
+-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1-homeB9758-fast1"
++global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1-homeB9758-fast1-pickfloor40"
+ global PC_IP   = "192.168.1.142"
+ global PC_PORT = 50007
+ 
+@@ -324,7 +324,8 @@
+ global TRAY_X_HI  = -0.14735      # at TRAY, 28 Dec 2026, less a few mm from each wall)
+ global TRAY_Y_LO  = -0.19796
+ global TRAY_Y_HI  = 0.00604
+-global TRAY_FLOOR = 0.008       # m above TABLE_Z
++global TRAY_FLOOR = 0.008       # m above TABLE_Z: every put-down in the tray and the empty test count from here
++global TRAY_PICK_FLOOR = 0.004  # v15: ... and a PICK in the tray from here (measured: 3-6 mm; at 0.008 every thin tool was missed)
+ global TRAY_UP    = 0.090       # never across the tray lower than this above TABLE_Z (rim 0.057 + 20 mm + what hangs below the fingers)
+ global TRAY_DIP   = 0.020       # TDIP (the empty test) stops this far above the tray floor
+ global TRAY_STROKE = 0.085      # m, the gripper's widest opening (ASSUMED 2F-85), position 0 = this, 255 = closed
+@@ -1298,11 +1299,11 @@
+   return "not_back_at_tray"
+ end
+ 
+-# a tray command: the wider XY rectangle, heights counted from the tray floor
+-def tray_begin():
+-  cmd_begin(TABLE_Z + TRAY_FLOOR + DZ_PICK_MIN)
++# a tray command: the wider XY rectangle, heights counted from the tray floor tb_floor (TRAY_FLOOR, a PICK: TRAY_PICK_FLOOR)
++def tray_begin(tb_floor):
++  cmd_begin(TABLE_Z + tb_floor + DZ_PICK_MIN)
+   tz[0] = 1
+-  fl[0] = TRAY_FLOOR
++  fl[0] = tb_floor
+   lz[0] = TABLE_Z + TRAY_UP
+ end
+ 
+@@ -1875,7 +1876,7 @@
+ # TDIP#x#y#a#: the empty test of the tray, from TRAY and back to it, the gripper turned a degrees. Above (x, y), straight down to TRAY_DIP above the tray floor, straight up again. The fingers
+ # stay as they are (open or closed: they must fit between the walls like that).
+ def do_tray_dip(cmd):
+-  tray_begin()
++  tray_begin(TRAY_FLOOR)
+   td_r = arm_pre(1)
+   td_cur = get_actual_tcp_pose()
+   td_g = RQ_OPEN
+@@ -1972,7 +1973,7 @@
+     if arg[6] == 6:
+       pk_m = arg[5]
+     end
+-    tray_begin()
++    tray_begin(TRAY_PICK_FLOOR)
+     opn[0] = pk_g
+   elif parse_nums(cmd, 5, 4):
+     pk_n = 4
+@@ -2076,7 +2077,7 @@
+     pc_t = 1
+     pc_a = arg[2]
+     pc_o = arg[3]
+-    tray_begin()
++    tray_begin(TRAY_FLOOR)
+     opn[0] = pc_o
+   elif parse_nums(cmd, 8, 3):
+     pc_n = 3

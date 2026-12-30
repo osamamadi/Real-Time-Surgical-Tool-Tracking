@@ -85,7 +85,7 @@ class Bench:
         self.arm = AM.ArmMove(Cam(self.frame, TR.joints_deg(back=True)), cap, os.path.join(paths.CALIB_DIR, "hand_eye.json"), log=lambda s: None, dry_run=True, sequences=True,
                               countdown_s=0.0, tools=lambda: self.dets, destinations_path=os.path.join(tempfile.gettempdir(), "no-destinations.json"))
         lim, self.area = self.arm.limits()[0], TR.area()
-        self.z, self.T = lim["table_z_mm"] + self.area["floor"], self.arm._true_view(lim, self.frame, self.frame.flange @ lim["T_fc"])
+        self.z, self.T = lim["table_z_mm"] + TR.LIES_MM, self.arm._true_view(lim, self.frame, self.frame.flange @ lim["T_fc"])
         self.up = TR.up_deg(self.T, self.intr, self.z, TR.angle_of_tray())
         a = math.radians(self.up)
         self.e_up = np.array([math.cos(a), math.sin(a)])

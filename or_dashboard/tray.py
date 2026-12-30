@@ -97,8 +97,37 @@ def area(script=SCRIPT):
     except (OSError, KeyError, ValueError):
         return None
     return {"x_lo": k["TRAY_X_LO"], "x_hi": k["TRAY_X_HI"], "y_lo": k["TRAY_Y_LO"], "y_hi": k["TRAY_Y_HI"],
-            "floor": k["TRAY_FLOOR"], "stroke": k["TRAY_STROKE"], "finger_t": k["FINGER_T"], "finger_w": k["FINGER_W"],
+            "floor": k["TRAY_FLOOR"], "pick_floor": 1000.0 * float(c["TRAY_PICK_FLOOR"]) if "TRAY_PICK_FLOOR" in c else k["TRAY_FLOOR"],
+            "measured": "TRAY_PICK_FLOOR" in c, "stroke": k["TRAY_STROKE"], "finger_t": k["FINGER_T"], "finger_w": k["FINGER_W"],
             "g_wide": float(c.get("RQ_WIDE", G_WIDE)), "g_shut": float(c.get("RQ_SHUT", G_SHUT))}
+
+
+# -- the heights in the tray. What the robot counts from is in ITS script only: TRAY_FLOOR (put-downs, the empty test) and, from v15 on, TRAY_PICK_FLOOR
+# (picks); area()["floor"], area()["pick_floor"], tray_path.constants(). Where the cloth really lies is LIES_MM: the plane tools in the tray are looked at on.
+LIES_MM = 5.0                               # mm above the table (30 Dec 2026, depth pictures: median 4.9); tray_position.json has the measured number
+PICK_TAG = re.compile(r"-pickfloor(\d+)")   # a script with TRAY_PICK_FLOOR says it in its VERSION, in tenths of a mm: "-pickfloor40" = 4 mm
+OLD_FLOOR_MM = 8.0                          # ... every tray script without that tag (v11 - v14) picks from here
+
+
+def pick_floor_of_version(version):
+    """The floor picks count from (mm) in the script that has this VERSION text (what the robot answers)."""
+    m = PICK_TAG.search(version or "")
+    return OLD_FLOOR_MM if m is None else int(m.group(1)) / 10.0
+
+
+def floor_differs(version, script=SCRIPT):
+    """True: the robot runs a script that picks from ANOTHER floor height than this PC works with."""
+    a = area(script)
+    return bool(version) and a is not None and abs(pick_floor_of_version(version) - a["pick_floor"]) > 0.05
+
+
+def note_differs(path=POSITION):
+    """True: the measured number written down in tray_position.json does not fit LIES_MM."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return abs(float(json.load(f)["floor_above_table_mm"]) - LIES_MM) > 0.15
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
 
 
 def opening(width_mm, room_mm, a):
