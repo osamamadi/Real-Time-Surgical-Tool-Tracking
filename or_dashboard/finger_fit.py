@@ -40,6 +40,8 @@ RIM_LIP_MM = 4.0           # the tray wall is higher than BODY_ABOVE_MM only thi
 # ---- the room
 SIDE_ROOM_MM = 4.0         # between the tool and each open finger, at least
 NEIGHBOUR_MM = 2.0         # between a finger (or the strip it sweeps) and another tool, at least ...
+CAREFUL_SIDE_MM = 2.5         # Auto's last try for tools close together: this much room to the tool itself ...
+CAREFUL_GAP_MM = 0.5          # ... and to the neighbour. More than 0: a finger is never sent down onto another tool
 PREFER_MM = 4.0            # ... and this much where an opening allows it
 SHIFT_MAX_MM = 5.0
 ALONG_STEP_MM = 2.0
@@ -149,8 +151,8 @@ def _neighbours(mask, others):
 class _Room:
     """How far the fingers may reach out from a point (p, q): other tools, walls, rim."""
 
-    def __init__(self, frame, neighbours, walls, keepout):
-        self.f = frame
+    def __init__(self, frame, neighbours, walls, keepout, gap=NEIGHBOUR_MM):
+        self.f, self.gap = frame, gap
         self.maps = [(frame.warp(m), c) for m, c in neighbours]
         self.maps = [(m, c) for m, c in self.maps if m.any()]
         if self.maps:
@@ -231,7 +233,7 @@ class _Room:
         c = self.clearance(p, q, w / 2.0 + FINGER_T)
         c[~ok] = -1.0
         goal = min(PREFER_MM, float(c.max()))
-        if goal < NEIGHBOUR_MM:
+        if goal < self.gap:
             return None
         i = int(np.argmax(c >= goal - 1e-6))
         return gs[i], float(w[i]), float(c[i])
@@ -396,8 +398,8 @@ def _why_not(room, frame, p, q, span, need, jaw_deg, **kw):
     return _result(frame, p, q, g_for(need), open_mm(g_for(need)), clear, jaw_deg, ok=False, sentence=sentence, reason=reason, neighbour=cls, **kw)
 
 
-def fit_pick(name, mask, others, T, intr, z_mm, jaw_deg, start, color=None, walls=None, keepout=None, class_info=None):
-    """Contract section 5. start None (or without u, v): the class rules found no point (e.g. a neighbour "blocks" the fully open pads): the search
+def fit_pick(name, mask, others, T, intr, z_mm, jaw_deg, start, color=None, walls=None, keepout=None, class_info=None, careful=False):
+    """careful: the smaller room of CAREFUL_*; walls and rim as always. Contract section 5. start None (or without u, v): the class rules found no point (e.g. a neighbour "blocks" the fully open pads): the search
     then begins at a ring tool's pivot, else at the mask's middle. Extra keys: span_mm (the tool's extent over the pads), hole_clear_mm (ring tools,
     moved points; None at the start), how ("start" / "along" / "shift")."""
     info = dict(class_info or {})
@@ -432,8 +434,9 @@ def fit_pick(name, mask, others, T, intr, z_mm, jaw_deg, start, color=None, wall
     pq = frame.pq(G.table_points(np.r_[xs[::step], xs.min(), xs.max(), xs[0], xs[-1]], np.r_[ys[::step], ys[xs.argmin()], ys[xs.argmax()], ys[0], ys[-1]], T, intr, z_mm))
     edge = STROKE / 2 + FINGER_T + SHIFT_MAX_MM + 5.0
     frame.window(min(-5.0, pq[:, 0].min()) - edge, max(5.0, pq[:, 0].max()) + edge, min(-5.0, pq[:, 1].min()) - 20.0, max(5.0, pq[:, 1].max()) + 20.0)
-    tool, room = _Tool(frame, mask), _Room(frame, neigh, walls, keepout)
-    need_at = lambda p, s: 2.0 * max(s[1] - p, p - s[0]) + 2.0 * SIDE_ROOM_MM                                         # noqa: E731
+    tool, room = _Tool(frame, mask), _Room(frame, neigh, walls, keepout, CAREFUL_GAP_MM if careful else NEIGHBOUR_MM)
+    side = CAREFUL_SIDE_MM if careful else SIDE_ROOM_MM
+    need_at = lambda p, s: 2.0 * max(s[1] - p, p - s[0]) + 2.0 * side                                         # noqa: E731
 
     def done(p, q, fit, s, width, how, **kw):
         g, opening, clear = fit

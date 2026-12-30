@@ -87,6 +87,15 @@ class Hooks(_Day):
         self.assertFalse(self.pick(stick, 75.0, shift_mm=90)["allowed"], "off the end")
         self.assertFalse(self.pick(ring, 60.0, shift_mm=-45)["allowed"], "into the rings")
 
+    def test_careful_needs_less_room_but_never_lands_on_the_neighbour(self):
+        got = {}
+        for gap in (17.5, 14.5, 9.0):
+            self.day([F.Tool("stick", -330.0, 140.0, 90.0), F.Tool("stick", -330.0 + 7.0 + gap, 140.0, 90.0)])
+            got[gap] = [self.pick(self.cam.tools[0], 75.0, careful=c) for c in (False, True)]
+        self.assertEqual({k: [p["allowed"] for p in v] for k, v in got.items()}, {17.5: [True, True], 14.5: [False, True], 9.0: [False, False]},
+                         {k: [(p["refused"], p.get("clearance_mm")) for p in v] for k, v in got.items()})
+        self.assertGreaterEqual(got[14.5][1]["clearance_mm"], 0.5)
+
     def test_the_round_box_put_down_with_a_chosen_turn(self):
         self.day([F.Tool("round box", -330.0, 125.0, 0.0)])
         self.arm.direction = "tray_to_table"

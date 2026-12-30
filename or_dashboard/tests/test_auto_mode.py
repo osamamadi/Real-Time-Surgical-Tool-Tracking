@@ -188,7 +188,7 @@ class World:
 
     def plan(self, u, v, source="click", avoid=None, shift_mm=0, **kw):
         self.hook("plan")
-        det = G.tool_at(self.dets(), u, v)
+        det, self.careful = G.tool_at(self.dets(), u, v), bool(kw.get("careful"))
         z = -14.14 + (8.0 if self.at == "tray" else 0.0)
         xy = tuple(G.table_points(u, v, VIEW[self.at], INTR, z)[0][:2])
         p = {"token": "t%d" % len(self.plans), "allowed": True, "refused": "", "neighbour": None, "not_before": time.time(), "rot_deg": 180 if avoid else 0,
@@ -486,6 +486,37 @@ class Slips(Brain):
             s = self.run_it()
             self.assertEqual((s["state"], len(seen)), ("stopped", 1), (name, s))
             self.assertLessEqual(len([w for w in self.arm.log[seen[0]:] if w != "STOP"]), 0, (name, self.arm.log))
+
+
+class Close(Brain):
+    """Tools close together: the others first, then a careful try, and only then the person."""
+
+    @mock.patch.dict(SIZE, {"scissors_large": (20.0, 150.0), "scissors_small": (10.0, 125.0)})   # (full-length boxes are much wider than the real tools: the stick has 8 mm there)
+    def test_careful_only_after_the_others_and_it_solves_it(self):
+        self.make()
+        near = lambda other: lambda w: ("Too close - no room for the fingers", other) if other in w.table and not w.careful else None      # noqa: E731
+        self.arm.refuse = {"stick": near("tweezers"), "tweezers": near("stick")}
+        s = self.run_it()
+        self.assertEqual(s["message"]["text"], "Done - 6 of 6 in the tray", s)
+        self.assertEqual(set(self.picks()[:4]), {"scissors", "scissors_small", "scissors_large", "round box"})
+        self.assertEqual(len(self.picks()), 6)
+
+    def test_a_careful_try_that_moved_them_is_planned_new_the_normal_way(self):
+        self.make(["stick", "tweezers"])
+        free = []
+        self.arm.refuse = {c: (lambda w, c=c: None if w.careful or free else ("Too close - no room for the fingers", "stick" if c == "tweezers" else "tweezers")) for c in ("stick", "tweezers")}
+        self.arm.script = ["caught_more"]
+        self.arm.hook = lambda what: free.append(1) if what.startswith("PICK") else None
+        s = self.run_it()
+        self.assertEqual(s["state"], "done", s)
+
+    def test_asks_only_when_all_of_it_failed(self):
+        self.make()
+        self.arm.refuse = {"stick": lambda w: ("Too close - no room for the fingers", "tweezers"), "tweezers": lambda w: ("Too close - no room for the fingers", "stick")}
+        s = self.run_it()
+        self.assertEqual((s["state"], len(s["done"])), ("paused", 4), s)
+        self.assertIn("separate them and press Start", s["message"]["text"])
+        self.assertTrue(any("careful" in line for line in self.said))
 
 
 class Tries(Brain):
