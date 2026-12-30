@@ -491,7 +491,7 @@ class Slips(Brain):
 class Close(Brain):
     """Tools close together: the others first, then a careful try, and only then the person."""
 
-    @mock.patch.dict(SIZE, {"scissors_large": (20.0, 150.0)})          # (a full-length box is much wider than the real scissors: the stick has 8 mm there)
+    @mock.patch.dict(SIZE, {"scissors_large": (20.0, 150.0), "scissors_small": (10.0, 125.0)})   # (full-length boxes are much wider than the real tools: the stick has 8 mm there)
     def test_careful_only_after_the_others_and_it_solves_it(self):
         self.make()
         near = lambda other: lambda w: ("Too close - no room for the fingers", other) if other in w.table and not w.careful else None      # noqa: E731
