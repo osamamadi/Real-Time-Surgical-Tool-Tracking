@@ -6,10 +6,10 @@ Nothing is sent and no camera is opened.
 
 1. The six tools as they lie in visits/TRAY_saved (the layout of C_v2_v3.png, the tray where it is taped now): outline, grasp point, width; the
    same order from left to right. ("scissors" lies half under the round box there: its shape comes from a picture of it alone.)
-2. Each one is turned straight, handles at the bottom, and all are moved apart: every tool's outline and its OPEN fingers (as wide as to let go AND
+2. Each one is turned straight (handles at the bottom; the tweezers fit either way up, tray.ENDS), and all are moved apart: every tool's outline and its OPEN fingers (as wide as to let go AND
    as a pick needs, anywhere HOLD_MM along the tool) stay away from every other tool's outline and from the walls, both ways, so no order can block a slot.
 3. Proof: the tools are painted at their places; arm_move.plan() must accept every put-down with the five others already there, held either way
-   round, and every pick with the five others there.
+   round, and every pick with the five others there, with the tweezers one way up and the other.
 """
 import argparse
 import json
@@ -39,7 +39,7 @@ SLOTS = os.path.join(paths.CALIB_DIR, "tray_slots.json")
 PICTURE = os.path.join(paths.REPORTS, "tray_pose", "tray_slots.png")
 ALONE = os.path.join(paths.RAW_USB, "20261214", "scene_077_alone", "shot_1", "color.png")      # "scissors": half hidden under the round box in VISIT, so its shape comes from here (HOME view)
 HOLD_MM = 8.0            # the grasp point may be this much further along the tool than the usual one
-WANT_MM = 9.0            # room asked for between fingers / held tool and the next tool (2 is the limit of finger_fit) ...
+WANT_MM = 8.0            # room asked for between fingers / held tool and the next tool (2 is the limit of finger_fit) ...
 WALL_WANT_MM = 5.0       # ... and to the edge of the area the fingers may use
 COLOURS = {"stick": (0, 220, 255), "scissors": (255, 80, 0), "round box": (0, 200, 0), "scissors_large": (0, 0, 230), "scissors_small": (220, 0, 220), "tweezers": (0, 140, 255)}
 
@@ -188,6 +188,19 @@ def look(bench, weights=None):
     return out
 
 
+def outlines(piece, cls):
+    """The outline as it may lie in its place: one, or both ways up."""
+    return [piece["outline"], -piece["outline"]] if TR.either_end(cls) and cls != "round box" else [piece["outline"]]
+
+
+def both(piece, cls):
+    """One polygon around outlines()."""
+    polys = outlines(piece, cls)
+    if len(polys) == 1:
+        return polys[0]
+    return _dense(cv2.convexHull(np.float32(np.concatenate(polys))).reshape(-1, 2), 3.0)
+
+
 def _dense(poly, step=2.0):
     p, out = np.asarray(poly, float), []
     for a, b in zip(p, np.roll(p, -1, 0)):
@@ -196,12 +209,13 @@ def _dense(poly, step=2.0):
 
 
 def reach_of(piece, cls):
-    """The parts a tool needs free around its middle: (held outline, fingers), polygons."""
+    """The parts a tool needs free around its middle: held outline(s) and fingers, polygons."""
     hold = piece["hold"]
     along = 2.0 if cls == "round box" else HOLD_MM
     half, tall = piece["opening"] / 2.0 + FF.FINGER_T, FF.FINGER_W / 2.0 + along
-    rect = np.array([[-half, -tall], [half, -tall], [half, tall], [-half, tall]]) + hold
-    return cv2.convexHull(np.float32(piece["outline"])).reshape(-1, 2), rect
+    rect = np.array([[-half, -tall], [half, -tall], [half, tall], [-half, tall]])
+    polys = outlines(piece, cls)
+    return [cv2.convexHull(np.float32(np.concatenate(polys))).reshape(-1, 2)] + [rect + s * hold for s in (1, -1)[:len(polys)]]
 
 
 def _rooms(pieces):
@@ -212,8 +226,9 @@ def _rooms(pieces):
         size = (2 * (U + 2 * pad) + 1, 2 * (R + 2 * pad) + 1)
         img = np.ones(size, np.uint8)
         c = np.array([R + 2 * pad, U + 2 * pad])
-        cv2.fillPoly(img, [np.int32(np.round(pb["outline"] + c))], 0)
-        dist = cv2.distanceTransform(img, cv2.DIST_L2, 5)
+        for q in outlines(pb, b):
+            cv2.fillPoly(img, [np.int32(np.round(q + c))], 0)
+        dist = cv2.distanceTransform(img, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - img, cv2.DIST_L2, 5)      # (negative inside b: the way out is downhill)
         for a, pa in pieces.items():
             if a == b:
                 continue
@@ -230,7 +245,7 @@ def _rooms(pieces):
     return out, (R, U)
 
 
-def arrange(bench, pieces, seconds=20.0, seed=3):
+def arrange(bench, pieces, seconds=35.0, seed=3):
     """The places: as in the picture, moved as little as gives the most room. -> {class: middle (right, up)}, the smallest gap mm, the smallest wall room mm"""
     maps, (R, U) = _rooms(pieces)
     names, a = list(pieces), bench.area
@@ -248,10 +263,10 @@ def arrange(bench, pieces, seconds=20.0, seed=3):
         return float(min(maps[c, d][u + U, r + R], maps[d, c][U - u, R - r]))
 
     def cost_of(c, at):
-        s = 0.05 * float(np.linalg.norm(at[c] - pieces[c]["was"]))
+        s = 0.03 * float(np.linalg.norm(at[c] - pieces[c]["was"]))
         s += max(0.0, WALL_WANT_MM - wall(c, at[c])) ** 2
         s += sum(max(0.0, 10.0 - (at[d][0] - at[e][0])) ** 2 for e, d in sides if c in (e, d))
-        return s + sum(max(0.0, WANT_MM - gap(c, d, at)) ** 2 for d in names if d != c)
+        return s + sum(max(0.0, WANT_MM - gap(c, d, at)) ** 2 * 2.0 for d in names if d != c)
     row = sorted((c for c in names if c != "round box"), key=lambda c: pieces[c]["was"][0])         # from left to right as in the picture
     sides = [(c, d) for c, d in zip(row, row[1:])]
     rng, best = np.random.default_rng(seed), None
@@ -261,17 +276,16 @@ def arrange(bench, pieces, seconds=20.0, seed=3):
         at = {c: pieces[c]["was"].copy() for c in names}
         n = 9000
         for k in range(n):
-            heat = 60.0 * (1.0 - k / n) ** 3 + 0.02
+            heat = 100.0 * (1.0 - k / n) ** 3 + 0.02
             c = names[rng.integers(len(names))]
             old, was = at[c], cost_of(c, at)
             at[c] = np.clip(old + rng.normal(0, 1.0 + 25.0 * (1 - k / n) ** 2, 2), lo, hi) if rng.random() < 0.97 else rng.uniform(lo, hi)
-            at[c] = np.round(at[c], 1)
             if rng.random() >= math.exp(min(0.0, (was - cost_of(c, at)) / heat)):
                 at[c] = old
         total = sum(cost_of(c, at) for c in names)
         if best is None or total < best[0]:
             best = (total, dict(at))
-    at = best[1]
+    at = {c: np.round(v, 1) for c, v in best[1].items()}
     return at, min(gap(c, d, at) for c in names for d in names if c != d), min(wall(c, at[c]) for c in names)
 
 
@@ -301,6 +315,11 @@ def painted(bench, pieces, at):
     return color, dets
 
 
+def flipped(pieces):
+    """The same tools, those that may lie either way up the other way round."""
+    return {c: dict(p, outline=-p["outline"], hold=-p["hold"], by=p["by"] + 180.0) if len(outlines(p, c)) == 2 else p for c, p in pieces.items()}
+
+
 def prove(bench, pieces, at):
     """arm_move.plan() on the painted picture. -> [(what, class, allowed, why, clearance mm, wrist 3 deg)]"""
     color, dets = painted(bench, pieces, at)
@@ -321,7 +340,9 @@ def prove(bench, pieces, at):
             shape = [list(s) for s in bench.xy(cv2.convexHull(np.float32(p["outline"] - p["hold"])).reshape(-1, 2))]
             arm.dry_held, arm.held_name = True, cls
             arm.dry_info = {"rot": rot, "dz": q["dz_mm"], "shape": shape, "heading_deg": heading, "width_mm": q.get("width_mm"), "from_tray": False}
-            r = bench.plan(xy)
+            if TR.either_end(cls) and cls != "round box":           # plan() takes the nearer end: click where slot_pixel() says
+                xy = None
+            r = bench.plan(xy, px=bench.arm.slot_pixel(bench.xy(at[cls])) if xy is None else None)
             arm.dry_held, arm.dry_info = False, {}
             rows.append(("put %+d" % rot, cls, r["allowed"], r["refused"], r["clearance_mm"], (r["travel"] or {}).get("total")))
     return color, rows
@@ -330,9 +351,12 @@ def prove(bench, pieces, at):
 def document(bench, pieces, at):
     slots = {}
     for c in CLASSES:
-        xy, step = bench.xy(at[c]), max(1, len(pieces[c]["outline"]) // 90)
+        xy = bench.xy(at[c])
+        line = both(pieces[c], c)
+        hold = bench.xy(pieces[c]["hold"])
         slots[c] = {"x_mm": round(float(xy[0]), 1), "y_mm": round(float(xy[1]), 1),
-                    "outline_mm": [[round(float(v), 1) for v in q] for q in bench.xy(pieces[c]["outline"][::step]) + xy]}
+                    "outline_mm": [[round(float(v), 1) for v in q] for q in bench.xy(line[::max(1, len(line) // 90)]) + xy],
+                    "hold_mm": [round(float(hold[0]), 1), round(float(hold[1]), 1)], "opening_mm": round(float(pieces[c]["opening"]), 1)}
     order = sorted(CLASSES, key=lambda c: -float(at[c][0]))         # from the right of the picture to the left (nothing blocks, this is only the nicest to watch)
     return {"saved": time.strftime("%Y-%m-%dT%H:%M:%S"), "source": "C_v2_v3 adjusted", "order": order, "slots": slots}
 
@@ -343,7 +367,7 @@ def draw(bench, pieces, at, color, path=PICTURE):
     line = lambda pts, col, t: cv2.polylines(img, [np.int32([np.round(bench.px(p)) for p in pts])], True, col, t, cv2.LINE_AA)       # noqa: E731
     line([[a["x_lo"], a["y_lo"]], [a["x_hi"], a["y_lo"]], [a["x_hi"], a["y_hi"]], [a["x_lo"], a["y_hi"]]], (255, 255, 255), 1)
     for c, p in pieces.items():
-        line(bench.xy(p["outline"] + at[c]), COLOURS[c], 2)
+        line(bench.xy(both(p, c) + at[c]), COLOURS[c], 2)
         half = p["opening"] / 2.0
         for s in (-1, 1):                                          # the open fingers at the usual grasp point
             line(bench.xy(np.array([[s * half, -11.0], [s * (half + 10.0), -11.0], [s * (half + 10.0), 11.0], [s * half, 11.0]]) + at[c] + p["hold"]), COLOURS[c], 1)
@@ -369,6 +393,7 @@ def main(argv=None):
         at, gap, wall = arrange(bench, pieces)
         print("least room: %.1f mm to another tool, %.1f mm to the edge of the finger area" % (gap, wall))
     color, rows = prove(bench, pieces, at)
+    rows += prove(bench, flipped(pieces), at)[1]
     for r in rows:
         print("%-9s %-15s %-4s clearance %s mm, wrist %s deg %s" % (r[0], r[1], "ok" if r[2] else "NO", r[4], r[5], r[3]))
     draw(bench, pieces, at, color, a.picture)
