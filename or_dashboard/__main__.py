@@ -212,7 +212,8 @@ def build(argv=None):
                                crop_of=lambda f: None if app.arm_move.full_frame(f) else getattr(app.detector, "crop", None))
         app.arm_move.refused_dir = os.path.join(REPO, "data", "reports", "refused") if os.path.abspath(a.data) == os.path.abspath(DATA) else os.path.join(a.data, "refused")
         from .auto_mode import AutoMode
-        app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, memory_path=os.path.join(a.data, "auto_memory.jsonl"), on_event=app.arm_move._event, block=lambda: app.mode_block("auto"))
+        app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, memory_path=os.path.join(a.data, "auto_memory.jsonl"),
+                            missed_dir=os.path.join(paths.REPORTS if os.path.abspath(a.data) == os.path.abspath(DATA) else a.data, "tray_missed"), on_event=app.arm_move._event, block=lambda: app.mode_block("auto"))
         loop.mask_of = app.arm_move.table_mask              # at HOME only the usable table: no floor, no edge, no tray
         loop.full_frame = app.arm_move.full_frame           # the training crop only in the capture view
 
@@ -228,6 +229,10 @@ def build(argv=None):
         app.usb = UsbLive(cam, crop=lambda: app.collector.rect)
         # /collect "Overlap" mode: pictures only at the capture pose (the same pose gate as /calib); the arm never moves
         from .collect.overlap import OverlapCollector, Unavailable
+        if getattr(app, "arm_move", None) is not None:       # /collect "Tray" mode: its Go to TRAY button moves the arm, by ArmMove's own tray()
+            from .collect.tray import TrayCollector
+            app.tray_collector = TrayCollector(page_cam, app.arm_move, lambda: app.detector, paths.COLLECT_TRAY if a.camera != "replay" and a.usb_root is None else os.path.join(a.data, "collect_tray"),
+                                               blocked=lambda: app.mode_block("collect"), other_active=lambda: app.collector.active, log=say)
         if calib_gate is not None:
             app.overlap = OverlapCollector(calib_gate, lambda: app.detector, paths.COLLECT_OVERLAP,
                                            other_active=lambda: app.collector.active, log=say)

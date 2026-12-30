@@ -319,6 +319,12 @@ class Cycle:
             self.arm.raise_next[name] = max(GH.for_class(name), dz) + GH.RAISE_MM
             self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after=reply[:40])
 
+    def _lower_next(self, name, dz):
+        """After a tool slipped out its next automatic try goes 1 mm lower, ONCE."""
+        if dz is not None and dz >= GH.for_class(name) and dz - GH.LOWER_MM >= GH.MIN_MM:
+            self.arm.raise_next[name] = dz - GH.LOWER_MM
+            self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after="slipped")
+
     def _touched(self, job, ok, text, kind):
         """After a contact in the tray the arm stays just above it, NOT at TRAY."""
         if not ok and not self.aborted() and job.get("tray") and "contact" in (self.arm.last or {}).get("reply", ""):
@@ -332,16 +338,25 @@ class Cycle:
             return True, "", P.OK
         found = re.search(r"\bpos=(\d+)", (self.arm.last or {}).get("reply", ""))
         pos, m = int(found.group(1)) if found else self.arm.gripper_view().get("pos"), job["pick"][1].get("m") or 0
+        if pos is None and self._auto():
+            return True, "", P.OK                                   # (the robot said OK; the width is read again before the put-down)
         if pos is None:
             return False, "Could not check the grasp - press Home", P.BAD
         if self._empty(pos):
             return self._slipped(job, "home")
         if pos < m:
             return False, "Caught more than one - press Home", P.BAD
+        if self._auto():
+            self.arm.pending = None                                 # (Auto compares the table itself, on the same pictures it chooses the next tool with)
+            return True, "", P.OK
         if self.arm.pending:
             self.arm._event("table_not_checked", cls=self.arm.pending["name"])
         self.arm.pending = {"name": job["name"], "pick_pixel": job["pick_pixel"], "view": job["view"], "held": self.arm.held_info, "placed": False}
         return True, "", P.OK
+
+    def _auto(self):
+        """Auto runs: a picture that shows something unexpected is written down, never a reason to stop (the user, 30 Dec 2026)."""
+        return getattr(self.arm, "forced_direction", None) is not None
 
     # ---- the tool slipped out: proven by the width only (closed all the way). Anything else that is unclear stays a stop.
     def _empty(self, pos=None):
@@ -354,6 +369,7 @@ class Cycle:
         if self.aborted():
             return False, "Stopped", P.WARN
         self.code = "slipped"
+        self._lower_next(job["name"], (arm._held() or {}).get("dz"))
         arm.pending = None                                          # (its picture of the table before the pick says nothing any more)
         arm._event("slipped", cls=job["name"], step=self.step, pos=arm.grip_now())
         try:
@@ -404,11 +420,16 @@ class Cycle:
         if arm.holding() and not own:
             return True, "", P.OK                                   # another tool hangs in the picture: next time
         r = self._look(dict(old, view=old["view"] if own else dict(old["view"], hides=None)))
+        if r is None and self._auto():
+            arm.pending = None
+            return True, "", P.OK
         if r is None:
             self.code = "no_picture"
             return False, "Could not check the table - no picture from HOME", P.WARN
         arm.pending = None
         clicked, gone = r
+        if self._auto():                                            # (_look() has written it down; the next look says what lies there)
+            return True, "", P.OK
         if clicked and not old["placed"]:
             return False, "Check the table - the %s is still there" % P.tool(old["name"]), P.BAD
         if gone:
@@ -496,6 +517,8 @@ class Cycle:
     def _only_that_one(self, job, view, where):
         """Is the clicked tool gone, and ONLY that one? -> None if so, else (False, sentence, kind)."""
         r = self._look(job)
+        if self._auto():
+            return None                                             # the fingers hold something (their width); what the picture says is written down
         if r is None:
             return False, "Could not check the grasp - no picture from %s" % view, P.BAD
         if r[0]:

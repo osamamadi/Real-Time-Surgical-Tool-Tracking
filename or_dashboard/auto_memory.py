@@ -56,25 +56,29 @@ class Memory:
         return [r for r in list(self.rows) if r.get("tool") == tool]
 
     @staticmethod
-    def way(r):
-        return float(r["way"][0]), bool(r["way"][1]), int(r["way"][2])
+    def way(r, usual=None):
+        """(mm along the tool, the other way round, mm above the usual height). usual: today's height - it was 3 mm once, so the real height counts."""
+        h, up = r.get("height_mm"), int(r["way"][2])
+        if usual is not None and isinstance(h, (int, float)) and math.isfinite(h):
+            up = int(round(h - usual))
+        return float(r["way"][0]), bool(r["way"][1]), up
 
-    def worked(self, tool):
+    def worked(self, tool, usual=None):
         """{way: how often it worked} for this tool type."""
         out = {}
         for r in self._tries(tool):
             if r["result"] == "ok":
-                out[self.way(r)] = out.get(self.way(r), 0) + 1
+                out[self.way(r, usual)] = out.get(self.way(r, usual), 0) + 1
         return out
 
-    def failed_here(self, tool, xy):
+    def failed_here(self, tool, xy, usual=None):
         """The ways that failed for this tool at this very place within the last hour, since it last worked."""
         out = set()
         for r in reversed(self._tries(tool)):
             if r["result"] == "ok" or self.clock() - r["t"] > RECENT_S:
                 break
             if math.hypot(r["before"][0] - xy[0], r["before"][1] - xy[1]) <= SAME_MM:
-                out.add(self.way(r))
+                out.add(self.way(r, usual))
         return out
 
     def lost(self):

@@ -334,6 +334,8 @@ class ArmMove:
         self.destinations_path = destinations_path or os.path.join(os.path.dirname(hand_eye_path), "destinations.json")
         self._fresh = fresh_tools
         self.direction_path, self.direction = direction_path, self._load_direction(direction_path)
+        self.known_in_tray = []                           # [(class, outline mm)]: put down there by Auto; an obstacle also when the model does not see it
+        self._log_lock = threading.Lock()
         self.raise_next = {}                              # tool -> the grasp height of its next automatic try (after "caught more" or a contact)
         self.owner = "manual"                              # who moved the arm last: "manual" or "auto" (control.ControlApp.mode_block)
         self.forced_direction = None                      # the direction of a running Auto; the person's own switch stays as it is
@@ -393,8 +395,9 @@ class ArmMove:
         if self.log_path:
             try:
                 os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
-                with open(self.log_path, "a", encoding="utf-8") as fh:
-                    fh.write(json.dumps(rec, default=str) + "\n")
+                line = json.dumps(rec, default=str) + "\n"
+                with self._log_lock, open(self.log_path, "a", encoding="utf-8") as fh:      # (two threads once wrote into one line)
+                    fh.write(line)
             except OSError:
                 pass
 
@@ -636,11 +639,12 @@ class ArmMove:
             self._refuse(P.tcp([v * 1000.0 for v in off[:3]], want),
                          "active TCP %s mm is not the calibrated one %s mm" % ([round(v * 1000.0, 1) for v in off[:3]], want), P.BAD)
 
-    def plan(self, u, v, source="click", dz_mm=None, turn=0, avoid=None, shift_mm=0, put_turn=None, careful=False):
+    def plan(self, u, v, source="click", dz_mm=None, turn=0, avoid=None, shift_mm=0, put_turn=None, careful=False, announced=None):
         """What a click means: PICK (on a tool), PLACEAT (empty spot while holding) or MOVEABOVE (empty spot). Sends nothing.
         turn: 180 = the page's Flip 180 is on: a put-down with the handles at the other end.
         Second tries of Auto: avoid = pick turns (deg) not to use again; shift_mm = grab this much farther towards the tip (- : the handles).
         careful = less room to the neighbours (finger_fit.CAREFUL_*), for tools close together when nothing else worked.
+        announced = when Auto said that this put-down comes: the countdown runs from then on.
         put_turn (round box only, tools/tcp_offset_lab.py): put it down turned exactly this much more than it was picked. Every check stays."""
         stops = self.stops
         turn = 180 if int(turn) else 0
@@ -712,6 +716,8 @@ class ArmMove:
         seen_dets = dets                                           # (with the held tool itself, if it hangs in the picture)
         if self.out() and kind == "place":                          # the held tool itself may hang into the picture: it is no obstacle
             dets = self._not_the_held_one(dets, f, T, intr, lim, held, now_turn if tray else arm_turn)
+        if kind == "place" and tray:
+            dets = dets + self._known_there(dets, T, intr, lim["table_z_mm"], (h, w))
         extra = {"kind": kind}
         warnings = [e for e in (cfg_err, ocfg_err) if e]
         rotate_file = bool(ocfg["rotate"])                         # what orientation.json says (the gate report shows it even when verification overrides it)
@@ -727,9 +733,9 @@ class ArmMove:
             name = det.class_name
             auto_dz = GH.for_class(name)                         # empty field = this tool's own height ...
             if self.raise_next.get(name):                        # ... or, once after "caught more" / a contact, higher
-                auto_dz = min(DZ_MAX_MM, max(auto_dz, self.raise_next[name]))
+                auto_dz = max(DZ_MIN_MM, min(DZ_MAX_MM, self.raise_next[name]))
                 if dz_mm in (None, ""):
-                    warnings.append("grasp height %d mm: higher after the failed try" % auto_dz)
+                    warnings.append("grasp height %d mm: changed after the failed try" % auto_dz)
             dz = self._dz(auto_dz if dz_mm in (None, "") else dz_mm)
             ring_tool = GP.handles(name)
             shape = GP.largest_blob(det.mask)                    # a mask may carry bits of a neighbour: ONE shape for the axis (and the rings)
@@ -1011,6 +1017,7 @@ class ArmMove:
             draw["dest"] = place["pixel"]
             draw["dest_axis"] = place["axis_px"]
         now = self.clock()
+        ready_at = now + self.countdown_s if announced is None else max(now, min(now, announced) + self.countdown_s)
         label = (extra.get("cut_note") if kind == "place" else "") or P.countdown("dip" if tray and kind == "move" else kind, name, along)
         with self.lock:
             if self.stops != stops:                               # STOP while this was being worked out: it must not start a countdown
@@ -1021,7 +1028,7 @@ class ArmMove:
                         x_mm=x_mm, y_mm=y_mm, depth=facts, command=command, name=name, label=label,
                         jaw_axis=cfg["jaw_axis"], jaw_px=draw["jaw"], place=place,
                         orient=orient, rotation=rotation, rot_deg=rot, turn_deg=turn_to, draw=draw, view={"T": T, "intr": intr, "table_z_mm": lim["table_z_mm"], "before": before, "hides": hides},
-                        created=now, not_before=now + self.countdown_s, expires=now + PLAN_TTL_S, countdown_s=self.countdown_s,
+                        created=now, not_before=ready_at, expires=now + PLAN_TTL_S, countdown_s=self.countdown_s,
                         allowed=not refused, refused=refused, reach={2: "ok", 1: "lower", 0: "no"}.get(code), warnings=warnings)
             self._event("plan", long_turn_why=(way or {}).get("long_why") or None, kind=kind, cls=plan.get("class"), pixel=plan["pixel"], source=source, x_mm=x_mm, y_mm=y_mm,
                         command=command, allowed=not refused, refused=refused, reach=plan["reach"], warnings=warnings, depth=facts,
@@ -1088,6 +1095,19 @@ class ArmMove:
         if self._mask[0] != key:
             self._mask = (key, TZ.picture_mask(T, dict(f.intr), lim["table_z_mm"], lim["zone"], TR.footprint(self._tray_file())))
         return self._mask[1]
+
+    def _known_there(self, dets, T, intr, z, size):
+        """The tools Auto put into the tray that the model does not see now, as obstacles like the others."""
+        import cv2
+        from types import SimpleNamespace
+        out = []
+        for name, outline in self.known_in_tray:
+            m = np.zeros(size, np.uint8)
+            cv2.fillPoly(m, [np.int32(np.round(TR.pixels(outline, T, intr, z)))], 1)
+            m = m > 0
+            if m.any() and not any(getattr(d, "mask", None) is not None and (d.mask & m).sum() > 0.3 * min(d.mask.sum(), m.sum()) for d in dets):
+                out.append(SimpleNamespace(class_name=name, score=0.0, mask=m, box=None, polygon=[]))
+        return out
 
     def _held_now(self):
         return self.dry_info if self.dry_run else self.held_info

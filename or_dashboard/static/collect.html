@@ -31,6 +31,10 @@
     <!-- last saved scenes -->
     <ol class="strip" id="strip" aria-label="Last saved scenes"></ol>
     <!-- Overlap mode: the live picture + a thumbnail of the last shot -->
+    <div class="tr-cam" id="trCam" hidden>
+      <img class="ov-live" id="trLive" alt="Live camera">
+      <figure class="ov-last" id="trLastBox" hidden><img id="trLast" alt="The last picture"><figcaption>Last picture</figcaption></figure>
+    </div>
     <div class="ov-cam" id="ovCam" hidden>
       <img class="ov-live" id="ovLive" alt="Live camera">
       <figure class="ov-last" id="ovLastBox" hidden><img id="ovLast" alt="The last shot"><figcaption>Last shot</figcaption></figure>
@@ -42,6 +46,22 @@
       <span class="ctot" id="ctot">Scene 0 · 0 pictures</span>
       <a class="menu-link" href="/">Menu</a>
     </div>
+    <div class="places" role="group" aria-label="Where the tools lie">
+      <button class="cbtn" id="placeTable" type="button" aria-pressed="true">Table</button>
+      <button class="cbtn" id="placeTray" type="button" aria-pressed="false">Tray</button>
+    </div>
+    <!-- Tray mode: pictures of the tools in the green tray, for the model -->
+    <section class="tr" id="tr" hidden aria-label="Tray collection">
+      <p class="ov-off" id="trOff" hidden></p>
+      <p class="ov-pose" id="trPose" data-ok="0" aria-live="polite">Checking the arm ...</p>
+      <button class="cbtn" id="trGo" type="button">Go to TRAY (the arm moves)</button>
+      <p class="ov-pairs">Switch on what lies in the tray. The number = pictures so far.</p>
+      <ul class="tr-tools" id="trTools"></ul>
+      <button class="ready" id="trShot" type="button">Save picture <small>Space</small></button>
+      <p class="ov-count" id="trCount"></p>
+      <button class="cbtn" id="trExport" type="button">Export for labelling</button>
+      <p class="notice" id="trNotice" role="alert"></p>
+    </section>
     <div class="modes" role="group" aria-label="Collection mode">
       <button class="cbtn" id="modeStd" type="button" aria-pressed="true">Standard</button>
       <button class="cbtn" id="modeOv" type="button" aria-pressed="false">Overlap</button>
@@ -146,5 +166,6 @@
 </div>
 <script src="/static/collect.js"></script>
 <script src="/static/overlap.js"></script>
+<script src="/static/traycollect.js"></script>
 </body>
 </html>

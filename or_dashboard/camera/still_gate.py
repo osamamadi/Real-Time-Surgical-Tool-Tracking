@@ -70,6 +70,7 @@ class StillGate:
         self._stop = threading.Event()
         self._thread = None
         self._was_still = False
+        self._gap = False                   # the last frames were only without robot readings, nothing moved
         self.still_since_seq = 0            # the first still frame after the latest movement (older detections are another view)
 
     def start(self):
@@ -91,18 +92,30 @@ class StillGate:
             wrapped = PosedFrame(f, None)
         else:
             window = self.pose.samples(f.t - self.still_s, f.t + 0.02)
-            ok, _why = stillness(window, f.t, self.still_s)
+            ok, why = stillness(window, f.t, self.still_s)
             if not ok or self._off_capture(window[-1])[0]:
+                self._gap = (self._was_still or self._gap) and not ok and "readings" in why      # a busy PC, not a movement (checked when they come back)
                 self._was_still = False
                 return False
             wrapped = PosedFrame(f, window[-1])
         with self._cv:
-            if not self._was_still:
+            if not self._was_still and not (self._gap and self._stood_all_along(f.t)):
                 self.still_since_seq = f.seq
+            self._gap = False
             self._was_still = True
             self._good = wrapped
             self._cv.notify_all()
         return True
+
+    def _stood_all_along(self, t):
+        """After a short gap in the robot's readings: did the arm stand from the last good frame until t? Then the detections from before still count.
+        (Without this, a gap every second threw away every detection: Auto waited 18 s at TRAY on 30 Dec 2026.)"""
+        last = self._good
+        if last is None or getattr(last, "q", None) is None or t - last.t > LOST_S:
+            return False
+        between = self.pose.samples(last.t - 0.05, t + 0.02)
+        return bool(between) and max(abs(v) for s in between for v in s["qd"]) <= QD_MAX and all(
+            max(abs(a - b) for a, b in zip(s["q"], last.q)) <= Q_SPREAD_MAX for s in between)
 
     def _off_capture(self, sample):
         """-> (True, "J4 is 0.69 deg off") if the sample is not at the capture pose (fixed mode), else (False, "")."""

@@ -32,6 +32,7 @@ from . import table_zone as TZ
 from . import plain as P
 from . import tray as TR
 from . import tray_path as TP
+from . import refused_pictures
 from .auto_memory import Memory
 
 TO_TRAY, TO_TABLE = AM.TO_TRAY, AM.TO_TABLE
@@ -39,13 +40,17 @@ COUNTDOWN_S = 3.0
 LOOKS = 3                    # frames of a careful look: a tool counts when most of them show it
 WRONG_KIND_S = 1.5           # so long a plan that is not the wanted one is asked for again
 NEW_FRAME_S = 1.2            # wait this long for the next detection
-NO_PICTURE_S = 8.0           # no detection of a still picture for this long = no picture
+NO_PICTURE_S = 4.0           # no detection of a still picture for this long = no picture ...
+PATIENCE_S = 60.0            # ... and so long Auto keeps looking before it gives up (the camera is dead)
+LOST_LOOKS = 3               # at the end: this many more looks for a tool that was not seen any more
+SAME_SCENE_MM = 5.0          # a refused tool and all tools around it moved less than this: the answer would be the same
+QUIET_CHANGE = 6.0           # mean colour difference in the slot, before / after, above what the rest of the picture shows: something lies there now
 VISIT_TRIES = 2              # real picks per visit to a tool
-CAREFUL_ROUNDS = 3           # rounds with less room to the neighbours between two successes
 MAX_PICKS = 100              # a run never sends more picks than this
 SHIFT_MM = 12.0              # the other grasp points
 _UP = GH.RAISE_MM
-VARIANTS = ((0.0, False, 0), (SHIFT_MM, False, 0), (0.0, True, 0), (-SHIFT_MM, False, 0), (0.0, False, _UP), (SHIFT_MM, True, 0), (-SHIFT_MM, True, 0), (0.0, True, _UP),
+_LOW = -GH.LOWER_MM
+VARIANTS = ((0.0, False, 0), (SHIFT_MM, False, 0), (0.0, True, 0), (-SHIFT_MM, False, 0), (0.0, False, _LOW), (0.0, False, _UP), (SHIFT_MM, True, 0), (-SHIFT_MM, True, 0), (0.0, True, _UP),
             (SHIFT_MM, False, _UP), (-SHIFT_MM, False, _UP), (SHIFT_MM, True, _UP), (-SHIFT_MM, True, _UP))      # (mm along the tool, the other way round, mm higher)
 FAILED = {"miss": "Missed", "caught_more": "Caught more than one", "contact": "Touched something", "slipped": "Slipped out"}      # nothing is held after these: tried again
 SAME_MM, NUDGED_MM = 20.0, 60.0      # the same tool in two looks: unmoved / nudged by a failed try
@@ -55,6 +60,7 @@ ARRIVED_MM = 30.0
 GRID_MM = 10.0
 SPOTS = 30                   # free spots that are really planned
 STOP_ANSWER_S = 0.9
+OPEN_MORE = 14               # gripper positions: "open" after a put-down = at most this much more closed than it was told to open
 NEED_START = " Then press Start."
 NO_ROOM = "No room in the tray for it"
 
@@ -74,6 +80,8 @@ class _Tool:
         self.cls, self.xy, self.where = cls, xy, "there"      # "there" (seen at the source), "lost" (not seen any more), "unsure" (put down, not seen)
         self.det = None
         self.tries, self.tried, self.waiting = 0, set(), False       # tried: the ways that failed since Start
+        self.refused_scene = None                             # the tools around it when the arm said no to it
+        self.laps = {}                                        # seconds per step
         self.contacts = 0                                     # touched something on the way down: tried once more, then left
         self.other_way = False                                # the other way round was tried (or cannot be planned)
         self.reason, self.neighbour, self.turn, self.seconds = "", None, None, 0.0
@@ -85,7 +93,7 @@ def _say(name):
 
 def _way_text(way):
     shift, other, up = way
-    parts = (["the other way round"] if other else []) + (["another place on the tool"] if shift else []) + (["%d mm higher" % up] if up else [])
+    parts = (["the other way round"] if other else []) + (["another place on the tool"] if shift else []) + (["%d mm %s" % (abs(up), "higher" if up > 0 else "lower")] if up else [])
     return ", ".join(parts) or "the usual place"
 
 
@@ -183,8 +191,9 @@ def moved_slot(slot, xy):
 
 
 class AutoMode:
-    def __init__(self, arm, tools, slots_path, log=print, clock=time.time, on_event=None, block=lambda: "", memory_path=None):
+    def __init__(self, arm, tools, slots_path, log=print, clock=time.time, on_event=None, block=lambda: "", memory_path=None, missed_dir=None):
         """on_event: (event, **facts), like ArmMove._event. memory_path: auto_memory.jsonl (None: only in the program)."""
+        self.missed_dir = missed_dir                       # pictures of tools the model does not see in the tray (data/reports/tray_missed)
         self.memory = Memory(memory_path, clock, AM.C.now_iso, log)
         self.arm, self.tools, self.slots_path = arm, tools, slots_path
         self.log, self.clock, self.on_event, self.block = log, clock, on_event, block
@@ -204,7 +213,9 @@ class AutoMode:
         self.seconds, self._t0, self._job_t0 = 0.0, None, None
         self._to_seen = None                                       # the last look at the destination: [(class, outline)]
         self._outside, self._picks = [], 0
-        self._careful, self._careful_rounds = False, 0             # tools close together: the last resort, less room to the neighbours
+        self._placed, self._first, self._next, self._prepared, self._lost_looks, self._errors = [], None, None, None, 0, 0
+        self._lap_t = None
+        self.arm.known_in_tray = []
 
     # ------------------------------------------------------------------ small facts
     def _event(self, event, **kw):
@@ -296,14 +307,14 @@ class AutoMode:
             if self._phase == "done":
                 self._clear()
             for t in self.jobs:                                    # everything gets a new chance
-                t.waiting, t.tried, t.contacts = False, set(), 0
+                t.waiting, t.tried, t.contacts, t.refused_scene = False, set(), 0, None
             if self.direction == TO_TRAY and not self.jobs and not self.done:
                 for cls, xy in self.memory.lost():                 # a restart in the middle: these were not found
                     j = _Tool(cls, np.array(xy, float))
                     j.where, j.reason = "lost", "Lost - look for it"
                     self.jobs = self.jobs + [j]
             self._picks, self._pause, self.message, self._base = 0, False, None, base
-            self._careful, self._careful_rounds, self._careful_picks = False, 0, 0
+            self._first, self._prepared, self._lost_looks, self._errors = None, None, 0, 0
             self.arm.owner = "auto"
             self._until = self.clock() + self.countdown_s
             self._phase = "countdown"                              # (a STOP in this very moment: _base says so to state() and to the worker's first check)
@@ -449,9 +460,19 @@ class AutoMode:
         return "table" if self.direction == TO_TABLE else "tray"
 
     # ---- moves (all of them end standing still)
-    def _idle(self):
+    def _lap(self, name):
+        """The time since the last call belongs to this step of the current tool."""
+        now, t = self.clock(), self.current
+        if t is not None and self._lap_t is not None:
+            t.laps[name] = round(t.laps.get(name, 0.0) + now - self._lap_t, 1)
+        self._lap_t = now
+
+    def _idle(self, during=None):
+        """Until the arm has finished. during(): called now and then meanwhile, for what can be thought out before it arrives."""
         end = None
         while self.arm.busy():
+            if during is not None:
+                during()
             if self._stopped():
                 end = end or time.monotonic() + 30.0
                 if time.monotonic() > end:
@@ -499,15 +520,12 @@ class AutoMode:
             self._idle()
             if r.get("cycle"):
                 got = self.arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
-                if not got["ok"] and got.get("code") == "no_picture":
-                    continue                                       # it is at HOME, only the look failed: again
-                if not got["ok"]:
+                if not got["ok"] and got.get("code") not in ("no_picture", "table_check"):      # (it is at HOME; what the picture showed is in the log)
                     raise self._bad(got)
             elif not (self.arm.last or {}).get("ok"):
                 raise _End("stopped", "Going home failed: %s." % self._plain() + NEED_START, P.BAD)
             self._reached(self._at_home, "The arm did not arrive at HOME - check it, then press Start.")
             return
-        raise _End("paused", "No picture of the table - check the camera and the light, then press Start.", P.WARN)
 
     def _go_tray(self):
         if not self._at_home():
@@ -547,8 +565,11 @@ class AutoMode:
                 end = time.monotonic() + NEW_FRAME_S
                 continue
             if time.monotonic() > end:
+                if not out:
+                    st = self.arm.cam.status()
+                    self._event("no_picture", still=st.get("still"), at_pose=st.get("at_pose", True), reason=st.get("reason"))
                 break
-            time.sleep(0.03)
+            time.sleep(0.02)
         return out
 
     def _seen(self, dets):
@@ -626,13 +647,23 @@ class AutoMode:
     def _look_source(self, n=LOOKS):
         """A look at where the tools come from; follows every tool by class and place."""
         self._tell("looking", "Looking at the %s" % self._src())
-        for _ in range(3):
+        end = time.monotonic() + PATIENCE_S
+        while True:
             seen = self._look(n)
             if seen is not None:
                 self._follow(seen)
                 return
             self._gate()
-        raise _End("paused", "No picture of the %s - check the camera and the light, then press Start." % self._src(), P.WARN)
+            self._tell("looking", "Waiting for a picture of the %s" % self._src())
+            if time.monotonic() > end:
+                raise _End("paused", "No picture of the %s for a minute - check the camera, then press Start." % self._src(), P.WARN)
+
+    def _look_source_fast(self):
+        """One fresh picture; a careful look only when it does not show what the last one did."""
+        before = {j: (np.array(j.xy), j.where) for j in self.jobs}
+        self._look_source(1)
+        if not before or any(j not in before for j in self.jobs) or any(w == "there" and j.where != "there" for j, (_xy, w) in before.items() if j in self.jobs):
+            self._look_source(LOOKS)
 
     def _follow(self, seen):
         jobs, pairs, used = list(self.jobs), [], []
@@ -670,6 +701,9 @@ class AutoMode:
         if seen is None:
             return None
         self._to_seen = [(s["class"], s["outline"]) for s in seen]
+        for cls, outline, xy in self._placed:                      # put down here: its place stays taken, seen or not
+            if not any(s["class"] == cls or np.linalg.norm(s["xy"] - xy) <= ARRIVED_MM for s in seen):
+                self._to_seen.append((cls, outline))
         held = self.arm.held_name if self.arm.holding() else None
         classes = [s["class"] for s in seen if s["class"] != held]
         for j in list(self.jobs):
@@ -716,33 +750,21 @@ class AutoMode:
             rank, text = self._cover(j, [o for o in there if o is not j]) if j.det is not None else (4, "The last one left to try")
             if j.reason:
                 text = "Another chance: the other tools were looked at first"
-            if self._careful:
-                text = "Close to the %s: trying carefully, with less room" % _say(j.neighbour) if j.neighbour else text
-            crowd = self._crowd(j, there) if self._careful else 0   # the outer one of a group first
-            rows.append(((bool(j.reason) and not self._careful, rank, crowd, order.index(j.cls) if j.cls in order else 99, len(rows)), text, j))
+            if j.cls == self._first:
+                text = "Lies close to another one, so it goes first"
+            rows.append(((j.cls != self._first, bool(j.reason), rank, order.index(j.cls) if j.cls in order else 99, len(rows)), text, j))
         if not rows:
             return None
         _key, self.why, tool = min(rows, key=lambda r: r[0])
         return tool
 
-    @staticmethod
-    def _crowd(tool, others):
-        """How much of the other tools lies close around this one (px): the outer one of a group has the least."""
-        if tool.det is None:
-            return 0
-        near = cv2.dilate(np.uint8(tool.det.mask), np.ones((61, 61), np.uint8)) > 0
-        return int(sum((near & o.det.mask).sum() for o in others if o is not tool and o.det is not None))
+    def _scene(self, tool):
+        """The tools around this one: when they all lie where they lay, a refusal would be the same again."""
+        return sorted((j.cls, float(j.xy[0]), float(j.xy[1])) for j in self.jobs if j.where == "there" and np.linalg.norm(j.xy - tool.xy) < 200.0)
 
-    def _try_carefully(self):
-        """Nobody has a chance left. Tools that were only refused because of a neighbour get one more round with less room. True: go on."""
-        close = [j for j in self.jobs if j.where == "there" and j.neighbour]
-        if not close or self._careful_rounds >= CAREFUL_ROUNDS:
-            return False
-        self._careful, self._careful_rounds = True, self._careful_rounds + 1
-        for j in close:
-            j.waiting = False
-        self._event("careful", tools=[j.cls for j in close], round=self._careful_rounds)
-        return True
+    def _same_scene(self, tool):
+        old, now = tool.refused_scene, self._scene(tool)
+        return old is not None and len(old) == len(now) and all(a[0] == b[0] and math.hypot(a[1] - b[1], a[2] - b[2]) <= SAME_SCENE_MM for a, b in zip(old, now))
 
     @staticmethod
     def _pixel_on(det, others):
@@ -775,7 +797,7 @@ class AutoMode:
     def _plan_once(self, u, v, **kw):
         self._check()
         try:
-            p = self.arm.plan(u, v, source="auto", **kw)
+            p = self.arm.plan(u, v, source="auto", announced=self.arm.clock() - 60.0, **kw)      # (no countdown: the 3 s after Start were the warning)
         except ValueError as e:                                    # ArmError
             self._check()
             self.log("auto: no plan (%s)" % e)
@@ -786,7 +808,7 @@ class AutoMode:
 
     def _confirm(self, p, gate):
         """After plan()'s own countdown: go(). False: the arm refused to start it (nothing moved)."""
-        while self.arm.clock() < p["not_before"] + 0.01:
+        while self.arm.clock() < p["not_before"]:
             gate()
             time.sleep(0.03)
         gate()
@@ -818,71 +840,98 @@ class AutoMode:
                 tool.seconds, self._job_t0, self.current = self._job_seconds(), None, None
 
     def _ways(self, tool, last, code):
-        """The ways not tried yet on this tool, the best first: after "caught more" / a contact the same grip 2 mm higher; then what worked most often
-        before on this type; what failed at this very place lately comes last. Never the same try again."""
-        worked, failed = self.memory.worked(tool.cls), self.memory.failed_here(tool.cls, tool.xy)
-        left = [w for w in VARIANTS if w not in tool.tried]
-        up = (last[0], last[1], GH.RAISE_MM) if last is not None and code in ("caught_more", "contact") and not any(w[2] for w in tool.tried) else None      # (once)
-        return sorted(left, key=lambda w: (w != up, w in failed, -worked.get(w, 0), VARIANTS.index(w)))
+        """The ways not tried yet on this tool, the best first: after "caught more" / a contact the same grip 2 mm higher, after a slip 1 mm lower (each once);
+        then what worked most often before on this type; what failed at this very place lately comes last. Never the same try again."""
+        usual = GH.for_class(tool.cls)
+        worked, failed = self.memory.worked(tool.cls, usual), self.memory.failed_here(tool.cls, tool.xy, usual)
+        learnt = [w for w, n in worked.items() if n >= 2 and w not in VARIANTS]                # (another height that worked twice)
+        left = [w for w in list(VARIANTS) + learnt if w not in tool.tried and usual + w[2] >= GH.MIN_MM]
+        first = None
+        if last is not None and code in ("caught_more", "contact") and not any(w[2] > 0 for w in tool.tried):
+            first = (last[0], last[1], GH.RAISE_MM)
+        elif last is not None and code == "slipped" and not any(w[2] < 0 for w in tool.tried):
+            first = (last[0], last[1], -GH.LOWER_MM)
+        count = lambda w: worked.get(w, 0) if w in VARIANTS[:1] or worked.get(w, 0) >= 2 else 0                     # noqa: E731  (once may be luck)
+        return sorted(left, key=lambda w: (w != first, w in failed, -count(w), VARIANTS.index(w) if w in VARIANTS else 99))
 
     def _try(self, tool):
-        chosen, real, looked, told, last, code, refused = self.why, 0, True, None, None, "", set()
+        chosen, real, looked, told, last, code, refused, careful = self.why, 0, True, None, None, "", set(), False
+        unseen = 0
         while real < VISIT_TRIES and self._picks < MAX_PICKS:
             way = next((w for w in self._ways(tool, last, code) if w not in refused), None)
             if way is None:
                 break
             shift, other, up = way
-            p = None
-            for _ in range(LOOKS if not refused else 1):           # an uncertain picture: a few new ones
-                self._gate()
-                if not looked:
-                    self._look_source(1 if real == 0 else LOOKS)
-                    if tool.where != "there":
-                        return False                               # gone: the next round says more
-                looked = False
-                if tool.det is None:
-                    told = told or {"sentence": "Not seen clearly enough", "neighbour": None}
-                    continue
-                at = self._pixel_on(tool.det, [j.det for j in self.jobs if j.det is not None])
-                kw = {"dz_mm": GH.for_class(tool.cls) + up}
-                if shift:
-                    kw["shift_mm"] = shift
-                if self._careful:
-                    kw["careful"] = True
-                if other:
-                    if tool.turn is None:                          # (what the usual way would be: only planned, not sent)
-                        usual, no = self._plan(*at, tool.cls)
-                        if usual is None:
-                            told = told or no
-                            break
-                        tool.turn = usual.get("rot_deg") or 0
-                    kw["avoid"] = [tool.turn]
-                self._tell("picking", "Picking the %s" % _say(tool.cls), chosen if not tool.tried and way == VARIANTS[0] else
-                           "Try %d: %s" % (tool.tries + 1, _way_text(way)) if tool.tried else chosen + ". It worked best this way before: " + _way_text(way))
-                p, no = self._plan(*at, tool.cls, **kw)
-                if p is None:
-                    told = told or no
-                elif self._confirm(p, self._gate):
+            self._gate()
+            if not looked:
+                self._look_source(1 if real == 0 else LOOKS)
+                if tool.where != "there":
+                    return False                                   # gone: the next round says more
+            looked = True
+            if tool.det is None:                                   # an uncertain picture: a few new ones
+                told, unseen, looked = told or {"sentence": "Not seen clearly enough", "neighbour": None}, unseen + 1, False
+                if unseen >= LOOKS:
                     break
-                else:
-                    p = None
+                continue
+            at = self._pixel_on(tool.det, [j.det for j in self.jobs if j.det is not None])
+            kw = {"dz_mm": GH.for_class(tool.cls) + up}
+            if shift:
+                kw["shift_mm"] = shift
+            if careful:
+                kw["careful"] = True
+            if other:
+                if tool.turn is None:                              # (what the usual way would be: only planned, not sent)
+                    usual, no = self._plan(*at, tool.cls, **({"careful": True} if careful else {}))
+                    if usual is None:
+                        told = told or no
+                        refused.add(way)
+                        continue
+                    tool.turn = usual.get("rot_deg") or 0
+                kw["avoid"] = [tool.turn]
+            self._tell("picking", "Picking the %s" % _say(tool.cls), "Close to another one: trying carefully, with less room" if careful else
+                       chosen if not tool.tried and way == VARIANTS[0] else
+                       "Try %d: %s" % (tool.tries + 1, _way_text(way)) if tool.tried else chosen + ". It worked best this way before: " + _way_text(way))
+            p, no = self._plan(*at, tool.cls, **kw)
+            self._lap("plan")
             tool.other_way = tool.other_way or other
+            if p is None and no["neighbour"]:                      # another tool is in the way, whatever way round: no second plan on this picture
+                told = no
+                if careful:
+                    break
+                near = next((j for j in self.jobs if j.cls == no["neighbour"] and j is not tool and j.where == "there" and not j.waiting and not j.reason), None)
+                if near is not None and not self._same_scene(near):
+                    self._first = near.cls                         # take that one first
+                    break
+                careful = True
+                continue
             if p is None:
+                told = told or no
                 refused.add(way)
+                if no["sentence"] == "Not seen clearly enough":
+                    unseen, looked = unseen + 1, False
+                    if unseen >= LOOKS:
+                        break
+                    refused.discard(way)
+                continue
+            if not self._confirm(p, self._gate):
+                refused.add(way)
+                looked = False
                 continue
             self._picks += 1
             before = [round(float(v), 1) for v in tool.xy]
-            self._idle()
+            self._prepared = None
+            self._idle(lambda: self._prepare(tool))
+            self._lap("pick and carry")
             got = self.arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
             code, after = got.get("code") or ("ok" if got["ok"] else "robot_error"), None
-            self._event("pick", cls=tool.cls, shift_mm=shift, other_way=other, higher_mm=up, code=code, turn=p.get("rot_deg"))
+            self._event("pick", cls=tool.cls, shift_mm=shift, other_way=other, higher_mm=up, careful=careful, code=code, turn=p.get("rot_deg"))
             try:
                 if code == "ok":
                     code = "not finished"
-                    code = self._put(tool)                         # "ok", or "slipped": noticed before it went down
-                    if code == "ok":
-                        after = {"where": "in the tray" if self._dst() == "tray" else "on the table"}
-                        return True
+                    code = self._put(tool)                         # "ok", "slipped" (noticed before it went down), or "back": no room, it lies on the table again
+                    if code in ("ok", "back"):
+                        after = {"where": "in the tray" if self._dst() == "tray" and code == "ok" else "on the table"}
+                        return code == "ok"
                 if code not in FAILED:
                     raise self._bad(got)
                 if self.arm.holding():
@@ -901,7 +950,6 @@ class AutoMode:
             finally:
                 self.memory.add(tool=tool.cls, before=before, angle_deg=(p.get("orient") or {}).get("tool_deg"), turn_deg=p.get("rot_deg"), height_mm=p.get("dz_mm"),
                                 grasp_mm=[p["x_mm"], p["y_mm"]], way=list(way), result=code, after=after)
-            looked = True                                          # (_after() has just looked)
             if tool.where != "there" or tool not in self.jobs:
                 return False
             if tool.contacts > 1:                                  # once more was enough: this tool is left for the person
@@ -910,8 +958,20 @@ class AutoMode:
         if real == 0:
             told = told or {"sentence": tool.reason or "Every way was tried", "neighbour": None}
             tool.reason, tool.neighbour = told["sentence"], told["neighbour"]
+            tool.refused_scene = self._scene(tool)
         tool.waiting = real == 0 or tool.other_way                 # (never given up before the other way round had its turn; it is reached on the second visit)
         return False
+
+    def _prepare(self, tool):
+        """While the arm carries the tool: where it will go. Confirmed at TRAY with a fresh picture."""
+        if self._prepared is None and self._dst() == "tray" and self.arm.cycle.step in ("check_grip", "tray", "check_held", "home"):
+            slot = self._slots()[0]["slots"].get(tool.cls)
+            free = slot is not None and (self._to_seen is None or self._own_free(tool.cls, self._to_seen))
+            if free:
+                self._prepared = ((slot["x_mm"], slot["y_mm"]), "own slot")
+            else:
+                at = next(self._tray_spots(tool.cls, self._to_seen or []), None)
+                self._prepared = (at, "nearest free spot (its slot was taken)") if at is not None else False
 
     def _after(self, tool, before, code):
         """Where the tool lies after a failed try, compared with before; its NEW place is used from now on."""
@@ -959,63 +1019,140 @@ class AutoMode:
         seconds = self._job_seconds() if tool is self.current else tool.seconds
         self.done = self.done + [{"class": tool.cls, "name": _say(tool.cls), "seconds": round(seconds, 1), "note": note}]
         self.jobs = [j for j in self.jobs if j is not tool]
-        self._careful, self._careful_rounds = False, 0
         for j in self.jobs:
             j.waiting = j.contacts > 1                             # things have changed: everybody gets a new chance
+        self._first = None
+        self._event("tool_done", cls=tool.cls, seconds=round(seconds, 1), steps=dict(tool.laps), note=note)
 
     # ---- putting it down
     def _put(self, tool):
-        """Holding: into its slot (or the nearest free spot), look, and only then it counts."""
+        """Holding: into its slot (or the nearest free spot). The gripper held it on arrival, the robot put it down and the gripper is open = it is done,
+        whether the model sees it there or not. -> "ok", "slipped" or "back" (no room anywhere: it lies on the table again)."""
         arm, tray = self.arm, self._dst() == "tray"
         where = "in the tray" if tray else "on the table"
         if not arm.holding() or arm.held_name != tool.cls:
             raise _End("stopped", "Not clear what the gripper holds.", P.BAD)
         self._reached(arm.at_tray if tray else self._at_home, "The arm is not where the tool goes down - check it.")
         self._tell("placing", "Looking for a place for the %s" % _say(tool.cls))
-        if not any(self._look_destination(2) is not None for _ in range(3)):
-            raise _End("stopped", "No picture of the %s." % self._dst(), P.BAD)
+        end = time.monotonic() + PATIENCE_S
+        while self._look_destination(1) is None:
+            if time.monotonic() > end:
+                raise _End("stopped", "No picture of the %s for a minute." % self._dst(), P.BAD)
+        self._lap("look at the %s" % self._dst())
         p, note, at, tried = None, "", None, 0
-        for at, note in (self._tray_places(tool.cls) if tray else self._table_places(tool.cls)):
+        for at, note in self._places(tool.cls, tray):
             self._check()
             px = arm.slot_pixel(at) if tray else self._pixel_of(at)
             if px is None:
                 continue
             got, no = self._plan(*px, tool.cls)
             tried += 1
-            if got is not None and self._confirm(got, self._check):
-                p = got
-                break
+            if got is not None:
+                before = self._color()
+                if self._confirm(got, self._check):
+                    p = got
+                    break
             self.log("auto: no put-down at %s: %s" % (np.round(at), no))
             if tried >= SPOTS + LOOKS:
                 break
+        if p is None and tray:
+            return self._put_back(tool)
         if p is None:
             raise _End("stopped", "No free place %s for the %s." % (where, _say(tool.cls)), P.WARN)
+        self._lap("plan the put-down")
         self._tell("placing", "Putting the %s %s" % (_say(tool.cls), "in its place" if note == "own slot" else "in a free spot"))
-        self._idle()
+        self._idle(self._think_ahead)
+        self._lap("put down")
         got = arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
         code = got.get("code") or ("ok" if got["ok"] else "robot_error")
         self._event("place", cls=tool.cls, code=code, note=note, x_mm=p["x_mm"], y_mm=p["y_mm"])
         if code == "slipped" and not arm.holding():               # read again before going down: the fingers were empty
             return "slipped"
-        if arm.holding() or code not in ("ok", "not_seen", "no_picture"):
+        if arm.holding() or code not in ("ok", "not_seen", "no_picture", "table_check"):
             raise self._bad(got)
+        pos = arm.grip_now() if tray else None
+        if pos is not None and pos > (p.get("g") or 0) + OPEN_MORE:
+            raise _End("stopped", "The gripper did not open over the %s." % _say(tool.cls), P.BAD)
         if "Not sure where the handles" in (p.get("cut_note") or ""):
             note += " - check which way the handles lie"
-        if code != "ok" and not self._arrived(tool.cls, np.array(at, float)):
-            tool.where, tool.reason = "unsure", "Put down, but not seen there"
-            raise _End("paused", "Put the %s down but cannot see it %s - check, then press Start" % (_say(tool.cls), where), P.WARN)
+        if tray:
+            slot = self._slots()[0]["slots"].get(tool.cls)
+            if slot is not None:
+                self._placed.append((tool.cls, np.array(moved_slot(slot, at)["outline_mm"], float), np.array(at, float)))
+                arm.known_in_tray = [(c, o) for c, o, _xy in self._placed]
+            if code != "ok":
+                self._keep_missed(tool.cls, p, at)
+                if not self._changed(before, self._color(), (p.get("draw") or {}).get("held")):
+                    note += " - not confirmed by camera"
+        elif code != "ok":
+            note += " - not confirmed by camera"
         self._finish_tool(tool, note)
         return "ok"
 
-    def _arrived(self, cls, xy):
-        """The robot let go but the first look missed it: several more pictures."""
-        self._tell("checking", "Looking for the %s again" % _say(cls))
-        for _ in range(2):
-            for s in self._look(LOOKS) or []:
-                mm = float(np.linalg.norm(s["xy"] - xy))
-                if s["class"] == cls and mm <= (ARRIVED_MM if self._dst() == "tray" else 2.5 * ARRIVED_MM) or mm <= 0.5 * ARRIVED_MM:      # (table: the grasp point is known, not the middle)
-                    return True
-        return False
+    def _places(self, cls, tray):
+        if self._prepared:                                         # thought out on the way here; plan() looks at it with the fresh picture
+            yield self._prepared
+        yield from self._tray_places(cls) if tray else self._table_places(cls)
+
+    def _put_back(self, tool):
+        """No room in the tray after all: back onto the table, and on with the others."""
+        self._event("no_room", cls=tool.cls)
+        self._go_home()
+        self._tell("placing", "No room in the tray: putting the %s back" % _say(tool.cls))
+        keep, seen = self._to_seen, None
+        end = time.monotonic() + PATIENCE_S
+        while seen is None and time.monotonic() < end:
+            seen = self._look(1)
+        self._to_seen = [(s["class"], s["outline"]) for s in seen or []]
+        try:
+            for at, _note in self._table_places(tool.cls):
+                self._check()
+                p, _no = self._plan(*self._pixel_of(at), tool.cls)
+                if p is not None and self._confirm(p, self._check):
+                    self._idle()
+                    got = self.arm.cycle.result or {"ok": False, "code": "robot_error", "text": ""}
+                    if self.arm.holding() or got.get("code") not in ("ok", "not_seen", "no_picture", "table_check", "slipped"):
+                        raise self._bad(got)
+                    tool.xy, tool.reason, tool.neighbour, tool.waiting = np.array(at, float), NO_ROOM, None, True
+                    return "back"
+        finally:
+            self._to_seen = keep
+        raise _End("stopped", "No free place anywhere for the %s." % _say(tool.cls), P.WARN)
+
+    def _think_ahead(self):
+        """While the arm puts this one down: which tool comes next, from the last look at the table."""
+        if self._next is None:
+            rest = [j for j in self.jobs if j is not self.current and j.where == "there" and j.det is not None and j.contacts < 2]
+            others = {j: [o for o in rest if o is not j] for j in rest}
+            order = (self._slots()[0] or {}).get("order", [])
+            self._next = min(rest, key=lambda j: (bool(j.reason), self._cover(j, others[j])[0], order.index(j.cls) if j.cls in order else 99)).cls if rest else ""
+            if self._next:
+                self.why = "Next: the %s" % _say(self._next)
+
+    # ---- the camera without the model
+    def _color(self):
+        f = self.arm.cam.newest()
+        c = getattr(f, "color", None)
+        return None if c is None else c.copy()
+
+    @staticmethod
+    def _changed(before, after, outline_px):
+        """Did the picture change inside this outline, more than around it?"""
+        if before is None or after is None or not outline_px or before.shape != after.shape:
+            return False
+        m = np.zeros(before.shape[:2], np.uint8)
+        cv2.fillPoly(m, [np.int32(np.round(outline_px))], 1)
+        far = cv2.dilate(m, np.ones((41, 41), np.uint8)) == 0
+        if m.sum() < 50 or far.sum() < 1000:
+            return False
+        d = np.abs(cv2.GaussianBlur(before, (5, 5), 0).astype(np.int16) - cv2.GaussianBlur(after, (5, 5), 0)).max(axis=2)
+        return float(np.percentile(d[m > 0], 80)) > float(np.percentile(d[far], 80)) + QUIET_CHANGE
+
+    def _keep_missed(self, cls, p, at):
+        """The model did not see a tool that was just put there: the picture is kept for training."""
+        if self.missed_dir:
+            refused_pictures.save(self._color(), self.tools(), None, p.get("pixel"), "the model misses the %s in the tray" % cls, "Put down, but not seen there", folder=self.missed_dir,
+                                  extra={"class": cls, "outline_px": (p.get("draw") or {}).get("held"), "at_mm": [round(float(v), 1) for v in at]})
 
     def _own_free(self, cls, seen, mm=2.0):
         slot = self._slots()[0]["slots"][cls]
@@ -1027,6 +1164,8 @@ class AutoMode:
         if slot is None:
             return
         for _ in range(LOOKS):
+            if not self._own_free(cls, self._to_seen):             # taken, seen or known from before
+                break
             yield (slot["x_mm"], slot["y_mm"]), "own slot"
             if not self._own_free(cls, self._to_seen) or self._look_destination(1) is None:
                 break
@@ -1109,27 +1248,48 @@ class AutoMode:
             self._tell("looking", "Looking at the %s" % self._dst())
             self._look_destination(LOOKS)
         while True:
-            self._gate()
-            self._go_source()
-            self._gate()
-            self._look_source()
-            if not any(j.where == "there" for j in self.jobs):
-                raise self._finished()
-            if self._picks >= MAX_PICKS:
-                raise _End("paused", "Tried %d times - look at the tools, then press Start" % self._picks, P.WARN)
-            tool = self._choose()
-            if tool is None and self._careful and self._careful_picks != self._picks:
-                self._careful = False                              # a careful try has moved things: the normal way once more
-                for j in self.jobs:
-                    j.waiting = j.contacts > 1 or not j.neighbour
-                self._careful_picks = self._picks
-                continue
-            if tool is None and self._try_carefully():
-                self._careful_picks = self._picks
-                continue
-            if tool is None:
-                raise _End("paused", self._stuck(), P.WARN)
-            self._visit(tool)
+            try:
+                self._round()
+            except _End:
+                raise
+            except Exception as e:                                 # noqa: BLE001 - a mistake in here: look again, unless the arm moves or holds something
+                self._errors += 1
+                self._event("error", error="%s: %s" % (type(e).__name__, e), where=traceback.format_exc()[-900:])
+                if self._errors > 3 or self.arm.busy() or self.arm.holding():
+                    raise
+                self.current = None
+
+    def _round(self):
+        """One tool: look, choose, pick, put down."""
+        self._gate()
+        self._lap_t = self.clock()
+        self._go_source()
+        self._gate()
+        home = self.clock()
+        self._look_source_fast()
+        there = [j for j in self.jobs if j.where == "there"]
+        if not there:
+            lost = [j for j in self.jobs if j.where == "lost"]
+            if lost and self._lost_looks < LOST_LOOKS:             # perhaps the model only missed it: a few more looks, a moment apart
+                self._lost_looks += 1
+                self._tell("looking", "Looking for the %s again" % _list([j.cls for j in lost]))
+                time.sleep(0.5)
+                return
+            raise self._finished()
+        if self._picks >= MAX_PICKS:
+            raise _End("paused", "Tried %d times - look at the tools, then press Start" % self._picks, P.WARN)
+        for j in there:
+            if self._same_scene(j):
+                j.waiting = True                                   # nothing around it has moved since the arm said no
+        tool = self._choose()
+        if tool is None:
+            raise _End("paused", self._stuck(), P.WARN)
+        self._next = None
+        self._lost_looks = 0
+        tool.laps["home and look"] = round(tool.laps.get("home and look", 0.0) + self.clock() - self._lap_t, 1)
+        self._lap_t = self.clock()
+        self._event("chosen", cls=tool.cls, why=self.why, look_s=round(self.clock() - home, 2))
+        self._visit(tool)
 
     def _finished(self):
         where = "in the tray" if self._dst() == "tray" else "on the table"
@@ -1138,12 +1298,16 @@ class AutoMode:
         out = [c for c in dict.fromkeys(self._outside) if c not in have]
         if not total and not out:
             return _End("done", "Nothing to do - the %s is empty" % self._src(), P.OK)
-        parts = ["the %s (%s)" % (_say(j.cls), _low(j.reason)) for j in self.jobs]
+        parts = ["the %s (%s)" % (_say(j.cls), _low(j.reason or "not seen any more")) for j in self.jobs]
         parts += ["the %s (outside the work area - move it closer and press Start)" % _say(c) for c in out]
         text = "%s%d of %d %s" % ("" if parts else "Done - ", done, total + len(out), where)
         return _End("done", text + (". Missing: " + ", ".join(parts) if parts else ""), P.WARN if parts else P.OK)
 
     def _stuck(self):
+        n = len(self.done) + len(self.already)
+        return ("%d of %d %s. " % (n, self._total(), "in the tray" if self._dst() == "tray" else "on the table") if n else "") + self._stuck_why()
+
+    def _stuck_why(self):
         """A whole round brought nothing: which tools, why, and what to do."""
         full = [j.cls for j in self.jobs if j.where == "there" and j.reason == NO_ROOM]
         if full and len(full) == sum(j.where == "there" for j in self.jobs):
@@ -1329,7 +1493,8 @@ class AutoMode:
                 "remaining_s": round(max(0.0, self._until - self.clock()), 2) if phase == "countdown" else 0.0, "step": step, "now": now, "why": self.why if on else "",
                 "message": message, "progress": {"done": n, "total": n + len(jobs), "where": _cap(self._dst())},
                 "tool": None if t is None or not on else {"class": t.cls, "name": _say(t.cls), "try": t.tries + 1, "seconds": round(self._job_seconds(), 1)},
-                "done": list(done), "skipped": [{"class": j.cls, "name": _say(j.cls), "reason": j.reason, "tries": j.tries} for j in jobs if j.reason and j is not t],
+                "done": list(done), "skipped": [{"class": j.cls, "name": _say(j.cls), "reason": j.reason, "tries": j.tries,
+                                                    "state": "lost" if j.where == "lost" else "later" if on and j.contacts < 2 else "skipped"} for j in jobs if j.reason and j is not t],
                 "missing": [j.cls for j in jobs], "seconds": round(self.seconds + (self.clock() - t0 if t0 is not None else 0.0), 1),
                 "can": {"start": not why_start, "pause": phase in ("countdown", "running"), "save_layout": not why_save,
                         "handover": not on and self.arm.owner == "auto" and bool(self.arm.holding()), "switch": not on and not self.arm.holding()},
