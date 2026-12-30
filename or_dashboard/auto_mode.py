@@ -1164,7 +1164,7 @@ class AutoMode:
         if slot is None:
             return
         for _ in range(LOOKS):
-            if not self._own_free(cls, self._to_seen):             # taken, seen or known from before
+            if not self._own_free(cls, self._to_seen, -3.0):       # clearly taken, seen or known from before (a neighbour a little off: plan() decides)
                 break
             yield (slot["x_mm"], slot["y_mm"]), "own slot"
             if not self._own_free(cls, self._to_seen) or self._look_destination(1) is None:

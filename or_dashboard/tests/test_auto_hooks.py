@@ -96,6 +96,21 @@ class Hooks(_Day):
                          {k: [(p["refused"], p.get("clearance_mm")) for p in v] for k, v in got.items()})
         self.assertGreaterEqual(got[14.5][1]["clearance_mm"], 0.5)
 
+    def test_a_tool_the_model_does_not_see_in_the_tray_is_still_in_the_way(self):
+        self.day([F.Tool("stick", -330.0, 140.0, 40.0)])
+        self.arm.forced_direction = "table_to_tray"
+        self.go(self.pick(self.cam.tools[0], 75.0))
+        self.wait_still()
+        px = self.arm.slot_pixel((-300.0, -100.0))
+        self.assertTrue(self.arm.plan(*px, source="auto")["allowed"])
+        self.arm.known_in_tray = [("tweezers", [[-312.0, -160.0], [-292.0, -160.0], [-292.0, -40.0], [-312.0, -40.0]])]
+        p = self.arm.plan(*px, source="auto")
+        self.assertFalse(p["allowed"])
+        self.assertIn("tweezers", p["refused"])
+        self.assertTrue(self.arm.plan(*self.arm.slot_pixel((-240.0, -100.0)), source="auto")["allowed"])
+        t = self.arm.clock()
+        self.assertLessEqual(self.arm.plan(*self.arm.slot_pixel((-240.0, -100.0)), source="auto", announced=t - 60.0)["not_before"], self.arm.clock())
+
     def test_the_round_box_put_down_with_a_chosen_turn(self):
         self.day([F.Tool("round box", -330.0, 125.0, 0.0)])
         self.arm.direction = "tray_to_table"

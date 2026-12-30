@@ -213,6 +213,10 @@ class World:
             for c, (x, y) in self.here().items():
                 if abs(x - xy[0]) < (w + SIZE[c][0]) / 2 and abs(y - xy[1]) < (h + SIZE[c][1]) / 2:
                     p.update(allowed=False, refused="The tool would land on the %s" % c)
+            for c, o in getattr(self, "known_in_tray", []) if self.at == "tray" else []:      # as ArmMove: put down there, seen or not
+                o = np.asarray(o, float)
+                if o[:, 0].min() - w / 2 < xy[0] < o[:, 0].max() + w / 2 and o[:, 1].min() - h / 2 < xy[1] < o[:, 1].max() + h / 2 and c not in self.here():
+                    p.update(allowed=False, refused="The tool would land on the %s" % c)
         self.msg = (p["refused"], "warn", 0.0) if not p["allowed"] else None
         self._plan = p
         return p
@@ -853,6 +857,7 @@ class Placing(Brain):
         self.make(["stick", "tweezers"])
         slot = read(SLOTS)["slots"]["stick"]
         self.auto._placed = [("scissors", np.array(slot["outline_mm"], float), np.array([slot["x_mm"], slot["y_mm"]]))]
+        self.arm.known_in_tray = [(c, o) for c, o, _xy in self.auto._placed]
         s = self.run_it()
         self.assertEqual({d["class"]: d["note"] for d in s["done"]}["stick"], "nearest free spot (its slot was taken)")
 

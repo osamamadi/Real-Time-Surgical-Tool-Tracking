@@ -153,7 +153,7 @@ class HeightInThePlanner(Flow):
                     arm.plan(300, 150, dz_mm=bad)
 
     def test_an_empty_height_field_gives_each_tool_its_own_height(self):
-        real = {n: 3 for n in ("scissors", "scissors_small", "scissors_large", "stick", "tweezers", "round box")}
+        real = {n: 2 for n in ("scissors", "scissors_small", "scissors_large", "stick", "tweezers", "round box")}
         import importlib.util
         spec = importlib.util.spec_from_file_location("gh_fresh", GH.__file__, submodule_search_locations=None)
         fresh = importlib.util.module_from_spec(spec)
@@ -162,7 +162,7 @@ class HeightInThePlanner(Flow):
         with mock.patch.dict(GH.CLASS_MM, real):
             for name, mm in list(real.items()) + [("something else", 3)]:
                 self.assertEqual(GH.for_class(name), mm, name)
-            self.assertEqual(self.arm.plan(300, 150, dz_mm="")["dz_mm"], 3)              # the test tool is "scissors"
+            self.assertEqual(self.arm.plan(300, 150, dz_mm="")["dz_mm"], 2)              # the test tool is "scissors"
             self.assertEqual(self.arm.plan(300, 150, dz_mm=7)["dz_mm"], 7)               # a typed number wins
 
     def test_a_live_send_below_3_mm_needs_the_script_with_the_1_mm_floor(self):

@@ -534,6 +534,9 @@ class SceneCamera:
     def alive(self):
         return True
 
+    def page_url(self):
+        return ""
+
     def describe(self):
         return {"camera": "Intel RealSense D415 (fake)", "usb": "2.1", "has_depth": True}
 
