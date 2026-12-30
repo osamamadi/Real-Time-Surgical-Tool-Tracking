@@ -1,0 +1,54 @@
+{
+ "width": 640,
+ "height": 480,
+ "fx": 609.2943725585938,
+ "fy": 608.269775390625,
+ "ppx": 317.60107421875,
+ "ppy": 246.88851928710938,
+ "model": "inverse_brown_conrady",
+ "coeffs": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "depth_scale_m_per_unit": 0.0010000000474974513,
+ "depth_aligned_to": "color",
+ "color_format": "bgr8",
+ "camera": "Intel RealSense D415",
+ "serial": "243622062444",
+ "firmware": "5.14.0",
+ "usb": "2.1",
+ "color_profile": [
+  640,
+  480,
+  30
+ ],
+ "depth_profile": [
+  640,
+  480,
+  30
+ ],
+ "filters": {
+  "threshold_m": [
+   0.15,
+   1.5
+  ],
+  "spatial": {
+   "magnitude": 2,
+   "smooth_alpha": 0.5,
+   "smooth_delta": 20,
+   "holes_fill": 0
+  },
+  "temporal": {
+   "smooth_alpha": 0.4,
+   "smooth_delta": 20,
+   "persistency": "disabled (0)"
+  },
+  "hole_filling": "none"
+ },
+ "time": "2026-12-30T12:40:36.893",
+ "frame_seq": 12278,
+ "depth_png": "depth_mm.png: uint16 millimetres, aligned to color.png, 0 = no reading"
+}

@@ -1,0 +1,51 @@
+{
+ "kind": "tray_shot",
+ "scene": 63,
+ "shot": 1,
+ "shots_per_scene": 1,
+ "tools_on_card": [
+  "stick",
+  "scissors",
+  "round box",
+  "scissors_large",
+  "scissors_small",
+  "tweezers"
+ ],
+ "card_note": "the tools the person switched on; it is NOT a label",
+ "time": "2026-12-30T12:43:03.172",
+ "robot": {
+  "joints_deg": [
+   -29.7702,
+   -84.1101,
+   30.0,
+   -37.3689,
+   -87.4799,
+   -120.7509
+  ],
+  "capture_pose_deg": [
+   -29.77002759830488,
+   -84.1099751420868,
+   30.000012857270395,
+   -37.37002627181768,
+   -87.47999830148727,
+   -120.75001348722213
+  ],
+  "max_diff_deg": null,
+  "note": "the arm stood at the TRAY pose (VIEW#3#)"
+ },
+ "crop": {
+  "rect_x0_y0_x1_y1": null,
+  "image": [
+   640,
+   480
+  ],
+  "note": "the training crop of the current model; color.png is the FULL frame"
+ },
+ "files": {
+  "color": "color.png",
+  "depth": "depth_mm.png",
+  "intrinsics": "intrinsics.json",
+  "prelabels": "prelabels.json (prelabel - not ground truth)"
+ },
+ "prelabel_error": null
+}
