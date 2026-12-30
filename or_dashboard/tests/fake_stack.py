@@ -42,6 +42,28 @@ from robot.tools import ur3e_ik as K
 ON = set_const("ROTATE_OK", "ROTATE_OK = False", "ROTATE_OK = True")     # only ever on the FAKE robot's copy of the script
 
 
+def home_of(version):
+    """What belongs to a script's HOME, read from the script itself: {"CAP_Q", "REF", "TCP_ERR" (m)}."""
+    import re
+    from or_dashboard import paths
+    with open(os.path.join(paths.REPO, "robot", "versions", version, "setup.script"), encoding="utf-8") as f:
+        s = f.read()
+    one = lambda n: float(re.search(r"^global %s\s*=\s*(-?[\d.]+)" % n, s, re.M).group(1))                       # noqa: E731
+    return {"CAP_Q": [float(v) for v in re.search(r"^global CAP_Q\s*=\s*\[([^\]]*)\]", s, re.M).group(1).split(",")], "REF": [one("REF_R" + a) for a in "XYZ"],
+            "TCP_ERR": (one("TCP_ERR_X"), one("TCP_ERR_Y"))}
+
+
+def stand_at(test, version):
+    """For this test the fake arm's HOME and REF are those of that script (the fakes' own constants are the old HOME's)."""
+    from unittest import mock
+    h = home_of(version)
+    for name in ("CAP_Q", "REF"):
+        p = mock.patch.object(sys.modules[__name__], name, h[name])
+        p.start()
+        test.addCleanup(p.stop)
+    return h
+
+
 def tcp_error_edit(err_m, then=None):
     """The fake robot's script with TCP_ERR_X / _Y set (and `then` applied first)."""
     ex = set_const("TCP_ERR_X", "TCP_ERR_X = 0.0", "TCP_ERR_X = %r" % float(err_m[0]))
@@ -74,15 +96,34 @@ class WorldGripper(FakeGripper):
         super().__init__()
         self.robot, self.camera, self.held, self.slippery, self.table_z = robot, None, None, False, -14.14
         self.tip_err_m = (0.0, 0.0)
+        self.slips = []                              # per good pick: None or ("lift" | "carry", None = falls under the hand | (x, y) world mm | "gone")
+        self._slip = None
+        self.surprises = []                          # what the next closings do instead: "miss", "caught_more" or "" (as usual)
+        self.jaw_deg = math.degrees(math.atan2(*G.jaw_direction(REF, "x")[1::-1]))                           # the closing line at REF (base frame): a round box is pushed to the middle of the fingers along it
 
     def jaw(self):
         tcp = list(self.robot.tcp)
         return np.array(tcp[:2]) * 1000.0 + (_rz2(turn_of(tcp)) @ np.array(self.tip_err_m)) * 1000.0
 
+    def follow(self):
+        """Called while the arm moves: does the held tool slip out here? The fingers then close all the way."""
+        if self.held is None or self._slip is None:
+            return
+        when, where = self._slip
+        x, y, z = (1000.0 * v for v in list(self.robot.tcp)[:3])
+        if (when == "lift" and z > self.table_z + 50.0) or (when == "carry" and z > self.table_z + 80.0 and (y < 20.0 or x > -200.0)):
+            t, self.held, self._slip = self.held[0], None, None
+            if where != "gone":
+                at = self.jaw() if where is None else where
+                self.camera.tools = self.camera.tools + [Tool(t.cls, at[0], at[1], t.deg, t.thick, t.tips)]
+            self.pos, self.object_at = 230, None
+
     def stops_at(self, tool):
         """The position the fingers stop at on this tool (robot script v12 looks at it: "caught more than one")."""
         if not self.robot.by_width:
             return 153
+        if tool.cls in ROUND:
+            return int(230 - 227 * ROUND[tool.cls] / 85.0)
         return int(230 - 227 * (BARS[tool.cls][1] if tool.cls in BARS else 9.0) / 85.0)
 
     def set(self, line):
@@ -93,23 +134,31 @@ class WorldGripper(FakeGripper):
             best = None
             for t in self.camera.tools:
                 a, b = t.base(0.0), t.base(F_length(t.cls))
-                k = max(0.0, min(1.0, float((jaw - a) @ (b - a) / ((b - a) @ (b - a)))))
+                k = max(0.0, min(1.0, float((jaw - a) @ (b - a) / max(1e-9, float((b - a) @ (b - a))))))
                 d = float(np.linalg.norm(jaw - (a + k * (b - a))))
                 if low and d < 14.0 and (best is None or d < best[0]):
                     best = (d, t)
-            if best is None:
+            surprise = self.surprises.pop(0) if self.surprises and low else ""
+            if best is None or surprise == "miss":
                 self.object_at = None
+            elif surprise == "caught_more":                  # much wider than one tool: the robot opens again
+                self.object_at = 90
             else:
                 self.object_at = self.stops_at(best[1])
                 if not self.slippery:
                     t = best[1]
+                    if t.cls in ROUND:
+                        a = math.radians(self.jaw_deg + turn_of(self.robot.tcp))
+                        d = np.array([math.cos(a), math.sin(a)])
+                        t = Tool(t.cls, *(np.array(t.xy) - d * float((np.array(t.xy) - jaw) @ d)), t.deg, t.thick)
                     self.held = (t, np.array(t.xy) - jaw, turn_of(self.robot.tcp))
-                    self.camera.tools = [x for x in self.camera.tools if x is not t]
+                    self._slip = self.slips.pop(0) if self.slips else None
+                    self.camera.tools = [x for x in self.camera.tools if x is not best[1]]
         if self.camera is not None and v.get("POS", 255) < 225 and self.held is not None:        # (v12 opens only partly)
             t, offset, turn = self.held
             delta = turn_of(self.robot.tcp) - turn
             xy = self.jaw() + _rz2(delta) @ offset
-            self.camera.tools = self.camera.tools + [Tool(t.cls, xy[0], xy[1], (t.deg + delta) % 360.0, t.thick)]
+            self.camera.tools = self.camera.tools + [Tool(t.cls, xy[0], xy[1], (t.deg + delta) % 360.0, t.thick, t.tips)]
             self.held = None
         super().set(line)
 
@@ -123,7 +172,7 @@ class KinematicRobot(Rig):
         """at_capture_joints: stand at exactly CAP_Q (the TCP is then where the nominal kinematics put it, about 1 mm from start_tcp).
         back: W3_BACK as v12 ships it, and the arm stands there too (wrist 3 one turn less)."""
         super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port, version=version, back=back)
-        self.by_width = version == "v12"
+        self.by_width = version in ("v12", "v13")
         self._klock = threading.RLock()
         self.gripper = WorldGripper(self)
         if at_capture_joints:
@@ -176,10 +225,12 @@ class KinematicRobot(Rig):
 
     def _travel(self, to):
         start = P(self.tcp)
+        self.gripper.follow()
         if self.step_s <= 0:
             for i in range(1, 11):                               # follow the joints along the way, also when instant
                 self.tcp = interpolate_pose(start, P(to), i / 10.0)
                 self.joints()
+                self.gripper.follow()
             return
         me = threading.get_ident()
         self._stopped.discard(me)
@@ -195,6 +246,7 @@ class KinematicRobot(Rig):
                     return
                 self.tcp = interpolate_pose(start, P(to), i / 10.0)
                 self.joints()
+                self.gripper.follow()
         finally:
             self._movers.discard(me)
 
@@ -352,21 +404,25 @@ class FakeRtde(threading.Thread):
 # mm in the tool's own frame: x along the tool from its ring end, y across
 SCISSORS = {"scissors_small": {"L": 128.0, "ring_c": 14.0, "ring_dy": 11.0, "ring_r": 13.0, "hole_r": 7.5, "shank": 4.5, "apex": None},
             "scissors_large": {"L": 164.0, "ring_c": 16.0, "ring_dy": 24.0, "ring_r": 17.0, "hole_r": 11.0, "shank": 4.0, "apex": 66.0}}
+ROUND = {"round box": 57.0}                                       # diameter
 BARS = {"tweezers": (120.0, 9.0), "stick": (150.0, 7.0), "scissors": (110.0, 14.0)}
 BG, DARK, FACE = (128, 128, 128), (55, 55, 55), (95, 95, 95)
 
 
 def F_length(cls):
-    return SCISSORS.get(cls, {}).get("L") or BARS.get(cls, (50.0,))[0]
+    return 0.0 if cls in ROUND else SCISSORS.get(cls, {}).get("L") or BARS.get(cls, (50.0,))[0]
 
 
 class Tool:
-    def __init__(self, cls, x, y, deg, thick=4.0):
+    def __init__(self, cls, x, y, deg, thick=4.0, tips=False):
+        """tips: drawn with its real ends, not as a plain bar: tweezers with a joined end (x = 0) and two open arms, stick and
+        scissors with a thicker handle end."""
+        self.tips = bool(tips)
         self.cls, self.xy, self.deg, self.thick = cls, (float(x), float(y)), float(deg), float(thick)
 
     def base(self, x_mm, y_mm=0.0):
         """A point of the tool's own frame (x from the ring end) -> base (x, y) mm."""
-        L = SCISSORS.get(self.cls, {}).get("L") or BARS.get(self.cls, (50.0,))[0]
+        L = F_length(self.cls)
         a = math.radians(self.deg)
         d, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
         return np.array(self.xy) + d * (x_mm - L / 2.0) + n * y_mm
@@ -415,11 +471,20 @@ def render(tools, T, intr, table_z):
                 fill(color, blade, FACE)
                 fill(holes, [(38, -5.0), (38, 5.0), (ap - 3, 1.5), (ap - 3, -1.5)], 1)
             color[holes > 0] = BG
+        elif t.cls in ROUND:
+            fill(mask, _circle(0.0, 0.0, ROUND[t.cls] / 2.0), 1)
+            fill(color, _circle(0.0, 0.0, ROUND[t.cls] / 2.0), DARK)
         else:
             L, W = BARS[t.cls]
-            body = [(0, -W / 2), (L, -W / 2), (L, W / 2), (0, W / 2)]
-            fill(mask, body, 1)
-            fill(color, body, DARK)
+            bodies = [[(0, -W / 2), (L, -W / 2), (L, W / 2), (0, W / 2)]]
+            if t.tips and t.cls != "tweezers":
+                hw, hl = {"stick": (5.5, 60.0), "scissors": (17.0, 24.0)}[t.cls]
+                bodies.append([(0, -hw), (hl, -hw), (hl, hw), (0, hw)])
+            elif t.tips:
+                bodies = [[(0, -W / 2), (50, -W / 2), (50, W / 2), (0, W / 2)]] + [[(45, 0.0), (45, s * W / 2), (L, s * 11.0), (L, s * 8.0)] for s in (-1, 1)]
+            for body in bodies:
+                fill(mask, body, 1)
+                fill(color, body, DARK)
         solid = (mask > 0) & (holes == 0)
         depth = np.where(solid, (z - T[2, 3]) / rz, depth)
         out.append((t, mask > 0))
@@ -516,7 +581,7 @@ class PictureCamera(SceneCamera):
 def calib_copy(src, jaw_axis=None, rotate=False, into=None):
     """A private copy of the calibration (the source is only read). jaw_axis / rotate: offline settings, written into the COPY only."""
     d = into or tempfile.mkdtemp(prefix="v10_calib_")
-    for name in ("hand_eye.json", "capture_pose.json", "reach_map.json", "tray_position.json"):
+    for name in ("hand_eye.json", "capture_pose.json", "reach_map.json", "tray_position.json", "tray_slots.json"):
         p = os.path.join(src, name)
         if os.path.isfile(p):
             shutil.copy2(p, os.path.join(d, name))
@@ -531,6 +596,8 @@ def calib_copy(src, jaw_axis=None, rotate=False, into=None):
 
 DEMO_TOOLS = (("scissors_small", -300.0, 170.0, 132.0), ("tweezers", -260.0, 80.0, 60.0))          # base mm, heading deg
 DEMO_TRAY = (("stick", -380.0, -95.0, 92.0), ("tweezers", -290.0, -95.0, 88.0), ("scissors", -210.0, -95.0, 100.0))       # --tray
+DEMO_AUTO = (("stick", -385.0, 235.0, 80.0, 4.0, True), ("tweezers", -350.0, 240.0, 90.0, 4.0, True), ("scissors", -310.0, 250.0, 270.0, 4.0, True),
+             ("scissors_small", -262.0, 250.0, 90.0), ("scissors_large", -198.0, 255.0, 90.0), ("round box", -130.0, 260.0, 0.0))       # --auto
 DEMO_DESTINATIONS = {"scissors_small": [{"x_mm": -340.0, "y_mm": 90.0, "axis_deg": 90.0}],
                      "tweezers": [{"x_mm": -230.0, "y_mm": 215.0, "axis_deg": 90.0}]}
 
@@ -557,19 +624,28 @@ def main(argv=None):
     ap.add_argument("--picture", help="a saved color.png as the camera; without it: rendered tools on a fake table that the fake gripper moves")
     ap.add_argument("--weights", required=True)
     ap.add_argument("--live", action="store_true", help="send commands to the FAKE robot")
-    ap.add_argument("--tray", action="store_true", help="robot script v12 with the tools in the tray (use with --live --rotate)")
+    ap.add_argument("--tray", action="store_true", help="the newest robot script with the tools in the tray (use with --live --rotate)")
+    ap.add_argument("--auto", action="store_true", help="six tools on the table for /auto (switches --tray --live --rotate on)")
     ap.add_argument("--rotate", action="store_true", help="gripper rotation on: PC copy of orientation.json AND the fake robot's ROTATE_OK")
     ap.add_argument("--jaw-axis", choices=("x", "y"), default="x", help="written into the private calibration copy only (FAKE fingers)")
     ap.add_argument("--step-s", type=float, default=0.12, help="the fake arm takes 10 x this per straight leg")
     ap.add_argument("--seconds", type=float, default=600.0, help="stop by itself after this long")
     a = ap.parse_args(argv)
+    if a.auto:
+        a.tray = a.live = a.rotate = True
     calib = calib_copy(a.calib, a.jaw_axis, a.rotate)
     data = tempfile.mkdtemp(prefix="v10_data_")
     ports = {k: free_port() for k in ("robot", "dash", "stop")}
+    from robot import current
+    err = (0.0009, -0.025)
+    if a.tray:
+        h = home_of(current.VERSION)
+        globals().update(CAP_Q=h["CAP_Q"], REF=h["REF"])
+        err = h["TCP_ERR"]
     dash = FakeDashboard(ports["dash"])
     dash.start()
-    robot = KinematicRobot(ports["robot"], ports["stop"], step_s=a.step_s, edit=tcp_error_edit((0.0009, -0.025), ON) if a.tray else ON if a.rotate else None, at_capture_joints=True,
-                           **(dict(version="v12", back=True) if a.tray else {}))
+    robot = KinematicRobot(ports["robot"], ports["stop"], step_s=a.step_s, edit=tcp_error_edit(err, ON) if a.tray else ON if a.rotate else None, at_capture_joints=True,
+                           **(dict(version=current.VERSION, back=True) if a.tray else {}))
     T, intr, table_z, tcp = at_fake_capture(calib, robot)
     if a.rotate:
         with open(os.path.join(calib, "grasp.json"), "w", encoding="utf-8") as f:
@@ -581,11 +657,11 @@ def main(argv=None):
             json.dump({} if a.tray else DEMO_DESTINATIONS, f)
         if a.tray:                                           # the calibration absorbed the fingertip error: the real camera stands that much further
             T = T.copy()
-            T[:2, 3] += [0.9, -25.0]
+            T[:2, 3] += [1000.0 * v for v in err]
         true_fc = np.linalg.inv(V.flange_matrix(tcp, list(robot.offset) + [0.0, 0.0, 0.0])) @ T
-        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_TRAY if a.tray else DEMO_TOOLS)])
+        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_AUTO if a.auto else DEMO_TRAY if a.tray else DEMO_TOOLS)])
         robot.gripper.camera, robot.gripper.table_z = camera, table_z
-        robot.gripper.tip_err_m = (0.0009, -0.025) if a.tray else (0.0, 0.0)
+        robot.gripper.tip_err_m = err if a.tray else (0.0, 0.0)
     rtde = FakeRtde(robot)
     rtde.start()
     M.open_camera = lambda args: camera

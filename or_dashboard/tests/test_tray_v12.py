@@ -409,14 +409,17 @@ class ShortestWay(Base):
         self.assertEqual(self.run_cycle(p), [p["command"], "HOME", "VIEW#3#"])
 
     def test_the_grip_is_checked_by_the_finger_width_before_going_to_the_tray(self):
-        for pos, text in ((228, "The gripper is empty - press Home"), (5, "Caught more than one - press Home")):
+        opened = []
+        self.arm.gripper = lambda word, in_cycle=False: opened.append(word) or setattr(self.arm, "held", False) or {"done": True}
+        for pos, text, after in ((228, "The stick slipped out - click a tool again", ["HOME"]), (5, "Caught more than one - press Home", [])):
             self.dets = [self.table()]
             self.reply = "OK PICK pos=%d held=1" % pos
             self.link.sent.clear()
             p = self.click(*self.at)
-            self.assertEqual(self.run_cycle(p), [p["command"]])
+            self.assertEqual(self.run_cycle(p), [p["command"]] + after)
             self.assertEqual(self.arm.status()["text"], text)
             self.arm.held = False
+        self.assertEqual(opened, ["RELEASE"])
 
     def test_a_refused_carry_stays_there_holding(self):
         self.no_view = True

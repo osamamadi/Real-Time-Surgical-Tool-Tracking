@@ -77,8 +77,7 @@ body { overflow: auto; }
 .live .viewwarn[hidden] { display: none; }
 .poly { fill-opacity: .16; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 #over.late .poly { fill-opacity: .08; stroke-opacity: .5; stroke-dasharray: 6 5; }
-#over .reach { fill: rgba(255, 70, 70, .16); stroke: none; }
-#over .nodepth { fill: rgba(150, 150, 150, .14); stroke: none; }
+#over .zoneline { fill: none; stroke: rgba(235, 245, 245, .75); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 #over .jawline { stroke: #35e0ff; stroke-width: 3; vector-effect: non-scaling-stroke; fill: none; }        /* where the fingers close */
 #over .jawline.warn { stroke: #ffb020; }
 #over .axis { stroke: #ffd400; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; fill: none; }    /* the tool's long axis */

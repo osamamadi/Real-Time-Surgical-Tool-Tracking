@@ -4,16 +4,16 @@
  "units": "mm",
  "T_base_cam": [
   [
-   -0.042246,
-   0.997618,
-   -0.054523,
-   -298.845938
+   0.383751,
+   0.921254,
+   -0.063448,
+   -212.191618
   ],
   [
-   0.998629,
-   0.040474,
-   -0.033205,
-   138.789039
+   0.922919,
+   -0.38493,
+   -0.007052,
+   252.083338
   ],
   [
    -0.030919,
@@ -39,9 +39,9 @@
  "reference_orientation": {
   "point": 1,
   "rotvec": [
-   2.1774,
-   2.2573,
-   -0.0857
+   -2.611281,
+   -1.730479,
+   0.084963
   ],
   "note": "rx, ry, rz of robot point 1 (rad)"
  },
@@ -60,7 +60,7 @@
   "saved": "2026-12-20T16:43:13",
   "robot_ip": "192.168.1.2",
   "joints_deg": [
-   -72.58,
+   -97.58,
    -92.6698,
    41.5997,
    -37.2603,
@@ -68,7 +68,7 @@
    285.4199
   ],
   "joints_rad": [
-   -1.26676,
+   -1.703092,
    -1.617394,
    0.726052,
    -0.650314,
@@ -76,17 +76,18 @@
    4.981518
   ],
   "tcp_pose": [
-   -0.19949,
-   0.17132,
+   -0.108396,
+   0.239577,
    0.26575,
-   2.17739,
-   2.2573,
-   -0.0857
+   -2.611282,
+   -1.730489,
+   0.084966
   ],
   "tolerance_deg": 0.1,
   "still_spread_deg": 0.0059,
   "readings": 400,
-  "note": "wrist-mounted D415 capture pose, read only from port 30013 (the TCP pose is the ACTIVE TCP of that moment: x y z in metres, rotation vector in rad). Frames are used only within tolerance_deg of joints_deg on every joint."
+  "note": "wrist-mounted D415 capture pose, read only from port 30013 (the TCP pose is the ACTIVE TCP of that moment: x y z in metres, rotation vector in rad). Frames are used only within tolerance_deg of joints_deg on every joint.",
+  "home_turn_deg": -25.0
  },
  "intrinsics": {
   "width": 640,
@@ -158,14 +159,14 @@
     "spread_mm": 0.0
    },
    "robot_mm": [
-    -210.1,
-    239.54,
+    -89.18,
+    305.89,
     -14.82
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -74.687,
+    -99.687,
     -88.34,
     120.938,
     -120.847,
@@ -173,9 +174,9 @@
     283.549
    ],
    "tool_rotvec": [
-    2.1774,
-    2.2573,
-    -0.0857
+    -2.611281,
+    -1.730479,
+    0.084963
    ],
    "tilt_deg": 3.14,
    "orient_diff_deg": 0.0,
@@ -200,14 +201,14 @@
     "spread_mm": 0.0
    },
    "robot_mm": [
-    -203.92,
-    -13.4,
+    -190.48,
+    74.04,
     -15.35
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -34.832,
+    -59.832,
     -125.64,
     145.583,
     -110.26,
@@ -215,9 +216,9 @@
     323.33
    ],
    "tool_rotvec": [
-    2.1774,
-    2.2573,
-    -0.0857
+    -2.611281,
+    -1.730479,
+    0.084963
    ],
    "tilt_deg": 3.14,
    "orient_diff_deg": 0.0,
@@ -242,14 +243,14 @@
     "spread_mm": 1.0
    },
    "robot_mm": [
-    -474.9,
-    -51.05,
+    -451.98,
+    154.43,
     -13.87
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -8.637,
+    -33.637,
     -49.108,
     65.392,
     -107.96,
@@ -257,9 +258,9 @@
     349.729
    ],
    "tool_rotvec": [
-    2.1774,
-    2.2573,
-    -0.0858
+    -2.611265,
+    -1.730469,
+    0.085059
    ],
    "tilt_deg": 3.14,
    "orient_diff_deg": 0.0,
@@ -284,14 +285,14 @@
     "spread_mm": 0.0
    },
    "robot_mm": [
-    -492.04,
-    236.29,
+    -346.08,
+    422.1,
     -14.55
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -39.417,
+    -64.417,
     -27.888,
     24.661,
     -86.902,
@@ -299,9 +300,9 @@
     318.863
    ],
    "tool_rotvec": [
-    2.1781,
-    2.2581,
-    -0.0859
+    -2.610369,
+    -1.729937,
+    0.084739
    ],
    "tilt_deg": 3.14,
    "orient_diff_deg": 0.06,
@@ -326,14 +327,14 @@
     "spread_mm": 0.0
    },
    "robot_mm": [
-    -491.96,
-    94.07,
+    -406.11,
+    293.17,
     -14.62
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -25.394,
+    -50.394,
     -43.854,
     55.75,
     -102.75,
@@ -341,9 +342,9 @@
     332.947
    ],
    "tool_rotvec": [
-    2.1776,
-    2.2577,
-    -0.086
+    -2.610817,
+    -1.730332,
+    0.085084
    ],
    "tilt_deg": 3.15,
    "orient_diff_deg": 0.03,
@@ -368,14 +369,14 @@
     "spread_mm": 1.0
    },
    "robot_mm": [
-    -344.67,
-    -35.74,
+    -327.48,
+    113.27,
     -13.02
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -14.8,
+    -39.8,
     -80.334,
     113.455,
     -125.67,
@@ -383,9 +384,9 @@
     343.517
    ],
    "tool_rotvec": [
-    -2.1691,
-    -2.2509,
-    0.1004
+    -2.593754,
+    -1.720693,
+    0.092872
    ],
    "tilt_deg": 3.77,
    "orient_diff_deg": 1.18,
@@ -410,14 +411,14 @@
     "spread_mm": 1.0
    },
    "robot_mm": [
-    -350.39,
-    240.57,
+    -215.89,
+    366.11,
     -13.74
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -53.334,
+    -78.334,
     -64.627,
     90.734,
     -116.365,
@@ -425,9 +426,9 @@
     304.943
    ],
    "tool_rotvec": [
-    -2.1691,
-    -2.2509,
-    0.1003
+    -2.593765,
+    -1.7207,
+    0.092774
    ],
    "tilt_deg": 3.76,
    "orient_diff_deg": 1.18,
@@ -452,14 +453,14 @@
     "spread_mm": 0.0
    },
    "robot_mm": [
-    -347.1,
-    43.62,
+    -296.14,
+    186.22,
     -14.39
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -28.56,
+    -53.56,
     -80.324,
     113.534,
     -125.024,
@@ -467,9 +468,9 @@
     329.745
    ],
    "tool_rotvec": [
-    -2.1691,
-    -2.2509,
-    0.1003
+    -2.593765,
+    -1.7207,
+    0.092774
    ],
    "tilt_deg": 3.76,
    "orient_diff_deg": 1.18,
@@ -494,14 +495,14 @@
     "spread_mm": 0.0
    },
    "robot_mm": [
-    -351.21,
-    149.63,
+    -255.07,
+    284.04,
     -12.9
    ],
    "tcp_pose": null,
    "flange_pose": null,
    "joints_deg": [
-    -43.546,
+    -68.546,
     -74.04,
     104.477,
     -121.327,
@@ -509,9 +510,9 @@
     314.743
    ],
    "tool_rotvec": [
-    -2.1691,
-    -2.2509,
-    0.1004
+    -2.593754,
+    -1.720693,
+    0.092872
    ],
    "tilt_deg": 3.77,
    "orient_diff_deg": 1.18,
@@ -546,5 +547,7 @@
    1.0
   ]
  ],
- "T_flange_cam_note": "camera -> flange (mm), from T_base_cam and the capture pose: T_base_cam(now) = T_base_flange(now) @ this"
+ "T_flange_cam_note": "camera -> flange (mm), from T_base_cam and the capture pose: T_base_cam(now) = T_base_flange(now) @ this",
+ "home_turn_deg": -25.0,
+ "home_turn_note": "turned by robot/tools/make_home.py from the calibration of 2026-12-21T14:09:13"
 }

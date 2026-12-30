@@ -51,6 +51,17 @@ class Replace(unittest.TestCase):
         self.assertIn("copied", log)
         self.assertFalse(any("looks NEWER" in line for line in log))
 
+    def test_keeping_a_script_with_another_home_says_the_arm_stays_blocked(self):
+        log = self.run_app((NEW, NEW + "-homeB9758"), "")
+        self.assertNotIn("copied", log)
+        self.assertTrue(any("STAYS BLOCKED" in line for line in log), log)
+        self.assertFalse(any("looks NEWER" in line for line in log))
+        self.assertFalse(any("STAYS BLOCKED" in line for line in self.run_app((OLD, NEW), "")))
+
+    def test_v13_is_offered_and_copied_after_yes(self):
+        self.assertEqual(os.path.basename(A.SCRIPTS_DIR), "v13")
+        self.assertIn("copied", self.run_app((NEW, NEW + "-homeB9758"), "yes"))
+
     def test_which_version_looks_newer(self):
         self.assertTrue(A.looks_newer(NEW, OLD))
         self.assertFalse(A.looks_newer(OLD, NEW))

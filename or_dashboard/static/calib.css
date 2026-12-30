@@ -8,7 +8,7 @@ html, body { margin: 0; background: var(--ground); color: var(--ink); font: 15px
 h1 { font-size: 20px; margin: 0 12px 0 0; }
 h2 { font-size: 17px; margin: 0 0 4px; }
 h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
-.back { margin-left: auto; color: var(--muted); }
+.menu-link { margin-left: auto; color: var(--muted); }
 .chip { padding: 3px 10px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 700; }
 .chip[data-ok="yes"] { color: var(--green); } .chip[data-ok="warn"] { color: var(--orange); } .chip[data-ok="no"] { color: var(--red); }
 .safe { color: var(--muted); margin: 6px 0; font-size: 13px; }

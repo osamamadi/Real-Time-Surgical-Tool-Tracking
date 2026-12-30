@@ -8,7 +8,8 @@ time the arm stands at HOME ("pending"): a wrong result is a clear warning then.
 Direction "Tray -> Table" (the page's default since 29 Dec 2026): in the tray PICK -> look -> HOME by itself, holding; a click on the table: PLACEAT ->
 HOME -> look -> back to TRAY by itself. A tool on the table can be picked too: PICK -> HOME -> look; put down on the table it stays at HOME, or the
 person presses Tray and puts it in the tray. A miss, a failed look, any error or STOP ends it where it is; nothing goes on by itself.
-In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
+The gripper's width is read again on arrival and before every put-down: empty = "slipped": open, back, ready for the next click.
+Table -> tray: after the put-down HOME by itself (Auto decides for itself). In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
 Every motion goes through ArmMove (all its checks, STOP, dry run). Any reply that is not OK, any failed check and STOP end the cycle:
 nothing is retried and nothing more moves. The next instrument is detected again from HOME.
 
@@ -16,7 +17,7 @@ Destinations: data/calib/destinations.json  {"tweezers": [{"x_mm": -300, "y_mm":
 class; x, y = where the GRASP point goes; axis_deg = the direction the tool should lie in (base frame, 0 = +x; for ring tools from the ring
 end to the tip). axis_deg needs gripper rotation; without it the tool is put down the way it was picked.
 
-For autonomous sorting later: order_jobs() and AutoSorter run the same cycle tool after tool. Not reachable from the page.
+Auto (auto_mode.py) runs these same cycles tool after tool.
 """
 import json
 import math
@@ -28,6 +29,7 @@ import cv2
 import numpy as np
 
 from . import grasp as G
+from . import grasp_height as GH
 from . import grasp_orientation as O
 from . import plain as P
 
@@ -201,8 +203,12 @@ def found_at(dets, cls, xy_mm, T, intr, z):
 
 # ------------------------------------------------------------------------------------------------ one cycle
 _STEP_TEXT = {"pick": "Picking %s...", "home": "Going home...", "tray": "Going to the tray...", "dip": "Testing the descent...", "check_grip": "Checking the grasp...", "check_table": "Checking the table...",
-              "verify_tray_pick": "Checking the grasp...", "verify_tray_place": "Checking the tray...", "verify_pick": "Checking the grasp...", "place": "Placing %s...",
+              "verify_tray_pick": "Checking the grasp...", "verify_tray_place": "Checking the tray...", "verify_pick": "Checking the grasp...", "place": "Placing %s...", "check_held": "Checking the grasp...", "back_home": "Going home...",
               "verify_place": "Checking the destination..."}
+
+
+_CODE = {"check_grip": "unclear_hold", "check_held": "unclear_hold", "back_home": "robot_error", "verify_tray_pick": "unclear_hold", "verify_pick": "unclear_hold", "verify_tray_place": "not_seen",
+         "verify_place": "not_seen", "check_table": "table_check"}      # any other step: robot_error
 
 
 class Cycle:
@@ -212,6 +218,7 @@ class Cycle:
     def __init__(self, arm):
         self.arm = arm
         self.step, self.name, self.result = "", None, None
+        self.code = None
         self._thread = None
         self._stops = 0
 
@@ -229,6 +236,7 @@ class Cycle:
         """Called with arm.lock held (from ArmMove.go). stops: the STOP count when the person confirmed."""
         self._stops = stops
         self.name, self.result, self.step = job["name"], None, job["steps"][0]
+        self.code = None                                        # why a step failed, for Auto (docs/AUTO_CONTRACT.md, section 4)
         if self.arm.dry_run:
             self._run(job)
             return
@@ -250,9 +258,11 @@ class Cycle:
         except Exception as e:                                     # noqa: BLE001 - never leave the page "busy" forever
             ok, text, kind = False, "Something went wrong - see the log", P.BAD
             self.arm._event("cycle_error", error="%s: %s" % (type(e).__name__, e))
-        finally:
-            self.step = ""
-        self.result = {"ok": ok, "text": text, "name": job["name"]}
+            self.code = "robot_error"
+        failed = self.step
+        code = "ok" if ok else "stopped" if self.aborted() else self.code or _CODE.get(failed, "robot_error")
+        self.result = {"ok": ok, "text": text, "name": job["name"], "code": code}      # (before `step`: running() is over only when it is there)
+        self.step = ""
         if text:
             self.arm._say(text, kind)
         self.arm._event("cycle", ok=ok, result=text, cls=job["name"])
@@ -284,17 +294,30 @@ class Cycle:
     def _pick(self, job):
         command, info = job["pick"]
         ok, text, kind = self._send("PICK", command, info)
+        last = self.arm.last or {}
+        self._next_height(info, ok, last)
         if ok:
             return ok, text, kind
-        last = self.arm.last or {}
+        if "contact" in last.get("reply", "") and not self.arm.held and not self.aborted():
+            self.code = "contact"                               # nothing held; the arm stands 20 mm above the spot, HOME comes next
         if (last.get("miss") or "caught_more" in last.get("reply", "")) and not self.aborted():
+            self.code = "miss" if last.get("miss") else "caught_more"
             if not job.get("tray"):                             # nothing is held: back to HOME, then stop here (in the tray it stands at TRAY)
                 self.step = "home"
-                self._home(job)
+                if not self._home(job)[0]:
+                    self.code = "robot_error"
             if job.get("out"):
                 return False, ("Missed" if last.get("miss") else "Caught more than one") + " - click a tool again", P.WARN
             return False, "Missed - nothing in the gripper" if last.get("miss") else "Caught more than one", P.WARN
         return self._touched(job, ok, text, kind)
+
+    def _next_height(self, info, ok, last):
+        """After "caught more" or a contact the next automatic try of this tool goes 2 mm higher, ONCE: if that fails too, back to the usual height."""
+        name, dz, reply = info.get("class"), info.get("dz_mm"), last.get("reply", "")
+        raised = self.arm.raise_next.pop(name, None)
+        if not ok and dz is not None and ("caught_more" in reply or "contact" in reply) and (raised is None or dz < raised):
+            self.arm.raise_next[name] = max(GH.for_class(name), dz) + GH.RAISE_MM
+            self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after=reply[:40])
 
     def _touched(self, job, ok, text, kind):
         """After a contact in the tray the arm stays just above it, NOT at TRAY."""
@@ -311,14 +334,58 @@ class Cycle:
         pos, m = int(found.group(1)) if found else self.arm.gripper_view().get("pos"), job["pick"][1].get("m") or 0
         if pos is None:
             return False, "Could not check the grasp - press Home", P.BAD
-        if pos >= CLOSED_EMPTY:
-            return False, "The gripper is empty - press Home", P.BAD
+        if self._empty(pos):
+            return self._slipped(job, "home")
         if pos < m:
             return False, "Caught more than one - press Home", P.BAD
         if self.arm.pending:
             self.arm._event("table_not_checked", cls=self.arm.pending["name"])
         self.arm.pending = {"name": job["name"], "pick_pixel": job["pick_pixel"], "view": job["view"], "held": self.arm.held_info, "placed": False}
         return True, "", P.OK
+
+    # ---- the tool slipped out: proven by the width only (closed all the way). Anything else that is unclear stays a stop.
+    def _empty(self, pos=None):
+        now = self.arm.grip_now()
+        return any(p is not None and p >= CLOSED_EMPTY for p in (pos, now))
+
+    def _slipped(self, job, back):
+        """Nothing between the fingers: open them and go back to where the next tool comes from ("home", "tray"; None: it stands there)."""
+        arm, name = self.arm, P.tool(job["name"])
+        if self.aborted():
+            return False, "Stopped", P.WARN
+        self.code = "slipped"
+        arm.pending = None                                          # (its picture of the table before the pick says nothing any more)
+        arm._event("slipped", cls=job["name"], step=self.step, pos=arm.grip_now())
+        try:
+            opened = arm.gripper("RELEASE", in_cycle=True).get("done", True)
+        except ValueError:                                          # ArmError
+            opened = False
+        if not opened:
+            self.code = "robot_error"
+            return False, "The %s slipped out, and the gripper did not open - press Home" % name, P.BAD
+        if back:
+            self.step = back
+            ok, text, kind = self._home(job) if back == "home" else self._tray(job)
+            if not ok:
+                self.code = "stopped" if self.aborted() else "robot_error"
+                return False, text or "The %s slipped out - press Home" % name, kind
+        return False, "The %s slipped out - click a tool again" % name, P.WARN
+
+    def _check_held(self, job):
+        """On arrival (TRAY, or HOME on the way to the table): is it still between the fingers?"""
+        if self.arm.dry_run or not self._empty():
+            return True, "", P.OK
+        return self._slipped(job, "tray" if job.get("tray") else "home")
+
+    def _back_home(self, job):
+        """Put down in the tray: HOME by itself, and the look at the table that is still open."""
+        for step in (self._home, self._check_table):
+            r = step(job)
+            if not r[0]:
+                if step == self._check_table:
+                    self.code = self.code or "table_check"
+                return r
+        return True, "Placed %s in the tray" % P.tool(job["name"]), P.OK
 
     def forget(self, pixel):
         """A tool picked from the table on purpose: an older table picture that is still to be checked must not miss it."""
@@ -338,6 +405,7 @@ class Cycle:
             return True, "", P.OK                                   # another tool hangs in the picture: next time
         r = self._look(dict(old, view=old["view"] if own else dict(old["view"], hides=None)))
         if r is None:
+            self.code = "no_picture"
             return False, "Could not check the table - no picture from HOME", P.WARN
         arm.pending = None
         clicked, gone = r
@@ -355,6 +423,10 @@ class Cycle:
 
     def _place(self, job):
         p = job["place"]
+        if not self.arm.dry_run and self._empty():                  # never down with empty fingers
+            from_tray = self.arm._held().get("from_tray")
+            here = bool(from_tray) == bool(job.get("tray"))          # it stands where the next tool comes from
+            return self._slipped(job, None if here else "tray" if from_tray else "home")
         if not job.get("tray") and self.arm.pending:
             self.arm.pending["placed"] = True                       # back on the table: the older picture may show it again
         return self._touched(job, *self._send("PLACEAT", p["command"], p["info"]))
@@ -372,9 +444,8 @@ class Cycle:
     def _verify_tray_pick(self, job):
         if self.arm.dry_run:
             return True, "would pick the %s from the tray" % P.tool(job["name"]), P.OK
-        pos = self.arm.gripper_view().get("pos")
-        if pos is not None and pos >= CLOSED_EMPTY:
-            return False, "The gripper is empty - the %s slipped out" % P.tool(job["name"]), P.BAD
+        if self._empty():
+            return self._slipped(job, None)
         bad = self._only_that_one(job, "the tray", "in the tray")
         if bad:
             return bad
@@ -386,6 +457,7 @@ class Cycle:
         p, v = job["place"], job["view"]
         dets = self._fresh_tools()
         if dets is None:
+            self.code = "no_picture"
             return False, "Put down, but not checked - no picture from the tray", P.WARN
         if found_at(dets, job["name"], (p["x_mm"], p["y_mm"]), v["T"], v["intr"], v["table_z_mm"]) is None:
             return False, "Put down, but not seen there - check the tray", P.WARN
@@ -435,9 +507,8 @@ class Cycle:
     def _verify_pick(self, job):
         if self.arm.dry_run:
             return True, "" if job["place"] else "would pick the %s" % P.tool(job["name"]), P.OK
-        pos = self.arm.gripper_view().get("pos")
-        if pos is not None and pos >= CLOSED_EMPTY:
-            return False, "The gripper is empty - the %s slipped out" % P.tool(job["name"]), P.BAD
+        if self._empty():
+            return self._slipped(job, None)
         bad = self._only_that_one(job, "HOME", "on the table")
         if bad:
             return bad
@@ -449,6 +520,7 @@ class Cycle:
             return True, "would %s the %s" % ("sort" if p.get("sorted") else "place", P.tool(job["name"])), P.OK
         dets = self._fresh_tools()
         if dets is None:
+            self.code = "no_picture"
             return False, "Could not check the destination - no picture from HOME", P.BAD
         d = found_at(dets, job["name"], (p["x_mm"], p["y_mm"]), v["T"], v["intr"], v["table_z_mm"])
         if d is None:
@@ -459,74 +531,10 @@ class Cycle:
                 return False, "Put down at an angle - check the %s" % P.tool(job["name"]), P.WARN
         late = self._check_table(job)                               # (an older pick that went straight to TRAY)
         if not late[0]:
+            self.code = self.code or "table_check"
             return late
         return True, "%s %s" % ("Sorted" if p.get("sorted") else "Placed", P.tool(job["name"])), P.OK
 
 
 def job_name(info, fallback):
     return (info or {}).get("class") or (info or {}).get("name") or fallback
-
-
-# ------------------------------------------------------------------------------------------------ later: autonomous sorting
-def order_jobs(dets, destinations):
-    """The instruments that have a destination, the easiest first: those not touching another one, then the surest detection."""
-    out = []
-    for d in dets:
-        if d.class_name not in destinations or getattr(d, "mask", None) is None:
-            continue
-        grown = d.mask.copy()
-        for _ in range(4):                                       # 4 px: "touching"
-            grown[1:] |= grown[:-1].copy()
-            grown[:-1] |= grown[1:].copy()
-            grown[:, 1:] |= grown[:, :-1].copy()
-            grown[:, :-1] |= grown[:, 1:].copy()
-        touching = any(o is not d and getattr(o, "mask", None) is not None and bool((grown & o.mask).any()) for o in dets)
-        out.append((touching, -float(d.score), d))
-    return [d for _t, _s, d in sorted(out, key=lambda x: (x[0], x[1]))]
-
-
-class AutoSorter:
-    """Sort what is on the table, one cycle per instrument, re-detecting from HOME between them; stops at the first failure.
-    For the future autonomous mode: nothing in the page or the command line starts it."""
-
-    def __init__(self, arm, wait=time.sleep):
-        self.arm, self.wait = arm, wait
-
-    def run(self, max_jobs=12):
-        """-> [(class, result text)] of the cycles that ran."""
-        done, tried = [], set()
-        while len(done) < max_jobs:
-            dets = self.arm.cycle._fresh_tools()
-            if dets is None:
-                break
-            plan = None
-            slots = self.arm.destinations()[0]
-            view = self.arm.capture_view()
-            for d in order_jobs(dets, slots):
-                if view and any(covers(d, *_px((s["x_mm"], s["y_mm"]), view["T"], view["intr"], view["table_z_mm"]), ARRIVE_MM)
-                                for s in slots[d.class_name]):
-                    continue                                        # already at its destination
-                ys, xs = d.mask.nonzero()
-                key = (d.class_name, int(xs.mean() / 20), int(ys.mean() / 20))
-                if key in tried:
-                    continue
-                tried.add(key)
-                i = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))         # a pixel ON the tool
-                try:
-                    p = self.arm.plan(float(xs[i]), float(ys[i]), source="auto")
-                except ValueError:
-                    continue
-                if p["allowed"] and p.get("place"):
-                    plan = p
-                    break
-            if plan is None:
-                break
-            self.wait(self.arm.countdown_s + 0.02)
-            self.arm.go(plan["token"])
-            while self.arm.cycle.running():
-                self.wait(0.05)
-            r = self.arm.cycle.result or {"ok": False, "text": "?"}
-            done.append((plan["name"], r["text"]))
-            if not r["ok"]:
-                break
-        return done

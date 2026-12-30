@@ -1,13 +1,14 @@
-"""The small web server (Python standard library only). The app has two pages (plus /usb, the camera check that
-/collect links to) and a JSON API.
+"""The small web server (Python standard library only). The pages and a JSON API.
 
-    /            the main page: status items, live video with the detected tools, the tool count (control.py)
+    /            the start menu: Manual, Auto, Collect, Calibration (reads /api/menu/state)
+    /manual      the main page: status items, live video with the detected tools, click to pick / put down (control.py)
+    /auto        the computer tidies the tools by itself (/api/auto/*)
     /collect     collect training pictures with the USB camera (collect/usb.py)
     /usb         camera check, colour + depth side by side (linked from /collect)
 
 /calib is the camera -> robot calibration page (calib.py; /api/calib/*).
-/api/control/* and /control/* belong to the main page (control.py). /api/collect/* and /collect/pic belong to /collect,
-/api/usb/* and /usb/*.jpg to /usb. Anything else is 404.
+/api/control/* and /control/* belong to the main page (control.py), which also answers /api/arm/*, /api/auto/* and
+/api/menu/*. /api/collect/* and /collect/pic belong to /collect, /api/usb/* and /usb/*.jpg to /usb. Anything else is 404.
 """
 import json
 import os
@@ -17,9 +18,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import HERE
 
 STATIC = os.path.join(HERE, "static")
-PAGES = {"/": "control.html", "/index.html": "control.html", "/collect": "collect.html", "/usb": "usb.html", "/calib": "calib.html"}
+PAGES = {"/": "menu.html", "/index.html": "menu.html", "/manual": "control.html", "/auto": "auto.html", "/collect": "collect.html",
+         "/usb": "usb.html", "/calib": "calib.html"}
+CONTROL_GET = ("/api/control/", "/control/", "/api/calib/", "/api/arm/", "/api/auto/", "/api/menu/")       # control.py answers these
+CONTROL_POST = ("/api/control/", "/api/calib/", "/api/arm/", "/api/auto/")
 FILES = {"live.css": "text/css", "monitor.css": "text/css",      # live.css + monitor.css: /collect's look
+         "menu.js": "application/javascript", "menu.css": "text/css",
+         "view.js": "application/javascript",                    # the live picture and its drawing: /manual and /auto
          "control.js": "application/javascript", "control.css": "text/css",
+         "auto.js": "application/javascript", "auto.css": "text/css",
          "collect.js": "application/javascript", "collect.css": "text/css",
          "overlap.js": "application/javascript", "overlap.css": "text/css",      # /collect "Overlap" mode
          "usb.js": "application/javascript", "usb.css": "text/css",
@@ -50,16 +57,19 @@ def make_handler(engine):
             self._send(code, json.dumps(obj))
 
         def _file(self, name, ctype):
-            with open(os.path.join(STATIC, name), "rb") as f:
-                self._send(200, f.read(), ctype)
+            try:
+                with open(os.path.join(STATIC, name), "rb") as f:
+                    data = f.read()
+            except FileNotFoundError:
+                return self._send(404, "not found", "text/plain")
+            self._send(200, data, ctype)
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path in PAGES:
                 return self._file(PAGES[path], "text/html")
             ctl = getattr(engine, "control", None)
-            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/control/") or path.startswith("/api/calib/")
-                                    or path.startswith("/api/arm/")):
+            if ctl is not None and path.startswith(CONTROL_GET):
                 return ctl.http_get(self, path, self.path.split("?", 1)[1] if "?" in self.path else "")
             if path.startswith("/static/") and path[8:] in FILES and os.path.exists(os.path.join(STATIC, path[8:])):
                 return self._file(path[8:], FILES[path[8:]])
@@ -97,7 +107,7 @@ def make_handler(engine):
         def do_POST(self):
             path = self.path.split("?", 1)[0]
             ctl = getattr(engine, "control", None)
-            if ctl is not None and (path.startswith("/api/control/") or path.startswith("/api/calib/") or path.startswith("/api/arm/")):
+            if ctl is not None and path.startswith(CONTROL_POST):
                 return ctl.http_post(self, path)
             try:
                 n = int(self.headers.get("Content-Length") or 0)

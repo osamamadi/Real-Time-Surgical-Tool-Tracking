@@ -11,6 +11,8 @@ import re
 import cv2
 import numpy as np
 
+from robot import current
+
 from . import grasp as G
 from . import paths
 from .camera.pose_gate import joint_diff
@@ -20,7 +22,7 @@ COMMAND = "VIEW#3#"
 AT_DEG = 0.1                 # as HOME's pose gate
 NEAR_DEG = 1.0               # the robot's own VIEW starts only within this of HOME or a view pose
 GUARD_MM = 30.0              # no TABLE target within this of the tray's outer corners (inside it: only from the TRAY view, with the tray rules)
-SCRIPT = os.path.join(paths.REPO, "robot", "versions", "v12", "setup.script")
+SCRIPT = current.SETUP
 POSITION = os.path.join(paths.CALIB_DIR, "tray_position.json")
 
 
@@ -168,6 +170,15 @@ def hit(polys, dets, T, intr, z_mm):
 # -- putting down STRAIGHT: up-down in the picture, handles / rings at the bottom, tips at the top
 FINGERS = {"stroke": 85.0, "finger_t": 10.0, "finger_w": 22.0}      # when the robot script cannot be read
 EDGE_ROOM_MM = 5.0                                                  # table picks / put-downs: the open fingers stay this far off the tray
+
+
+# Which end of a tool must lie at the bottom of the picture. "either": straight is enough, whichever end is up - never a half turn for it.
+ENDS = {"stick": "handles bottom", "scissors": "handles bottom", "scissors_large": "handles bottom", "scissors_small": "handles bottom",
+        "tweezers": "either end", "round box": "either end"}
+
+
+def either_end(name):
+    return ENDS.get(name) == "either end"
 
 
 def wrap180(deg):

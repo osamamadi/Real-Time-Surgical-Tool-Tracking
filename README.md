@@ -19,8 +19,11 @@ Every time:
     .venv\Scripts\python -m or_dashboard                + the robot link on port 50007 (looks only)
 
 Open **http://localhost:8080**:
-- `/` the main page
+- `/` the start menu: 4 buttons
+- `/manual` the main page (you click, the arm moves)
+- `/auto` the computer tidies the tools by itself
 - `/collect` training-data collection
+- `/calib` camera to robot calibration
 - `/usb` camera check
 
 Without the camera, a developer can replay the saved frames: add `--camera replay`.
@@ -34,7 +37,7 @@ Tests (no camera, robot or weights needed):
 
 | folder | what is in it |
 |---|---|
-| `or_dashboard/` | **the app**: main page, /collect, /usb; camera, detector, pose3d, robot link, the pick-order brain (for later), tools, tests. See `or_dashboard/README.md` |
+| `or_dashboard/` | **the app**: start menu, /manual, /auto, /collect, /calib, /usb; camera, detector, pose3d, robot link, the pick-order brain (for later), tools, tests. See `or_dashboard/README.md` |
 | `robot/` | URScript programs (`versions/`), `deploy.py`, `gripper_test.py`, the safety guard every robot message goes through (`robot_guard.py`), the TCP check. See `robot/README.md` |
 | `models/` | one folder per training version: `v2/` (default, 6 tools, USB camera) and `v1/` (old, 3 tools, Eyes camera). Weights are in git. See `models/README.md` |
 | `labelling/` | `make_usb_pack.py`: labelling packs (CVAT / Roboflow) from a collection day |

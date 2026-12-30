@@ -2,3 +2,4 @@
 data/** -text
 models/** -text
 robot/backups/** -text
+*.diff -text

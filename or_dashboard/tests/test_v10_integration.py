@@ -67,7 +67,7 @@ class Lab(unittest.TestCase):
         per_tool = mock.patch.dict(GH.CLASS_MM, clear=True)      # flow tests: every tool gets the 3 mm default here
         per_tool.start()
         self.addCleanup(per_tool.stop)
-        no_err = mock.patch.object(AM, "tcp_error_m", lambda: (0.0, 0.0))     # the fake robot has no TCP error unless a test sets one
+        no_err = mock.patch.object(AM, "tcp_error_m", lambda *a: (0.0, 0.0))     # the fake robot has no TCP error unless a test sets one
         no_err.start()
         self.addCleanup(no_err.stop)
 

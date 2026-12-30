@@ -1,0 +1,29 @@
+/* The start menu: 4 big buttons. Colours and fonts come from live.css. */
+body { overflow: auto; }
+.start { min-height: 100%; display: flex; flex-direction: column; gap: 16px; padding: clamp(16px, 3vw, 40px); max-width: 1500px; margin: 0 auto; }
+.start-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; }
+.start-top h1 { margin: 0; font-size: clamp(26px, 3vw, 40px); }
+.start-robot { margin: 0; color: var(--muted); font-size: 18px; font-weight: 600; }
+
+/* one line: what is going on now */
+.start-line { margin: 0; padding: 12px 18px; border-radius: 12px; font-size: 20px; font-weight: 700; background: var(--surface); }
+.start-line[data-kind="quiet"] { padding-left: 0; background: none; color: var(--muted); font-weight: 600; }
+.start-line[data-kind="busy"] { color: var(--orange); box-shadow: inset 0 0 0 2px var(--orange); }
+.start-line[data-kind="bad"] { color: var(--red); box-shadow: inset 0 0 0 2px var(--red); }
+
+.start main { flex: 1; display: flex; }
+.modes4 { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(180px, 1fr); gap: var(--gap); }
+.modes4 li { display: flex; min-width: 0; }
+.mode { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: clamp(20px, 3.4vw, 52px);
+  border-radius: var(--r-panel); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); text-decoration: none;
+  overflow-wrap: anywhere; }
+.mode:hover { box-shadow: inset 0 0 0 2px var(--muted); }
+.mode:active { background: var(--line); }
+.mode-t { font-size: clamp(36px, 4.6vw, 64px); font-weight: 800; line-height: 1; }
+.mode-d { font-size: clamp(18px, 1.7vw, 24px); line-height: 1.3; color: var(--muted); }
+.mode-why { font-size: clamp(17px, 1.5vw, 21px); line-height: 1.3; font-weight: 700; color: var(--orange); }
+.mode[data-ok="no"] .mode-t { color: var(--muted); }
+
+@media (max-width: 700px) {
+  .modes4 { grid-template-columns: 1fr; grid-auto-rows: minmax(130px, auto); }
+}

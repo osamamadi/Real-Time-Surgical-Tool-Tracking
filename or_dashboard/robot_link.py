@@ -19,7 +19,7 @@ from robot.ports import PortBusy, listen
 from robot.robot_guard import GRIPPER_READ_WORDS, SafetyViolation, guarded_gripper_get, guarded_send
 
 
-VERSION_RE = re.compile(r"\bv\d+-[a-z0-9][a-z0-9-]*")
+VERSION_RE = re.compile(r"\bv\d+-[a-z0-9][A-Za-z0-9-]*")
 PING_EVERY = 4.0
 RQ_PORT = 63352
 READ_WORDS = GRIPPER_READ_WORDS                                  # the ONLY words ever sent to the gripper driver (as GET)

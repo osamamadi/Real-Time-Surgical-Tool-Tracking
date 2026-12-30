@@ -220,7 +220,7 @@ class Flow(Base):
         p = self.arm.plan(320, 240)
         self.assertFalse(p["allowed"])
         self.assertIn("no grasp point", p["refused"])
-        self.assertEqual(self.status(), "No grasp point - turn the tool across the jaw line")
+        self.assertEqual(self.status(), "No place to grab the round box - move it")
         with self.assertRaisesRegex(AM.ArmError, "no such plan"):
             self.arm.go(p["token"])
         self.tools = [det(bar(320, 150, 50, 12, vertical=True), "tweezers")]
@@ -347,6 +347,8 @@ class Http(ArmHttp):
 
     def test_the_page_sends_the_toggle_word_for_the_state_it_shows(self):
         js = self.req("GET", "/static/control.js")[1].decode()
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "view.js"), encoding="utf-8") as f:
+            js += f.read()                                         # the drawing, shared with the Auto page
         for needle in ("d.jaw", "d.pads", "d.axis", "d.contacts", "d.turn", "arm-dz", "/api/arm/gripper", 'closed === false ? "GRIP" : "RELEASE"'):
             self.assertIn(needle, js)
 

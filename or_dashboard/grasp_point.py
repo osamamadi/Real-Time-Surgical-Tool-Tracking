@@ -17,7 +17,10 @@ THE MODEL (all numbers are ASSUMED Robotiq 2F-85 catalogue values - not measured
 The finger THICKNESS (how far the finger body reaches outwards from the pad) is unknown and is not used.
 
 THE RULE (select()):
-  - long axis, ring end (where the ring holes are) and blade end, from the mask + the holes found in the picture
+  - long axis, ring end (where the ring holes are) and blade end, from the SHAPE first (the clearly wider end, checked against
+    the tool's template, ring_templates.py); ring holes seen in the picture confirm it. Holes and shape contradict each other, or neither is
+    clear: the end is NOT known ("end_known" False) and the point must then be safe for both ends
+  - fewer than 2 ring holes seen: the ring zone comes from the template, so the fingers stay as far from the rings as when they are seen
   - pivot: the apex of the V-gap between the shanks if there is one, else 40 % of the length from the ring end (measured on both
     classes; the real screw cannot be seen in the mask)
   - every position along the axis is tried.  The two pads are swept in along the CLOSING direction over the pad width; for each of the
@@ -33,6 +36,8 @@ select() returns the point, a quality 0..1, a reject reason ("" when a point was
 import math
 
 import numpy as np
+
+from . import ring_templates as RT
 
 HANDLES = ("scissors_small", "scissors_large")
 # length of each tool as this pipeline measures it on the saved capture-view pictures (median of clean detections; NOT measured with a ruler)
@@ -53,6 +58,7 @@ FLAT_TOL_MM = 3.0                # the contact surface may deviate this much ove
 SOLID_MIN = 0.85                 # share of solid pixels between the two contacts (mean over the pad's lines)
 SOLID_LINE_MIN = 0.60            # ... and on the worst line
 COVER_MIN = 0.95                 # share of the pad's lines that touch the tool on BOTH sides
+NOT_THE_TOOL = 1.0               # an outline this far from the template (ring_templates "fit") is bits of several tools: its holes prove nothing
 HOLE_CLEAR_MM = 6.0              # a hole may not come closer than this to the pad strip (position error budget: calibration 2.3 mm, mask 1.5 mm)
 TIP_MARGIN_MM = 3.0              # the pad strip ends this far before the tool's end
 MAX_TILT_DEG = 10.0              # closing direction vs the perpendicular to the long axis
@@ -60,8 +66,14 @@ PIVOT_FRAC = 0.40                # the pivot's distance from the ring end as a s
 PIVOT_SIGMA_MM = 12.0            # quality falls to 61 % this far from the pivot
 STEP_PX = 0.5                    # sampling step along a pad line
 # ---- finding the holes in the picture
-SEED_DE, GROW_DE = 9.0, 24.0     # CIE-Lab distance to the table colour: a sure hole pixel / the most that still belongs to the hole
+SEED_DE, GROW_DE = 9.0, 24.0     # CIE-Lab distance to the colour of the table CLOSE BY (brightness evened out): a sure hole pixel / the most that still belongs
+LOCAL_MM = 12.0                  # "close by": the table's colour is averaged over about this distance
+SHADES = (-10.0, -20.0, 10.0)    # inside a ring the table may be this much darker (shadow) or lighter: looked for only in round, closed holes
+WALL_DL = 10.0                   # ... whose rim is at least this much darker or lighter than the hole
 MIN_HOLE_MM2 = 12.0
+RING_SURE_MM2 = 80.0             # only a ring this big tells which end is which (a shiny spot on the 9 mm blade is smaller)
+BLACK = 8.0                      # a table darker than this (of 255): the camera shows nothing
+RING_MAX_MM2 = 600.0             # bigger than any finger ring of ours (about 300): the finder has taken metal for table
 RING_MIN_MM2 = 40.0              # a hole this big and round is a finger ring; a long thin one is the V-gap between the shanks
 RING_ROUND = 0.55                # minor / major axis of a ring hole (measured: rings 0.77-0.99, the V-gap 0.29-0.39)
 
@@ -107,11 +119,58 @@ def find_holes(mask, image_bgr, ppm, obstacles=None):
     band = (cv2.dilate(mu, np.ones((k_out, k_out), np.uint8)) > 0) & ~(cv2.dilate(mu, np.ones((k_in, k_in), np.uint8)) > 0)
     if obstacles is not None:
         band &= ~(cv2.dilate(obstacles.astype(np.uint8), np.ones((k_in, k_in), np.uint8)) > 0)
-    if int(band.sum()) < 200:
+    if int(band.sum()) < 200 or float(np.median(image_bgr[band])) < BLACK:
         return None
-    lab = cv2.cvtColor(cv2.GaussianBlur(image_bgr, (3, 3), 0), cv2.COLOR_BGR2LAB).astype(np.float32)
-    bg = np.median(lab[band], axis=0)
-    de = np.linalg.norm(lab - bg, axis=2)
+    ys, xs = np.nonzero(mask)                                    # only the tool's surroundings: faster
+    pad = k_out
+    y0, y1, x0, x1 = max(0, ys.min() - pad), ys.max() + pad + 1, max(0, xs.min() - pad), xs.max() + pad + 1
+    part, inside, near = image_bgr[y0:y1, x0:x1], mask[y0:y1, x0:x1], band[y0:y1, x0:x1]
+    diff = _from_table(part, near, ppm)
+    out = _holes_at(diff, inside, ppm)
+    for shade in SHADES:                                         # a ring whose inside is in shadow, or lit differently
+        d = diff.copy()
+        d[..., 0] -= shade
+        for h in _holes_at(d, inside, ppm):
+            if h["kind"] != "ring" or not RING_SURE_MM2 <= h["area_mm2"] <= RING_MAX_MM2 or any((h["mask"] & o["mask"]).any() for o in out if o["kind"] == "ring"):
+                continue
+            grown = cv2.dilate(h["mask"].astype(np.uint8), np.ones((2 * max(1, int(round(1.5 * ppm))) + 1,) * 2, np.uint8)) > 0
+            rim = grown & ~h["mask"]
+            if (rim & ~inside).any() or abs(float(np.median(d[..., 0][rim]) - np.median(d[..., 0][h["mask"]]))) < WALL_DL:
+                continue                                         # open to the outside, or no rim: not a hole
+            out.append(h)
+    for h in out:
+        full = np.zeros(mask.shape, bool)
+        full[y0:y1, x0:x1] = h["mask"]
+        h["mask"] = full
+        h["centroid"] = [h["centroid"][0] + float(x0), h["centroid"][1] + float(y0)]
+    return out
+
+
+def _from_table(bgr, near, ppm):
+    """The picture as the Lab difference to the table CLOSE BY (near: pixels that are table), brightness evened out, so that a dim picture, a warmer
+    lamp or a shadow across the tool changes little."""
+    import cv2
+    lab = cv2.cvtColor(cv2.GaussianBlur(bgr, (3, 3), 0), cv2.COLOR_BGR2LAB).astype(np.float32)
+    k = 0.25                                                     # the table changes slowly: worked out on a small picture
+    small = cv2.resize(lab, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    w = (cv2.resize(near.astype(np.float32), (small.shape[1], small.shape[0]), interpolation=cv2.INTER_AREA) > 0.99).astype(np.float32)
+    if w.sum() < 10:
+        return lab - np.median(lab[near], axis=0)
+    blur = lambda a: cv2.GaussianBlur(a, (0, 0), LOCAL_MM * ppm * k, borderType=cv2.BORDER_CONSTANT)          # noqa: E731
+    med = np.median(small[w > 0], axis=0)
+    for _ in range(2):                                           # the second time without what is not table (marks, edges)
+        n = blur(w) + 1e-4
+        bg = (blur(small * w[..., None]) + 1e-4 * med) / n[..., None]
+        w = w * (np.linalg.norm(small - bg, axis=2) < 15.0)
+    bg = cv2.resize(bg, (lab.shape[1], lab.shape[0]), interpolation=cv2.INTER_LINEAR)
+    gain = np.clip(128.0 / np.maximum(bg[..., :1], 1.0), 0.6, 2.5)
+    return (lab - bg) * gain
+
+
+def _holes_at(diff, mask, ppm):
+    """The stretches of the mask that look like the table next to it (diff: _from_table)."""
+    import cv2
+    de = np.linalg.norm(diff, axis=2)
     seed = cv2.morphologyEx((mask & (de < SEED_DE)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
     n, lbl, st, _ = cv2.connectedComponentsWithStats(seed.astype(np.uint8), connectivity=4)
     min_px = MIN_HOLE_MM2 * ppm * ppm
@@ -141,9 +200,10 @@ def find_holes(mask, image_bgr, ppm, obstacles=None):
 
 
 # ------------------------------------------------------------------------------------------------ the tool's own frame
-def _frame(mask, holes, ppm, axis_px=None):
-    """Long axis a (unit, from the ring end towards the blade tip), its normal b, the centre c and the lengths in mm.
-    -> dict, or {"error": text}."""
+def _frame(name, mask, holes, ppm, axis_px=None):
+    """Long axis a (unit, from the ring end towards the blade tip), its normal b, the centre c, the lengths in mm and which end has the rings.
+    The shape comes first; ring holes confirm it; both rings seen at one end decide when the shape is not clear. They contradict each other, or neither is clear:
+    "known" False (a then points either way). -> dict, or {"error": text}."""
     ys, xs = np.nonzero(mask)
     if xs.size < 200:
         return {"error": "mask too small"}
@@ -162,34 +222,38 @@ def _frame(mask, holes, ppm, axis_px=None):
             return {"error": "the long axis is ambiguous (two measurements differ by %.0f deg)" % off}
         a = g if float(g @ a) >= 0 else -g
     s = (pts - c) @ a
-    how = "width"
-    rings = [h for h in (holes or []) if h["kind"] == "ring"]
-    sign_w = None
-    third = (s.max() - s.min()) / 3.0
     b = np.array([-a[1], a[0]])
     t = (pts - c) @ b
-    w_neg = np.ptp(t[s < s.min() + third]) if (s < s.min() + third).any() else 0.0
-    w_pos = np.ptp(t[s > s.max() - third]) if (s > s.max() - third).any() else 0.0
-    if max(w_neg, w_pos) / max(min(w_neg, w_pos), 1e-6) >= 1.3:
-        sign_w = -1.0 if w_neg > w_pos else 1.0                   # +1: the ring end is on the +a side
-    sign_h = None
-    if rings:
-        mean_s = float(np.mean([((np.array(h["centroid"]) - c) @ a) for h in rings]))
-        sign_h = 1.0 if mean_s > 0 else -1.0
-    if sign_h is not None:
-        ring_side, how = sign_h, "ring holes"
-        if sign_w is not None and sign_w != sign_h:
-            return {"error": "ring end ambiguous: the holes say one end, the widths the other"}
-    elif sign_w is not None:
-        ring_side = sign_w
-    else:
-        return {"error": "ring end not recognised (no ring holes found, both ends equally wide)"}
-    if ring_side > 0:                                             # make a point from the ring end to the tip
-        a = -a
-        s = -s
+    side, shape = RT.end_by_shape(name, s, t, ppm)                # -1: the rings are at the small s, +1: at the large s, 0: not clear
+    lo, hi = float(s.min()), float(s.max())
+    tpl = RT.get(name)
+    reach = (tpl["ring_zone"][1] if tpl and tpl.get("ring_zone") else 0.35 * (hi - lo) / ppm) * ppm
+    at = {-1: [], 1: []}                                          # the ring holes at each end; a round spot in the middle is no finger ring
+    for h in holes or []:
+        if h["kind"] == "ring" and RING_SURE_MM2 <= h["area_mm2"] <= RING_MAX_MM2:
+            hy, hx = np.nonzero(h["mask"])
+            sh = (np.stack([hx, hy], axis=1) - c) @ a             # ALL of it lies in the ring zone, else it is (also) metal
+            if sh.max() - lo <= reach + 4.0 * ppm:
+                at[-1].append(h)
+            elif hi - sh.min() <= reach + 4.0 * ppm:
+                at[1].append(h)
+    how = ""
+    if side:
+        if len(at[side]) > len(at[-side]):
+            how = "both"
+        elif not at[side] and not at[-side]:
+            how = "shape"
+        else:
+            side = 0                                              # the holes say the other end: never a guess
+    elif sorted((len(at[-1]), len(at[1])))[0] == 0 and len(at[-1]) + len(at[1]) >= 2 and (shape["fit"] or 0.0) <= NOT_THE_TOOL:      # (one ring alone was wrong in 1 of 8 such saved pictures)
+        side, how = (-1 if at[-1] else 1), "holes"
+    rings = sorted(at[side], key=lambda h: -h["area_mm2"])[:2] if side else []
+    if side > 0:                                                  # make a point from the ring end to the tip
+        a, s = -a, -s
     b = np.array([-a[1], a[0]])
     s0 = float(s.min())
-    return {"a": a, "b": b, "c": c, "s0": s0, "L_mm": float((s.max() - s0) / ppm), "how": how, "elongation": float(elong), "rings": len(rings)}
+    return {"a": a, "b": b, "c": c, "s0": s0, "L_mm": float((s.max() - s0) / ppm), "how": how, "known": bool(side), "elongation": float(elong),
+            "rings": len(rings), "ring_holes": rings, "shape": shape}
 
 
 def _pivot(fr, holes, ppm):
@@ -283,6 +347,10 @@ def _judge(P0, ctx):
             hole_clear = float((eps[sel].min() - ctx["pad_px"] / 2.0) / ppm)
     if why is None and hole_clear < HOLE_CLEAR_MM:
         why = "hole_near"
+    if why is None and ctx["zone"] is not None:
+        along = float(((P0 - ctx["c"]) @ ctx["a"] - ctx["s0"]) / ppm)
+        if not ctx["zone"][0] <= along <= ctx["zone"][1]:
+            why = "off_zone"
     return why, r, hole_clear, Pc
 
 
@@ -313,23 +381,25 @@ def _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out, axis_
     if holes is None:
         out["reject"] = "no colour picture (or no table around the tool) to find the ring holes: a ring tool is not grasped blind"
         return None
-    fr = _frame(mask, holes, ppm, axis_px)
+    fr = _frame(class_name, mask, holes, ppm, axis_px)
     if "error" in fr:
         out["reject"] = fr["error"]
         return None
     a, b, c, s0, L = fr["a"], fr["b"], fr["c"], fr["s0"], fr["L_mm"]
-    if not 1 <= fr["rings"] <= 2:
-        out["reject"] = "ring end not reliable: %d finger-ring holes seen (2 expected)" % fr["rings"]
+    out["end_known"], tpl = fr["known"], RT.get(class_name)
+    if tpl is None and not fr["rings"]:
+        out["reject"] = "ring end not reliable: no finger-ring holes seen and no template of the %s (tool_templates.json)" % class_name
         return None
     want = CLASS_LENGTH_MM.get(class_name)
     if want and abs(L - want) > LENGTH_TOL * want:
         out["reject"] = "the %s measures %.0f mm instead of about %.0f: cut off, hidden or merged with another tool" % (class_name, L, want)
         return None
     tip, ring = c + a * (s0 + L * ppm), c + a * s0
-    piv_mm, piv_how = _pivot(fr, holes, ppm)
+    holes = _real_holes(fr, holes, mask, tpl, ppm)
+    piv_mm, piv_how = _pivot(fr, holes, ppm) if fr["known"] else (L / 2.0, "the middle: the ring end is not known")
     pivot = c + a * (s0 + piv_mm * ppm)
-    dbg.update(axis=[_r1(ring), _r1(tip)], ring_end=_r1(ring), blade_end=_r1(tip), pivot=_r1(pivot), pivot_how=piv_how, length_mm=round(L, 1),
-               ends_from=fr["how"], holes=[{"kind": h["kind"], "area_mm2": round(h["area_mm2"]), "centroid": _r1(h["centroid"])} for h in (holes or [])])
+    dbg.update(axis=[_r1(ring), _r1(tip)], ring_end=_r1(ring) if fr["known"] else None, blade_end=_r1(tip) if fr["known"] else None, pivot=_r1(pivot), pivot_how=piv_how, length_mm=round(L, 1),
+               ends_from=fr["how"], rings_seen=fr["rings"], shape=fr["shape"], holes=[{"kind": h["kind"], "area_mm2": round(h["area_mm2"]), "centroid": _r1(h["centroid"])} for h in (holes or [])])
     if closing_px is None:
         d = b.copy()
     else:
@@ -347,11 +417,74 @@ def _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out, axis_
         out["reject"] = "nothing solid is left in the mask once the holes are taken out (the tool has the colour of the table?)"
         return None
     sp = np.stack([xs, ys], axis=1).astype(float)
-    hy, hx = np.nonzero(hole_any)
-    return {"rings": fr["rings"], "d": d, "e": e, "a": a, "b": b, "c": c, "s0": s0, "L": L, "piv_mm": piv_mm, "ppm": ppm, "holes": holes, "hole_any": hole_any,
+    import cv2                                                    # two pixels (1.5 mm) more: in other light the seen edge of a hole is that far off
+    hy, hx = np.nonzero(cv2.dilate(hole_any.astype(np.uint8), np.ones((5, 5), np.uint8)))
+    hp = np.stack([hx, hy], axis=1).astype(float)
+    zone = None
+    if tpl is not None and fr["rings"] == 2 and tpl.get("gap_zone") and not any(h["kind"] == "gap" for h in holes):       # only the V is not seen
+        hp = np.concatenate([hp, _template_holes(fr, holes, dict(tpl, ring_zone=None), ppm)])
+        dbg["zones_from"] = "template (the V)"
+    if fr["rings"] < 2 and tpl is not None:                       # the rings are not (all) seen: they are where the template has them
+        hp = np.concatenate([hp, _template_holes(fr, holes, tpl, ppm)])
+        zone = tpl["grasp_zone"] if fr["known"] else None
+        dbg["zones_from"] = "template"
+    return {"known": fr["known"], "zone": zone, "rings": fr["rings"], "d": d, "e": e, "a": a, "b": b, "c": c, "s0": s0, "L": L, "piv_mm": piv_mm, "ppm": ppm, "holes": holes, "hole_any": hole_any,
             "solid": solid, "block": None if obstacles is None else (obstacles & ~mask),
-            "hp": np.stack([hx, hy], axis=1).astype(float), "s_all": ((sp - c) @ a - s0) / ppm, "t_all": (sp - c) @ b,
+            "hp": hp, "s_all": ((sp - c) @ a - s0) / ppm, "t_all": (sp - c) @ b,
             "room_px": usable_mm() / 2.0 * ppm + 8 * ppm, "pad_px": PAD_WIDTH_MM * ppm}
+
+
+def _real_holes(fr, holes, mask, tpl, ppm):
+    """The holes without what is metal: beyond the rings and the V, where the outline is no wider than the closed tool, there is no air - what looks like
+    the table there is a shiny or badly lit blade. End not known: only what lies in the ring zone of either end can be a hole."""
+    if tpl is None:
+        return holes
+    ring, gap, L = tpl["ring_zone"][1] + 4.0, tpl.get("gap_zone"), fr["L_mm"]
+    ys, xs = np.nonzero(mask)
+    p = np.stack([xs, ys], axis=1) - fr["c"]
+    s, t = (p @ fr["a"] - fr["s0"]) / ppm, p @ fr["b"] / ppm
+    k = np.clip(s.astype(int), 0, int(L))                         # 1 mm slices of the tool
+    lo, hi = np.full(int(L) + 1, np.inf), np.full(int(L) + 1, -np.inf)
+    np.minimum.at(lo, k, t)
+    np.maximum.at(hi, k, t)
+    at = np.arange(int(L) + 1) + 0.5
+    want = np.array(tpl["widths_mm"], float)[np.clip((at / L * RT.BINS).astype(int), 0, RT.BINS - 1)]
+    if fr["known"]:
+        metal = (at > (gap[1] + 8.0 if gap else ring)) & (at < L - 15.0) & (hi - lo <= want + 3.0)     # (the last bit of the large scissors is an open loop)
+    else:
+        metal = (at > ring) & (at < L - ring)
+    if not metal.any():
+        return holes
+    out = []
+    for h in holes:
+        hy, hx = np.nonzero(h["mask"])
+        sh = ((np.stack([hx, hy], axis=1) - fr["c"]) @ fr["a"] - fr["s0"]) / ppm
+        air = ~metal[np.clip(sh.astype(int), 0, int(L))]
+        if air.all():
+            out.append(h)
+        elif air.sum() / (ppm * ppm) >= MIN_HOLE_MM2:
+            m = np.zeros(mask.shape, bool)
+            m[hy[air], hx[air]] = True
+            out.append(dict(h, mask=m, area_mm2=float(air.sum() / (ppm * ppm)), centroid=[float(hx[air].mean()), float(hy[air].mean())]))
+    return out
+
+
+def _template_holes(fr, holes, tpl, ppm):
+    """Points (px) all over the ring zone, and the V between the shanks when it is not seen; at BOTH ends when the ring end is not known."""
+    half = max(tpl["widths_mm"]) / 2.0
+    zones = [z for z in (tpl.get("ring_zone"), None if fr["known"] and any(h["kind"] == "gap" for h in holes) else tpl.get("gap_zone")) if z]
+    s, t = [], []
+    for z0, z1 in zones:
+        S, T = np.meshgrid(np.r_[np.arange(z0, z1, 1.0), z1], np.arange(-half, half + 1.0, 2.0))
+        s.append(S.ravel())
+        t.append(T.ravel())
+        if not fr["known"]:
+            s.append(fr["L_mm"] - S.ravel())
+            t.append(T.ravel())
+    if not s:
+        return np.zeros((0, 2))
+    s, t = np.concatenate(s) * ppm + fr["s0"], np.concatenate(t) * ppm
+    return fr["c"] + s[:, None] * fr["a"] + t[:, None] * fr["b"]
 
 
 def _pads(Pc, d, e, ppm, qp, qm):
@@ -372,8 +505,9 @@ def select(class_name, mask, image_bgr, closing_px, ppm, obstacles=None, old_poi
     old_point (u, v) of the point grasp.grasp_point chose (only carried through for the overlay)
     axis_px   (du, dv) the tool's long axis as measured on the table (grasp_orientation): used instead of the picture's own, which must agree
 
-    -> dict: ok, u, v, quality (0..1), reject ("" if ok), width_mm (between the pads), plus the overlay's data under "debug"."""
-    out = {"ok": False, "class": class_name, "u": None, "v": None, "quality": 0.0, "reject": "", "width_mm": None,
+    -> dict: ok, u, v, quality (0..1), reject ("" if ok), width_mm (between the pads), end_known (False: the point is near the middle and safe
+    whichever end has the rings; look again before putting it down), plus the overlay's data under "debug"."""
+    out = {"ok": False, "class": class_name, "u": None, "v": None, "quality": 0.0, "reject": "", "width_mm": None, "end_known": False,
            "assumed": {"pad_width_mm": PAD_WIDTH_MM, "opening_mm": OPENING_MM, "open_clear_mm": OPEN_CLEAR_MM,
                        "source": "Robotiq 2F-85 catalogue values, NOT measured on this robot"}}
     out["debug"] = dbg = {"old": None if old_point is None else _r1(old_point)}
@@ -408,6 +542,9 @@ def select(class_name, mask, image_bgr, closing_px, ppm, obstacles=None, old_poi
         cands.append({"sc": sc, "q": q, "Pc": Pc, "r": r, "hole_clear": hole_clear, "parts": [q_flat, q_solid, q_hole, q_piv, q_com]})
     dbg["candidates_tried"] = int(sum(fails.values()) + len(cands))
     dbg["rejected_by"] = dict(sorted(fails.items(), key=lambda kv: -kv[1]))
+    if not cands and not ctx["known"]:
+        out["reject"] = "ring end not clear, and no point along the %s is safe for both ends" % class_name
+        return out
     if not cands:
         top = ", ".join("%s (%d)" % kv for kv in sorted(fails.items(), key=lambda kv: -kv[1])[:3])
         out["reject"] = ("no safe grasp on the %s: all %d positions along it fail - %s. %s" % (
@@ -418,7 +555,7 @@ def select(class_name, mask, image_bgr, closing_px, ppm, obstacles=None, old_poi
     Pc, r = best["Pc"], best["r"]
     ppm = ctx["ppm"]
     u0 = int(np.argmin(np.abs(r["us"])))
-    quality = float(best["q"]) * (ONE_RING_QUALITY if ctx["rings"] < 2 else 1.0)
+    quality = float(best["q"]) * (1.0 if ctx["rings"] == 2 else ONE_RING_QUALITY)
     out.update(ok=True, u=float(Pc[0]), v=float(Pc[1]), quality=round(quality, 3), width_mm=round(r["h_mm"], 1),
                along_mm=round(best["sc"], 1), pivot_offset_mm=round(best["sc"] - piv_mm, 1), spread_mm=round(r["spread_mm"], 2),
                solid=round(r["solid_mean"], 3), hole_clear_mm=round(best["hole_clear"], 1), com_offset_mm=round(best["sc"] - com_mm, 1))
@@ -432,7 +569,7 @@ def select(class_name, mask, image_bgr, closing_px, ppm, obstacles=None, old_poi
 def check_point(class_name, mask, image_bgr, closing_px, ppm, point, obstacles=None):
     """Judge ANY point (e.g. the one the old rule chose) with the same pad model, closing direction as given (None: perpendicular).
     -> {"ok", "reject" (the first failing test, "" if none), "on_hole", "hole_clear_mm", "spread_mm", "solid", "width_mm", "along_mm"}"""
-    out = {"ok": False, "class": class_name, "reject": "", "debug": {}}
+    out = {"ok": False, "class": class_name, "reject": "", "end_known": False, "debug": {}}
     ctx = _prepare(class_name, mask, image_bgr, closing_px, ppm, obstacles, out)
     if ctx is None:
         return out
@@ -461,11 +598,56 @@ def check_point(class_name, mask, image_bgr, closing_px, ppm, point, obstacles=N
     return out
 
 
+def which_end(name, mask, color=None, axis_px=None, ppm=None):
+    """Which end of a tool with finger rings has them, in any picture (also when it hangs from the fingers).
+    ppm None: the scale is taken from the tool's known length, so a cut-off tool is not noticed by its length; the shape alone then counts only when
+    the mask ends inside the picture. -> {"known", "ring_px", "tip_px" (middles of the two ends, None when not known), "by": "shape"/"holes"/"both"/""}"""
+    no = {"known": False, "ring_px": None, "tip_px": None, "by": ""}
+    tpl = RT.get(name)
+    if not isinstance(mask, np.ndarray) or mask.ndim != 2 or not mask.any() or not (tpl or {}).get("ring_zone"):
+        return no
+    mask = largest_blob(mask > 0)
+    ys, xs = np.nonzero(mask)
+    pts = np.stack([xs, ys], axis=1).astype(float)
+    pts -= pts.mean(axis=0)
+    long_px = float(np.ptp(pts @ np.linalg.eigh(np.cov(pts.T))[1][:, 1])) if xs.size > 2 else 0.0
+    scale = ppm or long_px / tpl["length_mm"]
+    if scale < 0.3:
+        return no
+    fr = _frame(name, mask, find_holes(mask, color, scale) or [], scale, axis_px)
+    if "error" in fr or not fr["known"]:
+        return no
+    h, w = mask.shape
+    whole = xs.min() > 1 and ys.min() > 1 and xs.max() < w - 2 and ys.max() < h - 2 and abs(fr["L_mm"] - tpl["length_mm"]) <= LENGTH_TOL * tpl["length_mm"]
+    if not whole and fr["rings"] < 2:
+        return no
+    ring = fr["c"] + fr["a"] * fr["s0"]
+    return {"known": True, "ring_px": _r1(ring), "tip_px": _r1(ring + fr["a"] * fr["L_mm"] * scale), "by": fr["how"]}
+
+
+def ring_points(name, mask, color, ppm, axis_px=None):
+    """For a tool with finger rings but no rule of its own here ("scissors"): the pixels (n x 2) the finger pads must stay HOLE_CLEAR_MM away from. The
+    ring holes that are seen, and the template's ring zone when fewer than two are (at both ends when the end is not clear).
+    None: not known (no picture, no axis) - then no other point along the tool may be chosen."""
+    holes = find_holes(mask, color, ppm)
+    if holes is None:
+        return None
+    pts = [np.argwhere(h["mask"])[:, ::-1].astype(float) for h in holes if h["kind"] == "ring"]
+    tpl, fr = RT.get(name), _frame(name, mask, holes, ppm, axis_px)
+    if "error" in fr:
+        return None
+    if fr["rings"] < 2:
+        if not (tpl or {}).get("ring_zone"):
+            return np.concatenate(pts) if pts else None
+        pts.append(_template_holes(fr, holes, dict(tpl, gap_zone=None), ppm))
+    return np.concatenate(pts)
+
+
 def _words(fails):
     mean = {"hole_near": "a ring hole / the gap between the shanks is inside or next to the pad strip",
             "not_flat": "the pads would not lie flat on the edges (taper, rings, corner contact)",
             "hollow": "there is air between the two contacts", "no_contact": "the pad strip leaves the tool",
-            "blocked": "another tool is in the way", "thin": "the tool is too thin to hold", "wide": "the tool is wider than the open gripper"}
+            "blocked": "another tool is in the way", "off_zone": "outside the good stretch of this tool", "thin": "the tool is too thin to hold", "wide": "the tool is wider than the open gripper"}
     if not fails:
         return ""
     k = max(fails.items(), key=lambda kv: kv[1])[0]
@@ -491,8 +673,10 @@ def draw_overlay(image_bgr, result, old_point=None, title=None, scale=3, crop=No
     op = old_point if old_point is not None else dbg.get("old")
     if dbg.get("axis"):
         cv2.line(img, P(dbg["axis"][0]), P(dbg["axis"][1]), (200, 200, 200), 1, cv2.LINE_AA)
+    if dbg.get("ring_end"):
         cv2.circle(img, P(dbg["ring_end"]), 6, (0, 140, 255), 2, cv2.LINE_AA)
         cv2.circle(img, P(dbg["blade_end"]), 6, (255, 255, 0), 2, cv2.LINE_AA)
+    if dbg.get("pivot"):
         cv2.drawMarker(img, P(dbg["pivot"]), (255, 0, 255), cv2.MARKER_DIAMOND, 16, 2, cv2.LINE_AA)
     for h in dbg.get("holes", []):
         cv2.circle(img, P(h["centroid"]), 3, (60, 60, 255) if h["kind"] == "ring" else (255, 120, 60), -1, cv2.LINE_AA)

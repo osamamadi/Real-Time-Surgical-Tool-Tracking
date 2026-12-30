@@ -1,6 +1,5 @@
 """The fixed capture-pose workflow on the fake lab (default mode): one click = pick -> HOME -> check the tool left the table -> put it down
-at its destination -> HOME -> check it arrived. Grasp verification, a destination full, a miss, STOP, a manual destination, and the job
-planner for later autonomous sorting. The fake table's tools really move when the fake gripper takes them. Only 127.0.0.1."""
+at its destination -> HOME -> check it arrived. Grasp verification, a destination full, a miss, STOP, a manual destination. The fake table's tools really move when the fake gripper takes them. Only 127.0.0.1."""
 import math
 import os
 import sys
@@ -12,7 +11,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 import numpy as np                                               # noqa: E402
 
 from or_dashboard import arm_move as AM                          # noqa: E402
-from or_dashboard import cycle as CY                             # noqa: E402
 from or_dashboard.tests.helpers import wait_for                  # noqa: E402
 from or_dashboard.tests.test_v10_integration import Lab, line_diff, scissors, tweezers   # noqa: E402
 from robot.tests.test_motion_v9 import CAP_Q                     # noqa: E402
@@ -54,7 +52,7 @@ class Cycles(Lab):
         self.assertEqual(self.status(), "Picking small scissors")
         sent = self.cycle(p)
         self.assertEqual([c.split("#")[0] for c in sent], ["PICK", "HOME", "PLACEAT", "HOME"], sent)
-        self.assertEqual(self.arm.cycle.result, {"ok": True, "text": "Sorted small scissors", "name": "scissors_small"})
+        self.assertEqual(self.arm.cycle.result, {"ok": True, "text": "Sorted small scissors", "name": "scissors_small", "code": "ok"})
         self.assertEqual(self.status(), "Sorted small scissors")
         moved = self.at("scissors_small")[0]
         grasp_at = np.array([p["place"]["x_mm"], p["place"]["y_mm"]])
@@ -161,18 +159,6 @@ class Cycles(Lab):
         self.assertEqual(r["cycle"], ["pick", "home", "verify_pick", "place", "home", "verify_place"])
         self.assertEqual(self.status(), "Dry run - would sort the small scissors")
         self.assertEqual((self.robot.moves, self.robot.gripper.sets), ([], []))
-
-
-class Sorting(Lab):
-    """For the future autonomous mode (not on the page): the same cycle, tool after tool, re-detecting from HOME in between."""
-
-    def test_sorts_every_tool_that_has_a_destination_once(self):
-        self.lab([scissors(), tweezers()], rotate_pc=True, rotate_robot=True, jaw_axis="x", fixed=True, destinations=DEST, world=True)
-        done = CY.AutoSorter(self.arm).run()
-        self.assertEqual(sorted(done), [("scissors_small", "Sorted small scissors"), ("tweezers", "Sorted tweezers")], done)
-        for t in self.cam.tools:
-            self.assertLess(line_diff(t.deg, 90.0), 3.0)
-        self.assertEqual(CY.AutoSorter(self.arm).run(), [])         # everything is where it belongs: nothing to do
 
 
 if __name__ == "__main__":

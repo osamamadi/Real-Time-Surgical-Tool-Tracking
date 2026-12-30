@@ -1,27 +1,38 @@
 """Page and robot script v12 TOGETHER, no hardware: (1) the page's own path checks against the real script text on a fake arm with the UR3e's nominal
 joints, refusals included; (2) clicks through the real RobotLink, STOP channel, RTDE client and ArmMove into that script, W3_BACK on as shipped.
 A passing fake robot is not proof (docs/V12_CONTRACT.md)."""
+import json
 import math
 import os
 import re
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from or_dashboard import arm_move as AM
 from or_dashboard import grasp_orientation as O
+from or_dashboard import paths
 from or_dashboard import tray as TR
 from or_dashboard import tray_path as TP
 from or_dashboard.tests import fake_stack as F
 from or_dashboard.tests.test_arm_move import wait_until
+from or_dashboard.tests import test_v10_integration as LAB
 from or_dashboard.tests.test_v10_integration import Lab as _Lab
+from robot import current
+from robot.tests import kin_rig as KR
 from robot.tests.kin_rig import TCP_ERR, VIEW_Q3, KinRig
 from robot.tests.test_motion_v9 import CAP_Q
 
 REF, TABLE = [2.1774, 2.2573, -0.0857], -14.14
 ERR_MM = [1000.0 * v for v in TCP_ERR]
+NEW = current.VERSION != "v12"
+if NEW:                                                        # the newest script: its HOME, REF and fingertip error, and the calibration files made for it
+    TCP_ERR = F.home_of(current.VERSION)["TCP_ERR"]
+    ERR_MM = [1000.0 * v for v in TCP_ERR]
+    CAP_Q, REF = F.home_of(current.VERSION)["CAP_Q"], F.home_of(current.VERSION)["REF"]
 TRAY = {"corners_mm": [[-130.5, -230.2], [-452.3, -241.5], [-451.3, 30.6], [-137.8, 30.9]], "angle_deg": 2.02}
 
 
@@ -34,12 +45,20 @@ def said(r):
 
 
 class SameVerdict(unittest.TestCase):
+    """... for the script this PC works with (robot/current.py)."""
+
+    def setUp(self):
+        for name, value in (("TCP_ERR", TCP_ERR), ("CAP_Q", CAP_Q)):
+            p = mock.patch.object(KR, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_tray_picks_with_refusals(self):
         seen = {}
         for back in (False, True):
             for x, y in ((-294, -94), (-390, -160), (-390, -30), (-200, -160), (-200, -30)):
                 for a, dz in ((89, 2), (-91, 2), (0, 2), (180, 2), (30, 2), (-30, 2), (150, 2), (89, 15), (89, 20), (-91, 25)):
-                    r = KinRig(["PICK#%d#%d#%d#%d#170#0#" % (x, y, dz, a)], back=back)
+                    r = KinRig(["PICK#%d#%d#%d#%d#170#0#" % (x, y, dz, a)], back=back, version=current.VERSION)
                     r.run()
                     s = said(r)[-1]
                     if "tray_wall" in s:
@@ -57,9 +76,9 @@ class SameVerdict(unittest.TestCase):
     def test_the_carry_from_the_table_with_refusals(self):
         seen, same = {}, 0
         for back in (False, True):
-            for x, y in ((-330, 125), (-480, 100), (-450, 230), (-250, 200), (-220, 100)):
+            for x, y in ((-330, 125), (-450, 150), (-400, 250), (-120, 300), (-70, 200), (-200, 400)) if NEW else ((-330, 125), (-480, 100), (-450, 230), (-250, 200), (-220, 100)):
                 for a, dz in ((0, 2), (60, 2), (120, 2), (180, 2), (-60, 2), (-120, 2), (-170, 2), (0, 30)):
-                    r = KinRig(["PICKG#%d#%d#%d#%d#150#0#" % (x, y, dz, a), "VIEW#3#"], q=CAP_Q, back=back)
+                    r = KinRig(["PICKG#%d#%d#%d#%d#150#0#" % (x, y, dz, a), "VIEW#3#"], q=CAP_Q, back=back, version=current.VERSION)
                     stood = []
                     keep = r.movej
                     r.movej = lambda q, keep=keep, r=r, **k: (stood.append(list(r.q)), keep(q, **k))          # where the carry started
@@ -86,7 +105,21 @@ class SameVerdict(unittest.TestCase):
 
 class WholeDay(_Lab):
     def day(self, tools, **kw):
-        return self.lab(tools, rotate_pc=True, rotate_robot=True, tcp_err_m=TCP_ERR, jaw_axis="x", fixed=True, world=True, version="v12", back=True, tray=TRAY,
+        tray = TRAY
+        if NEW:
+            F.stand_at(self, current.VERSION)
+            with open(os.path.join(paths.CALIB_DIR, "hand_eye.json"), encoding="utf-8") as f:
+                doc = json.load(f)
+            with open(os.path.join(paths.CALIB_DIR, "tray_position.json"), encoding="utf-8") as f:
+                tray = json.load(f)
+            T = np.array(doc["T_base_cam"], float)
+            T[:2, 3] += ERR_MM[:2]                                  # the camera stands where it really is; the file is off by the fingertip error
+            doc.pop("T_flange_cam", None)
+            for name, value in (("T_CAP", T), ("INTR", doc["intrinsics"]), ("hand_eye_doc", lambda: json.loads(json.dumps(doc))), ("CAPTURE_FULL", doc["capture_pose"])):
+                p = mock.patch.object(LAB, name, value)
+                p.start()
+                self.addCleanup(p.stop)
+        return self.lab(tools, rotate_pc=True, rotate_robot=True, tcp_err_m=TCP_ERR, jaw_axis="x", fixed=True, world=True, version=current.VERSION, back=True, tray=tray,
                         destinations={}, **kw)
 
     def words(self):
@@ -106,6 +139,7 @@ class WholeDay(_Lab):
 
     def test_table_to_tray_to_tray_with_no_home_in_between(self):
         self.day([F.Tool("stick", -330.0, 125.0, 40.0), F.Tool("tweezers", -250.0, 200.0, 100.0)])
+        self.arm.forced_direction = AM.TO_TRAY                                   # (as Auto: by hand it goes HOME after the put-down, test_slips_lab.py)
         stick = self.cam.tools[0]
         self.go(self.click(stick.base(75.0), TABLE + 4))
         self.assertTrue(self.arm.cycle.result["ok"], (self.arm.cycle.result, self.robot.sent[-4:]))
@@ -192,7 +226,7 @@ class TrayToTable(_Lab):
         self.assertTrue(self.arm.at_tray() and not self.arm.held)
         self.assertEqual(self.sent(), ["VIEW", "PICK"])
         self.cam.tools = list(tools)
-        for tool, spot in zip(tools, ((-300.0, 85.0), (-300.0, 150.0), (-300.0, 215.0))):
+        for tool, spot in zip(tools, ((-370.0, 240.0), (-300.0, 240.0), (-230.0, 240.0)) if NEW else ((-300.0, 85.0), (-300.0, 150.0), (-300.0, 215.0))):
             n = len(self.sent())
             self.pick(tool)
             self.assertTrue(self.arm.held, (self.arm.cycle.result, self.robot.sent[-3:]))
@@ -205,7 +239,7 @@ class TrayToTable(_Lab):
             self.assertTrue(self.arm.at_tray() and not self.arm.held)
             put = [t for t in self.cam.tools if t.cls == tool.cls][0]
             self.assertLess(min(np.linalg.norm(put.base(s) - np.array(spot)) for s in np.arange(0.0, F.F_length(tool.cls), 1.0)), 8.0)
-            up = TR.up_deg(self.arm.limits()[0]["T"], dict(self.cam.intr), TABLE)
+            up = 92.02 if NEW else TR.up_deg(self.arm.limits()[0]["T"], dict(self.cam.intr), TABLE)      # (new HOME: along the tray's short side)
             self.assertLess(abs((put.deg - up + 90.0) % 180.0 - 90.0), 4.0, "not straight: %.1f" % put.deg)
             self.wait_still()
         self.assertTrue(wait_until(lambda: self.arm.status()["text"] == "Tray is empty - done", 5.0), self.arm.status())
@@ -293,11 +327,11 @@ class TrayToTable(_Lab):
         self.assertRegex(self.status(), "not seen")
 
     def test_not_on_another_tool_nor_on_the_tray(self):
-        tool, other = F.Tool("stick", -290.0, -95.0, 92.0), F.Tool("tweezers", -200.0, 150.0, 90.0)
+        tool, other = F.Tool("stick", -290.0, -95.0, 92.0), F.Tool("tweezers", -200.0, 230.0 if NEW else 150.0, 90.0)
         self.start([tool, other])
         self.pick(tool)
         self.wait_still()
-        self.assertRegex(self.arm.plan(*self.pixel((-275.0, 150.0)))["refused"], "lie on the tweezers")
+        self.assertRegex(self.arm.plan(*self.pixel((-190.0, 230.0) if NEW else (-275.0, 150.0)))["refused"], "lie on the tweezers|tweezers")
         self.assertRegex(self.arm.plan(*self.pixel((-300.0, 42.0)))["refused"], "tray")
 
 

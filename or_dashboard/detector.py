@@ -368,12 +368,21 @@ def make_detector(weights=None, conf=0.35, say=print, bench_frames=BENCH_FRAMES)
         return NoDetector(reason)
 
 
+def hide(color, see):
+    """The picture with everything outside `see` painted in the table's own colour. Not black: along a black edge the model saw tools that are not
+    there (20 in 45 saved pictures, none with this)."""
+    if see.all() or not see.any():
+        return color
+    return np.where(see[:, :, None], color, np.median(color[see], axis=0)).astype(color.dtype)
+
+
 class DetectionLoop:
     """Runs `detector` on the newest frame of `camera` again and again, in its own thread."""
 
-    def __init__(self, camera, detector, min_gap=0.05, full_frame=None):
-        """full_frame(frame) -> True: this picture is not the capture view, the detector gets the whole picture (no training crop)."""
+    def __init__(self, camera, detector, min_gap=0.05, full_frame=None, mask_of=None):
+        """mask_of(frame) -> the pixels the detector may see (bool) or None = all; the rest is hidden from it (hide()). full_frame(frame) -> True: this picture is not the capture view, the detector gets the whole picture (no training crop)."""
         self.camera, self.detector, self.min_gap, self.full_frame = camera, detector, min_gap, full_frame
+        self.mask_of = mask_of
         self._lock = threading.Lock()
         self._result = {"seq": 0, "t": 0.0, "detections": [], "ms": 0.0, "width": 0, "height": 0, "error": "",
                         "crop": None, "counts": count_tools([])}
@@ -402,7 +411,10 @@ class DetectionLoop:
             full = False
             try:
                 full = bool(self.full_frame and getattr(self.detector, "crop", None) and self.full_frame(f))
-                dets = self.detector.detect(f.color, full=True) if full else self.detector.detect(f.color)
+                see, color = self.mask_of(f) if self.mask_of else None, f.color
+                if see is not None:
+                    color = hide(color, see)
+                dets = self.detector.detect(color, full=True) if full else self.detector.detect(color)
                 err = ""
             except Exception as e:                                       # noqa: BLE001 - keep the page alive
                 dets, err = [], "detector failed: " + (str(e).splitlines()[0][:150] if str(e) else e.__class__.__name__)

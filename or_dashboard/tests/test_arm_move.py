@@ -154,7 +154,7 @@ class Base(unittest.TestCase):
         per_tool = mock.patch.dict(GH.CLASS_MM, clear=True)      # these tests are about the flow: every tool gets the 3 mm default here
         per_tool.start()
         self.addCleanup(per_tool.stop)
-        no_err = mock.patch.object(AM, "tcp_error_m", lambda: (0.0, 0.0))     # the fake robot has no TCP error unless a test sets one
+        no_err = mock.patch.object(AM, "tcp_error_m", lambda *a: (0.0, 0.0))     # the fake robot has no TCP error unless a test sets one
         no_err.start()
         self.addCleanup(no_err.stop)
         self.tmp = tempfile.mkdtemp()
@@ -508,28 +508,11 @@ class Reach(Base):
         self.make_map(lambda a, b: 1 if (a, b) == (i, j) else 2)                      # only lower: the robot handles it
         self.assertTrue(self.arm.plan(320, 240)["allowed"])
 
-    def covered(self, shapes, u, v):
-        return any(x0 <= u < x1 and y0 <= v < y1 for x0, y0, x1, y1 in shapes)
-
-    def test_the_shading_is_what_the_arm_cannot_reach_drawn_into_the_current_view(self):
-        lim = AM.load_limits(self.path, CAPTURE_FULL)
-        self.make_map(lambda i, j: 0 if i < 6 else 2)                                 # the 6 columns at small x cannot be reached
-        for shift in ([0.0, 0.0, 0.0], [-70.0, 30.0, -150.0]):
-            self.cam.shift_mm = shift
-            sh = self.arm.shading()
-            self.assertTrue(sh["available"])
-            self.assertEqual(sh["key"], self.arm.state()["reach_key"])
-            self.assertEqual(sh["no_depth"], [0, 0, 95, 480])
-            T = self.cam.flange() @ lim["T_fc"]
-            for u in range(36, 640, 80):
-                for v in range(36, 480, 80):
-                    x, y = on_table(u, v, T=T)[:2]
-                    b = lim["box_mm"]
-                    out = not (b["x_lo"] <= x <= b["x_hi"] and b["y_lo"] <= y <= b["y_hi"])
-                    col = int(round((x - round(b["x_lo"], 1)) / 10.0))
-                    if not out and col == 6 or min(abs(x - b["x_lo"]), abs(x - b["x_hi"]), abs(y - b["y_lo"]), abs(y - b["y_hi"])) < 6:
-                        continue                                                      # right at an edge
-                    self.assertEqual(self.covered(sh["red"], u, v), out or col < 6, (shift, u, v, x, y))
+    def test_no_shading_only_the_border_line_of_the_table(self):
+        """30 Dec 2026, the user's wish: nothing red and nothing over the table; one thin line (table_zone.py, test_home_v13.py)."""
+        sh = self.arm.shading()
+        self.assertEqual((sh["available"], set(sh)), (True, {"available", "key", "line"}))
+        self.assertEqual(sh["key"], self.arm.state()["reach_key"])
         self.cam.moving = True
         self.assertEqual((self.arm.shading()["available"], self.arm.state()["reach_key"]), (False, None))
 
@@ -612,7 +595,7 @@ class Http(Base):
         self.app.arm_move = None
         self.assertEqual(self.req("GET", "/api/arm/state")[1]["enabled"], False)
         self.assertFalse(self.req("POST", "/api/arm/plan", {"u": 1, "v": 1})[1]["ok"])
-        html = self.req("GET", "/")[1].decode()
+        html = self.req("GET", "/manual")[1].decode()
         js = self.req("GET", "/static/control.js")[1].decode()
         for needle in ('id="arm-stop"', 'id="arm-grip"', 'id="arm-grip-state"', 'id="arm-home"', 'id="arm-dz"', 'placeholder="auto"', 'id="arm-status"',
                        'id="moving"', 'id="viewwarn"'):
