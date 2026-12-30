@@ -124,6 +124,40 @@ class RingEnd(unittest.TestCase):
         self.assertEqual(sum(h["kind"] == "ring" for h in GP.find_holes(s.mask, c, PPM)), 2)
 
 
+    def test_ring_points_reach_as_far_seen_or_not(self):
+        s = Synth(SMALL, 320, 240, 40)
+        true = max(s.along(p) for p in np.argwhere(s.holes)[:, ::-1])
+        for c in (s.color, no_holes(s)):
+            far = max(s.along(p) for p in GP.ring_points("scissors_small", s.mask, c, PPM))
+            self.assertGreaterEqual(far, true - 1.5)
+            self.assertLess(far, true + 6)
+        self.assertIsNone(GP.ring_points("scissors", s.mask, None, PPM))
+
+
+class FakeLab(unittest.TestCase):
+    """The fake lab's picture: a blade that is only a little darker than the table, as real metal in dim light. It is never a hole."""
+
+    def test_every_heading_in_any_light(self):
+        import math
+        from or_dashboard.tests import fake_stack as F
+        from or_dashboard.tests.test_calib import INTR
+        with open(os.path.join(RT.paths.CALIB_DIR, "hand_eye.json"), encoding="utf-8") as f:
+            he = json.load(f)
+        T, z = np.array(he["T_base_cam"]), float(he["table_z_mm"])
+        for name in ("scissors_small", "scissors_large"):
+            for deg in range(0, 360, 15):
+                tool = F.Tool(name, -330.0, 150.0, deg)
+                color, _depth, masks = F.render([tool], T, dict(INTR), z)
+                mask = masks[0][1] > 0
+                ppm = np.linalg.norm(F.G.pixel_of([*tool.base(60), z], T, INTR) - F.G.pixel_of([*tool.base(10), z], T, INTR)) / 50.0
+                for f in (1.0, 0.6, 1.3):
+                    r = GP.select(name, mask, np.clip(color * f, 0, 255).astype(np.uint8), None, ppm)
+                    self.assertTrue(r["ok"] and r["end_known"], (name, deg, f, r["reject"]))
+                    to_tip = np.array(r["debug"]["blade_end"]) - np.array(r["debug"]["ring_end"])
+                    want = F.G.pixel_of([*tool.base(100), z], T, INTR) - F.G.pixel_of([*tool.base(10), z], T, INTR)
+                    self.assertGreater(to_tip @ want / np.linalg.norm(to_tip) / np.linalg.norm(want), math.cos(math.radians(10)), (name, deg))
+
+
 class WhichEnd(unittest.TestCase):
     def test_every_heading_without_a_scale(self):
         for ang in range(0, 360, 45):

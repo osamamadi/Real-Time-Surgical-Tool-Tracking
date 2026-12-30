@@ -1,0 +1,192 @@
+[
+ {
+  "place": "refused place (-282, 145)",
+  "trouble": "none",
+  "before": {
+   "n": 144,
+   "refused": 7,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {
+    "30": 1,
+    "75": 1,
+    "150": 2,
+    "165": 1,
+    "225": 1,
+    "270": 1
+   }
+  },
+  "after": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  }
+ },
+ {
+  "place": "refused place (-282, 145)",
+  "trouble": "glare",
+  "before": {
+   "n": 144,
+   "refused": 76,
+   "no_rings_seen": 11,
+   "wrong_end": 0,
+   "refused_by_heading": {
+    "0": 2,
+    "15": 3,
+    "30": 3,
+    "45": 3,
+    "60": 3,
+    "75": 4,
+    "90": 3,
+    "105": 2,
+    "120": 3,
+    "135": 4,
+    "150": 5,
+    "165": 4,
+    "180": 4,
+    "195": 2,
+    "210": 3,
+    "225": 4,
+    "240": 4,
+    "255": 3,
+    "270": 3,
+    "285": 3,
+    "300": 2,
+    "315": 4,
+    "330": 3,
+    "345": 2
+   }
+  },
+  "after": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  }
+ },
+ {
+  "place": "accepted place (-330, 101)",
+  "trouble": "none",
+  "before": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  },
+  "after": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  }
+ },
+ {
+  "place": "accepted place (-330, 101)",
+  "trouble": "glare",
+  "before": {
+   "n": 144,
+   "refused": 75,
+   "no_rings_seen": 1,
+   "wrong_end": 0,
+   "refused_by_heading": {
+    "0": 2,
+    "15": 3,
+    "30": 2,
+    "45": 2,
+    "60": 4,
+    "75": 4,
+    "90": 3,
+    "105": 3,
+    "120": 4,
+    "135": 3,
+    "150": 4,
+    "165": 4,
+    "180": 2,
+    "195": 4,
+    "210": 3,
+    "225": 2,
+    "240": 4,
+    "255": 2,
+    "270": 2,
+    "285": 4,
+    "300": 4,
+    "315": 3,
+    "330": 4,
+    "345": 3
+   }
+  },
+  "after": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  }
+ },
+ {
+  "place": "evenly lit table",
+  "trouble": "none",
+  "before": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  },
+  "after": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  }
+ },
+ {
+  "place": "evenly lit table",
+  "trouble": "glare",
+  "before": {
+   "n": 144,
+   "refused": 62,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {
+    "0": 2,
+    "15": 2,
+    "30": 2,
+    "45": 4,
+    "60": 2,
+    "75": 2,
+    "90": 2,
+    "105": 3,
+    "120": 2,
+    "135": 3,
+    "150": 2,
+    "165": 2,
+    "180": 2,
+    "195": 3,
+    "210": 4,
+    "225": 3,
+    "240": 2,
+    "255": 3,
+    "270": 2,
+    "285": 3,
+    "300": 3,
+    "315": 3,
+    "330": 2,
+    "345": 4
+   }
+  },
+  "after": {
+   "n": 144,
+   "refused": 0,
+   "no_rings_seen": 0,
+   "wrong_end": 0,
+   "refused_by_heading": {}
+  }
+ }
+]
