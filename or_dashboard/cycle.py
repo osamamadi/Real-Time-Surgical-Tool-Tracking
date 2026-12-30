@@ -205,6 +205,10 @@ _STEP_TEXT = {"pick": "Picking %s...", "home": "Going home...", "tray": "Going t
               "verify_place": "Checking the destination..."}
 
 
+_CODE = {"check_grip": "unclear_hold", "verify_tray_pick": "unclear_hold", "verify_pick": "unclear_hold", "verify_tray_place": "not_seen",
+         "verify_place": "not_seen", "check_table": "table_check"}      # any other step: robot_error
+
+
 class Cycle:
     """Runs one job's steps on the ArmMove that made it. job: {"name", "steps", "pick": (command, info) | None, "place": {...} | None,
     "pick_pixel", "view": {"T", "intr", "table_z_mm"}}. In a dry run every step is instant and nothing is checked by eye."""
@@ -212,6 +216,7 @@ class Cycle:
     def __init__(self, arm):
         self.arm = arm
         self.step, self.name, self.result = "", None, None
+        self.code = None
         self._thread = None
         self._stops = 0
 
@@ -229,6 +234,7 @@ class Cycle:
         """Called with arm.lock held (from ArmMove.go). stops: the STOP count when the person confirmed."""
         self._stops = stops
         self.name, self.result, self.step = job["name"], None, job["steps"][0]
+        self.code = None                                        # why a step failed, for Auto (docs/AUTO_CONTRACT.md, section 4)
         if self.arm.dry_run:
             self._run(job)
             return
@@ -250,9 +256,11 @@ class Cycle:
         except Exception as e:                                     # noqa: BLE001 - never leave the page "busy" forever
             ok, text, kind = False, "Something went wrong - see the log", P.BAD
             self.arm._event("cycle_error", error="%s: %s" % (type(e).__name__, e))
-        finally:
-            self.step = ""
-        self.result = {"ok": ok, "text": text, "name": job["name"]}
+            self.code = "robot_error"
+        failed = self.step
+        code = "ok" if ok else "stopped" if self.aborted() else self.code or _CODE.get(failed, "robot_error")
+        self.result = {"ok": ok, "text": text, "name": job["name"], "code": code}      # (before `step`: running() is over only when it is there)
+        self.step = ""
         if text:
             self.arm._say(text, kind)
         self.arm._event("cycle", ok=ok, result=text, cls=job["name"])
@@ -288,9 +296,11 @@ class Cycle:
             return ok, text, kind
         last = self.arm.last or {}
         if (last.get("miss") or "caught_more" in last.get("reply", "")) and not self.aborted():
+            self.code = "miss" if last.get("miss") else "caught_more"
             if not job.get("tray"):                             # nothing is held: back to HOME, then stop here (in the tray it stands at TRAY)
                 self.step = "home"
-                self._home(job)
+                if not self._home(job)[0]:
+                    self.code = "robot_error"
             if job.get("out"):
                 return False, ("Missed" if last.get("miss") else "Caught more than one") + " - click a tool again", P.WARN
             return False, "Missed - nothing in the gripper" if last.get("miss") else "Caught more than one", P.WARN
@@ -338,6 +348,7 @@ class Cycle:
             return True, "", P.OK                                   # another tool hangs in the picture: next time
         r = self._look(dict(old, view=old["view"] if own else dict(old["view"], hides=None)))
         if r is None:
+            self.code = "no_picture"
             return False, "Could not check the table - no picture from HOME", P.WARN
         arm.pending = None
         clicked, gone = r
@@ -386,6 +397,7 @@ class Cycle:
         p, v = job["place"], job["view"]
         dets = self._fresh_tools()
         if dets is None:
+            self.code = "no_picture"
             return False, "Put down, but not checked - no picture from the tray", P.WARN
         if found_at(dets, job["name"], (p["x_mm"], p["y_mm"]), v["T"], v["intr"], v["table_z_mm"]) is None:
             return False, "Put down, but not seen there - check the tray", P.WARN
@@ -449,6 +461,7 @@ class Cycle:
             return True, "would %s the %s" % ("sort" if p.get("sorted") else "place", P.tool(job["name"])), P.OK
         dets = self._fresh_tools()
         if dets is None:
+            self.code = "no_picture"
             return False, "Could not check the destination - no picture from HOME", P.BAD
         d = found_at(dets, job["name"], (p["x_mm"], p["y_mm"]), v["T"], v["intr"], v["table_z_mm"])
         if d is None:
@@ -459,6 +472,7 @@ class Cycle:
                 return False, "Put down at an angle - check the %s" % P.tool(job["name"]), P.WARN
         late = self._check_table(job)                               # (an older pick that went straight to TRAY)
         if not late[0]:
+            self.code = self.code or "table_check"
             return late
         return True, "%s %s" % ("Sorted" if p.get("sorted") else "Placed", P.tool(job["name"])), P.OK
 

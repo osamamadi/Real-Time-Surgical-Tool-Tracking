@@ -612,7 +612,7 @@ class Http(Base):
         self.app.arm_move = None
         self.assertEqual(self.req("GET", "/api/arm/state")[1]["enabled"], False)
         self.assertFalse(self.req("POST", "/api/arm/plan", {"u": 1, "v": 1})[1]["ok"])
-        html = self.req("GET", "/")[1].decode()
+        html = self.req("GET", "/manual")[1].decode()
         js = self.req("GET", "/static/control.js")[1].decode()
         for needle in ('id="arm-stop"', 'id="arm-grip"', 'id="arm-grip-state"', 'id="arm-home"', 'id="arm-dz"', 'placeholder="auto"', 'id="arm-status"',
                        'id="moving"', 'id="viewwarn"'):

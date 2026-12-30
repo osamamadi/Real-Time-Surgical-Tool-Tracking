@@ -170,6 +170,15 @@ FINGERS = {"stroke": 85.0, "finger_t": 10.0, "finger_w": 22.0}      # when the r
 EDGE_ROOM_MM = 5.0                                                  # table picks / put-downs: the open fingers stay this far off the tray
 
 
+# Which end of a tool must lie at the bottom of the picture. "either": straight is enough, whichever end is up - never a half turn for it.
+ENDS = {"stick": "handles bottom", "scissors": "handles bottom", "scissors_large": "handles bottom", "scissors_small": "handles bottom",
+        "tweezers": "either end", "round box": "either end"}
+
+
+def either_end(name):
+    return ENDS.get(name) == "either end"
+
+
 def wrap180(deg):
     d = (deg + 180.0) % 360.0 - 180.0
     return 180.0 if d == -180.0 else d
