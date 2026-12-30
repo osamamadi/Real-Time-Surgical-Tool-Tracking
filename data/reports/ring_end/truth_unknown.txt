@@ -1,0 +1,11 @@
+collect_overlap/20261221/scene_021_shot_2/color.png#2
+raw_usb/20261214/scene_028_alone/shot_1/color.png#1
+raw_usb/20261214/scene_012_stacked/shot_1/color.png#3
+raw_usb/20261214/scene_012_stacked/shot_2/color.png#3
+raw_usb/20261214/scene_012_stacked/shot_3/color.png#3
+raw_usb/20261214/scene_140_clutter/shot_1/color.png#4
+raw_usb/20261214/scene_140_clutter/shot_3/color.png#4
+raw_usb/20261214/scene_155_on_top/shot_1/color.png#1
+reports/tray_pose/visits/B2_1/color_00.png#8
+reports/tray_pose/visits/B2_1/color_01.png#8
+reports/tray_pose/visits/HOME_1/color_00.png#0

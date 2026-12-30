@@ -1,0 +1,4 @@
+collect_overlap/20261221/scene_053_shot_3/color.png#6
+raw_usb/20261214/scene_021_clutter/shot_1/color.png#4
+raw_usb/20261214/scene_021_clutter/shot_1/color.png#6
+raw_usb/20261214/scene_031_clutter/shot_1/color.png#5
