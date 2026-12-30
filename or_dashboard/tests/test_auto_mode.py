@@ -661,7 +661,7 @@ class Tries(Brain):
         self.arm.plan = plan
         s = self.run_it()
         self.assertEqual(s["message"]["text"], "Done - 1 of 1 in the tray", s)
-        self.assertEqual(self.variants("scissors_large"), [(0, False), (0, False, 2), (A.SHIFT_MM, False), (0, True)])
+        self.assertEqual(self.variants("scissors_large"), [(0, False, -1), (0, False), (0, False, -1), (0, False, -1), (0, True, -1)])      # 1 mm, 2 mm, two other places on the blades, the other way round
 
     def test_only_impossible_ones_left(self):
         self.make()

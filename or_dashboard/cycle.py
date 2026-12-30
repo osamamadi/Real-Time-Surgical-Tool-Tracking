@@ -316,7 +316,7 @@ class Cycle:
         name, dz, reply = info.get("class"), info.get("dz_mm"), last.get("reply", "")
         raised = self.arm.raise_next.pop(name, None)
         if not ok and dz is not None and ("caught_more" in reply or "contact" in reply) and (raised is None or dz < raised):
-            self.arm.raise_next[name] = max(GH.for_class(name), dz) + GH.RAISE_MM
+            self.arm.raise_next[name] = max(GH.for_class(name), dz) + GH.raise_for(name)
             self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after=reply[:40])
 
     def _lower_next(self, name, dz):

@@ -166,7 +166,9 @@ class Flow(Base):
         self.assertRegex(p["command"], r"^PICK#-?\d+#-?\d+#3#$")
         u, v = p["pixel"]
         self.assertTrue(self.tools[0].mask[int(round(v)), int(round(u))])         # the grasp pixel, not the click, inside the mask
-        self.assertAlmostEqual(u, 319.5, delta=2.0)
+        xs = np.nonzero(self.tools[0].mask)[1]                                      # scissors: on the blades (blade_grip.py), from whichever end counts as the ring end
+        share = (u - xs.min()) / float(xs.max() - xs.min())
+        self.assertTrue(0.54 <= max(share, 1.0 - share) <= 0.73, share)
         self.assertEqual(p["depth"]["from"], "mask")                                # the whole mask's depth, not 25 pixels
         self.assertEqual(len(p["jaw_px"]), 2)
         self.assertEqual((p["jaw_axis"], p["label"]), ("y", "Picking scissors"))

@@ -63,18 +63,18 @@ class Memory:
             up = int(round(h - usual))
         return float(r["way"][0]), bool(r["way"][1]), up
 
-    def worked(self, tool, usual=None):
+    def worked(self, tool, usual=None, grip=None):
         """{way: how often it worked} for this tool type."""
         out = {}
         for r in self._tries(tool):
-            if r["result"] == "ok":
+            if r["result"] == "ok" and r.get("grip") == grip:      # (scissors: tries at the old middle say nothing about the blades)
                 out[self.way(r, usual)] = out.get(self.way(r, usual), 0) + 1
         return out
 
-    def failed_here(self, tool, xy, usual=None):
+    def failed_here(self, tool, xy, usual=None, grip=None):
         """The ways that failed for this tool at this very place within the last hour, since it last worked."""
         out = set()
-        for r in reversed(self._tries(tool)):
+        for r in reversed([r for r in self._tries(tool) if r.get("grip") == grip]):
             if r["result"] == "ok" or self.clock() - r["t"] > RECENT_S:
                 break
             if math.hypot(r["before"][0] - xy[0], r["before"][1] - xy[1]) <= SAME_MM:
