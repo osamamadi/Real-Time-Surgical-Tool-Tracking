@@ -65,7 +65,9 @@ arm.slot_pixel(xy_mm) -> (u, v) | None      # holding, at TRAY: the pixel to cli
 arm.slot_ok(cls, xy_mm) -> (bool, sentence) # can the arm put a straight tool of that class there (path, limits, walls)? no tool needed
 arm.outline_of(det) -> {"class", "xy_mm", "outline_mm", "heading_deg"} | None      # a detection in the CURRENT view, middle and outline
 arm.cycle.result = {"ok", "text", "name", "code"}
-    # code: ok | stopped | miss | caught_more | unclear_hold | not_seen | no_picture | table_check | robot_error. After miss / caught_more the
+    # code: ok | stopped | miss | caught_more | unclear_hold | not_seen | no_picture | table_check | contact | robot_error.
+    # contact (a pick only, nothing held): the arm stands 20 mm above the spot: arm.home(), look, try again. arm_move itself plans that next try
+    # 2 mm higher, once (leave dz empty). After miss / caught_more the
     # robot has let go and stands at HOME (table) or TRAY (tray); anything that went wrong on that way is robot_error.
 ```
 `or_dashboard/auto_mode.py` (B): `class AutoMode(arm, tools, slots_path, log=print, clock=time.time, on_event=None, block=lambda: "")`

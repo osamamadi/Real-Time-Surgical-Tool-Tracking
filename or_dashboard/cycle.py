@@ -28,6 +28,7 @@ import cv2
 import numpy as np
 
 from . import grasp as G
+from . import grasp_height as GH
 from . import grasp_orientation as O
 from . import plain as P
 
@@ -292,9 +293,12 @@ class Cycle:
     def _pick(self, job):
         command, info = job["pick"]
         ok, text, kind = self._send("PICK", command, info)
+        last = self.arm.last or {}
+        self._next_height(info, ok, last)
         if ok:
             return ok, text, kind
-        last = self.arm.last or {}
+        if "contact" in last.get("reply", "") and not self.arm.held and not self.aborted():
+            self.code = "contact"                               # nothing held; the arm stands 20 mm above the spot, HOME comes next
         if (last.get("miss") or "caught_more" in last.get("reply", "")) and not self.aborted():
             self.code = "miss" if last.get("miss") else "caught_more"
             if not job.get("tray"):                             # nothing is held: back to HOME, then stop here (in the tray it stands at TRAY)
@@ -305,6 +309,14 @@ class Cycle:
                 return False, ("Missed" if last.get("miss") else "Caught more than one") + " - click a tool again", P.WARN
             return False, "Missed - nothing in the gripper" if last.get("miss") else "Caught more than one", P.WARN
         return self._touched(job, ok, text, kind)
+
+    def _next_height(self, info, ok, last):
+        """After "caught more" or a contact the next automatic try of this tool goes 2 mm higher, ONCE: if that fails too, back to the usual height."""
+        name, dz, reply = info.get("class"), info.get("dz_mm"), last.get("reply", "")
+        raised = self.arm.raise_next.pop(name, None)
+        if not ok and dz is not None and ("caught_more" in reply or "contact" in reply) and (raised is None or dz < raised):
+            self.arm.raise_next[name] = max(GH.for_class(name), dz) + GH.RAISE_MM
+            self.arm._event("next_height", cls=name, dz_mm=self.arm.raise_next[name], after=reply[:40])
 
     def _touched(self, job, ok, text, kind):
         """After a contact in the tray the arm stays just above it, NOT at TRAY."""

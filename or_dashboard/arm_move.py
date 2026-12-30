@@ -329,6 +329,7 @@ class ArmMove:
         self.destinations_path = destinations_path or os.path.join(os.path.dirname(hand_eye_path), "destinations.json")
         self._fresh = fresh_tools
         self.direction_path, self.direction = direction_path, self._load_direction(direction_path)
+        self.raise_next = {}                              # tool -> the grasp height of its next automatic try (after "caught more" or a contact)
         self.owner = "manual"                              # who moved the arm last: "manual" or "auto" (control.ControlApp.mode_block)
         self.forced_direction = None                      # the direction of a running Auto; the person's own switch stays as it is
         self.refused_dir, self._last_refused = refused_dir, (None, 0.0)
@@ -708,7 +709,12 @@ class ArmMove:
         fit = {}                                                   # finger_fit's answer: where between the other tools, and how far open
         if kind == "pick":
             name = det.class_name
-            dz = self._dz(GH.for_class(name) if dz_mm in (None, "") else dz_mm)        # empty field = this tool's own height
+            auto_dz = GH.for_class(name)                         # empty field = this tool's own height ...
+            if self.raise_next.get(name):                        # ... or, once after "caught more" / a contact, higher
+                auto_dz = min(DZ_MAX_MM, max(auto_dz, self.raise_next[name]))
+                if dz_mm in (None, ""):
+                    warnings.append("grasp height %d mm: higher after the failed try" % auto_dz)
+            dz = self._dz(auto_dz if dz_mm in (None, "") else dz_mm)
             ring_tool = GP.handles(name)
             shape = GP.largest_blob(det.mask)                    # a mask may carry bits of a neighbour: ONE shape for the axis (and the rings)
             cut = self._cut_off(det.mask, f, w, h)
