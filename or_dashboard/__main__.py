@@ -210,6 +210,12 @@ def build(argv=None):
                                grip_probe=None if gripper is None else gripper.state, sequences=not a.any_pose,
                                fresh_tools=app.current_tools, classes=CLASSES, direction_path=os.path.join(a.data, "arm_direction.json"),
                                crop_of=lambda f: None if app.arm_move.full_frame(f) else getattr(app.detector, "crop", None))
+        app.arm_move.refused_dir = os.path.join(REPO, "data", "reports", "refused") if os.path.abspath(a.data) == os.path.abspath(DATA) else os.path.join(a.data, "refused")
+        try:
+            from .auto_mode import AutoMode
+            app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, block=lambda: app.mode_block("auto"))
+        except ImportError:                              # (until the brain is merged)
+            app.auto = None
         loop.full_frame = app.arm_move.full_frame           # the training crop only in the capture view
 
     if cam.alive():                                    # /collect and /usb need a real stream
@@ -258,10 +264,11 @@ def banner(a, app):
         else:
             state = "This run has no robot link (--no-robot), so nothing can be sent"
         out.append("Dashboard running - the main page CAN MOVE THE ARM (robot script v9). %s%s" % (state, dev))
-        out.append("  control page:  http://localhost:%d/   (tool -> pick; empty spot -> put down / look closer; STOP = Space; the tablet e-stop is the real stop)" % a.port)
+        out.append("  menu:          http://localhost:%d/" % a.port)
+        out.append("  manual page:   http://localhost:%d/manual   (tool -> pick; empty spot -> put down / look closer; STOP = Space; the tablet e-stop is the real stop)" % a.port)
     else:
         out.append("Dashboard running (looks only: click-to-move needs the camera and a saved capture pose, so nothing on this run can move the arm)%s" % dev)
-        out.append("  control page:  http://localhost:%d/" % a.port)
+        out.append("  menu:          http://localhost:%d/" % a.port)
     out.append("  collect data:  http://localhost:%d/collect" % a.port)
     if app.calib is not None:
         out.append("  calibration:   http://localhost:%d/calib   (camera -> robot: YOU move the arm by hand in freedrive; this page does not move it)" % a.port)

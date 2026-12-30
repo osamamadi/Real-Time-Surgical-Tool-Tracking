@@ -72,8 +72,14 @@ def resolve_calibration(primary, legacy=None):
 
 class Busy:
     """What /collect asks before it starts (`monitor.phase` / `.press`): 'stopped' = nothing else is using the arm."""
-    phase = "stopped"
     press = None
+
+    def __init__(self, blocked=lambda: ""):
+        self.blocked = blocked
+
+    @property
+    def phase(self):
+        return self.blocked() or "stopped"
 
 
 def _item(name, ok, value=None):
@@ -98,7 +104,8 @@ class ControlApp:
         self.arm_move = None                     # ArmMove (click-to-move on this page), set by __main__ when the pose gate is on
         self.replay = replay
         self.log = log
-        self.busy = Busy()
+        self.auto = None                         # AutoMode (/auto), set by __main__ together with arm_move
+        self.busy = Busy(lambda: self.mode_block("collect"))
         self.control = self
         self.started = time.time()
         self._sj = ("", 0.0)
@@ -371,10 +378,60 @@ class ControlApp:
         except (BrokenPipeError, ConnectionError, OSError):
             pass                                                   # the page was closed
 
+    # ------------------------------------------------------------------ who may move the arm (docs/AUTO_CONTRACT.md, section 2)
+    def mode_block(self, mode):
+        """Why `mode` ("manual", "auto", "calib", "collect") may not use the arm now, or "". STOP never asks."""
+        arm, auto = self.arm_move, self.auto
+        if auto is not None and mode != "auto" and auto.running():
+            return "Auto is running - press Pause or STOP on the Auto page first"
+        if arm is None or not hasattr(arm, "owner") or mode == arm.owner:
+            return ""
+        if arm.busy():
+            return "The arm is moving - wait"
+        if arm.holding():
+            tool = P.tool(arm.held_name)
+            if arm.owner == "auto":
+                return "Auto stopped with the %s in the gripper - open Auto and press Continue by hand" % tool
+            return "The gripper holds the %s - put it down in Manual first" % tool
+        return ""
+
+    def menu(self):
+        """GET /api/menu/state"""
+        rows = []
+        for key, title, href in (("manual", "Manual", "/manual"), ("auto", "Auto", "/auto"), ("collect", "Collect", "/collect"), ("calib", "Calibration", "/calib")):
+            why = self.mode_block(key)
+            if not why and key == "auto" and self.auto is None or not why and key == "manual" and self.arm_move is None:
+                why = "Needs the camera and the robot position"
+            elif not why and key == "collect" and self.collector is None:
+                why = "Needs the camera"
+            elif not why and key == "calib" and self.calib is None:
+                why = "Needs the camera and a saved HOME position"
+            rows.append({"key": key, "title": title, "href": href, "ok": not why, "why": why})
+        arm, busy = self.arm_move, ""
+        if self.auto is not None and self.auto.running():
+            busy = "Auto is running"
+        elif arm is not None and arm.busy():
+            busy = "The arm is moving"
+        elif arm is not None and arm.holding():
+            busy = "The gripper holds the %s" % P.tool(arm.held_name)
+        return {"modes": rows, "busy": busy, "robot": self._chip_robot()["text"]}
+
+    def _auto_post(self, h, act, body):
+        a = self.auto
+        if a is None:
+            return h._json({"ok": False, "error": "Auto needs the camera and the robot position", "message": ""})
+        acts = {"start": a.start, "pause": a.pause, "stop": a.stop, "handover": a.handover, "save_layout": a.save_layout,
+                "direction": lambda: a.set_direction(str(body.get("direction")))}
+        return h._json(acts[act]()) if act in acts else h._send(404, "not found", "text/plain")
+
     # ------------------------------------------------------------------ web server hooks
     def http_get(self, h, path, query):
         if path == "/api/control/state":
             return h._json(self.state())
+        if path == "/api/menu/state":
+            return h._json(self.menu())
+        if path == "/api/auto/state":
+            return h._json({"available": False, "why_not": "Auto needs the camera and the robot position"} if self.auto is None else self.auto.state())
         if path.startswith("/api/calib/"):
             if self.calib is None:
                 return h._json({"enabled": False, "reason": "needs the pose gate: save a capture pose first (python -m or_dashboard.tools.capture_pose save)"})
@@ -394,8 +451,8 @@ class ControlApp:
         """The model menu and the thresholds (nothing here reaches the robot), and /api/calib/* (calib.py: reads the robot; only the
         confirmed GRIP / RELEASE buttons reach the gripper; the arm never moves)."""
         calib = path.startswith("/api/calib/")
-        arm = path.startswith("/api/arm/")
-        if not calib and not arm and path not in ("/api/control/model", "/api/control/thresholds"):
+        arm, auto = path.startswith("/api/arm/"), path.startswith("/api/auto/")
+        if not calib and not arm and not auto and path not in ("/api/control/model", "/api/control/thresholds"):
             return h._send(404, "not found", "text/plain")
         if h.client_address[0] not in LOCAL_ONLY:
             return h._json({"ok": False, "error": "change this on the dashboard PC"}, 403)
@@ -411,13 +468,23 @@ class ControlApp:
             return h._json({"ok": False, "error": "bad request"}, 400)
         if not isinstance(body, dict):
             return h._json({"ok": False, "error": "bad request"}, 400)
+        if auto:
+            return self._auto_post(h, path[len("/api/auto/"):], body)
         if arm:
+            why = "" if path in ("/api/arm/stop", "/api/arm/cancel") else self.mode_block("manual")
+            if why:
+                return h._json({"ok": False, "error": why, "status": {"text": why, "kind": "warn"}})
+            if self.arm_move is not None and path not in ("/api/arm/stop", "/api/arm/cancel"):
+                self.arm_move.owner = "manual"
             if self.arm_move is None:
                 return h._json({"ok": False, "error": "click-to-move needs the pose gate (a saved capture pose)"})
             return self.arm_move.http_post(h, path, body)
         if calib:
             if self.calib is None:
                 return h._json({"ok": False, "error": "the calibration needs the pose gate (no capture pose saved)"})
+            why = self.mode_block("calib") if path == "/api/calib/gripper" else ""
+            if why:
+                return h._json({"ok": False, "error": why})
             return self.calib.http_post(h, path, body)
         if path == "/api/control/model":
             if self.loader is None or not self.weights_dir:
@@ -429,7 +496,7 @@ class ControlApp:
 
     # ------------------------------------------------------------------ lifecycle
     def shutdown(self):
-        for part in [self.loop, self.gripper, self.robot, getattr(getattr(self, "arm_move", None), "stop_ch", None)] + self.closers:
+        for part in [self.auto, self.loop, self.gripper, self.robot, getattr(getattr(self, "arm_move", None), "stop_ch", None)] + self.closers:
             try:
                 if part is not None:
                     part.close()
