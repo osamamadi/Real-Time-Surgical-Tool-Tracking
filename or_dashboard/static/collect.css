@@ -3,8 +3,8 @@
 .col .side { gap: clamp(10px, 1.4vh, 18px); overflow-y: auto; }
 .ctop { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .ctot { font-weight: 700; font-size: clamp(22px, min(5cqi, 3.2vh), 34px); font-variant-numeric: tabular-nums; }
-.clink { color: var(--muted); font-weight: 600; font-size: clamp(15px, min(3.4cqi, 2.1vh), 20px); }
-.clink:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.clink, .menu-link { color: var(--muted); font-weight: 600; font-size: clamp(15px, min(3.4cqi, 2.1vh), 20px); }
+.clink:focus-visible, .menu-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .card { flex: none; display: flex; flex-direction: column; gap: 6px; padding: clamp(14px, 2vh, 24px) clamp(16px, 4cqi, 28px);
   border-radius: var(--r-panel); background: color-mix(in srgb, var(--blue) 10%, var(--surface));

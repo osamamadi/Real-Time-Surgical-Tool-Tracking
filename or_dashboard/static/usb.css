@@ -3,6 +3,7 @@
 .usb header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .usb h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); }
 .usb header a { margin-left: auto; color: var(--muted); font-weight: 600; font-size: 18px; }
+.usb header a.menu-link { margin-left: 0; }
 .usb .chip { padding: 3px 12px; border-radius: 8px; font-weight: 800; font-size: clamp(18px, 2vw, 26px); background: var(--surface);
   box-shadow: inset 0 0 0 2px var(--line); font-variant-numeric: tabular-nums; }
 .usb .err { margin: 0; padding: 10px 14px; border-radius: 12px; color: var(--red); font-weight: 800; background: var(--surface);

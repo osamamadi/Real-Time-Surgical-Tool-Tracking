@@ -1,5 +1,5 @@
 """
-tracker_app.py - one double-click: start the dashboard (LIVE), wait for the robot, open the page.
+tracker_app.py - one double-click: start the dashboard (LIVE), wait for the robot, open the start menu.
 
     python tracker_app.py    (START.bat and "Surgical Tool Tracker.bat" on the desktop run this)
 
@@ -21,7 +21,7 @@ import config
 import deploy
 import start_robot
 
-URL = "http://127.0.0.1:8080/"
+URL = "http://127.0.0.1:8080/"                    # the start menu; the API is below the same address
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOT_READY = ("NO_CONTROLLER", "DISCONNECTED", "CONFIRM_SAFETY", "BOOTING", "UPDATING_FIRMWARE", "BACKDRIVE")
 

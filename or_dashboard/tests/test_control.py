@@ -355,7 +355,7 @@ class ControlAppTest(unittest.TestCase):
         self.assertIn("unreadable", cal["warning"])
 
     def test_the_main_page_shows_the_calibration_warning(self):
-        html = self.get("/")[1].decode()
+        html = self.get("/manual")[1].decode()
         self.assertIn('id="calwarn"', html)
         js = self.get("/static/control.js")[1].decode()
         self.assertIn("s.calibration", js)
@@ -412,8 +412,8 @@ class ControlAppTest(unittest.TestCase):
         c.close()
 
     def test_pages_and_removed_routes(self):
-        self.assertEqual(self.get("/")[0], 200)
-        self.assertIn(b"Control", self.get("/")[1])
+        self.assertEqual(self.get("/manual")[0], 200)
+        self.assertIn(b"Control", self.get("/manual")[1])
         for gone in ("/kit", "/engineer", "/vision", "/api/state", "/api/vision/state", "/static/or.css", "/static/live.js",
                      "/camera.jpg", "/api/engineer"):
             self.assertEqual(self.get(gone)[0], 404, gone)
