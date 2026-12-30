@@ -211,11 +211,8 @@ def build(argv=None):
                                fresh_tools=app.current_tools, classes=CLASSES, direction_path=os.path.join(a.data, "arm_direction.json"),
                                crop_of=lambda f: None if app.arm_move.full_frame(f) else getattr(app.detector, "crop", None))
         app.arm_move.refused_dir = os.path.join(REPO, "data", "reports", "refused") if os.path.abspath(a.data) == os.path.abspath(DATA) else os.path.join(a.data, "refused")
-        try:
-            from .auto_mode import AutoMode
-            app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, block=lambda: app.mode_block("auto"))
-        except ImportError:                              # (until the brain is merged)
-            app.auto = None
+        from .auto_mode import AutoMode
+        app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, on_event=app.arm_move._event, block=lambda: app.mode_block("auto"))
         loop.full_frame = app.arm_move.full_frame           # the training crop only in the capture view
 
     if cam.alive():                                    # /collect and /usb need a real stream

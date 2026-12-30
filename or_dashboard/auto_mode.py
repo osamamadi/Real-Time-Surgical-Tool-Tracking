@@ -65,6 +65,7 @@ class _Tool:
         self.cls, self.xy, self.where = cls, xy, "there"      # "there" (seen at the source), "lost" (not seen any more), "unsure" (put down, not seen)
         self.det = None
         self.tries, self.misses, self.waiting = 0, {}, False
+        self.contacts = 0                                     # touched something on the way down: tried once more, then left
         self.other_way = False                                # the other way round was tried (or cannot be planned)
         self.reason, self.neighbour, self.turn, self.seconds = "", None, None, 0.0
 
@@ -797,7 +798,7 @@ class AutoMode:
             if code == "ok":
                 self._put(tool)
                 return True
-            if code not in ("miss", "caught_more"):
+            if code not in ("miss", "caught_more", "contact"):
                 raise self._bad(got)
             if self.arm.holding():
                 raise _End("stopped", "Not clear what the gripper holds.", P.BAD)
@@ -806,7 +807,14 @@ class AutoMode:
             tool.misses = {**tool.misses, n: tool.misses.get(n, 0) + 1}
             if not other:
                 tool.turn = p.get("rot_deg") or 0
-            tool.reason, tool.neighbour = "%s (%s)" % ("Missed" if code == "miss" else "Caught more than one", "1 try" if tool.tries == 1 else "%d tries" % tool.tries), None
+            tool.reason, tool.neighbour = "%s (%s)" % ({"miss": "Missed", "contact": "Touched something"}.get(code, "Caught more than one"), "1 try" if tool.tries == 1 else "%d tries" % tool.tries), None
+            if code == "contact":                                  # it stands 20 mm above the spot, empty: back first; arm_move plans the next try 2 mm higher
+                tool.contacts += 1
+                self._go_home()
+                self._go_source()
+                if tool.contacts > 1:                              # once is enough: this tool is left for the person
+                    tool.waiting = True
+                    return False
             self._reached(self._at_home if self._src() == "table" else self.arm.at_tray, "The arm is not where it should be after a miss - check it, then press Start.")
             if real >= VISIT_TRIES or self._picks >= MAX_PICKS:
                 break
@@ -825,7 +833,7 @@ class AutoMode:
         self.done = self.done + [{"class": tool.cls, "name": _say(tool.cls), "seconds": round(seconds, 1), "note": note}]
         self.jobs = [j for j in self.jobs if j is not tool]
         for j in self.jobs:
-            j.waiting = False                                      # things have changed: everybody gets a new chance
+            j.waiting = j.contacts > 1                             # things have changed: everybody gets a new chance
 
     # ---- putting it down
     def _put(self, tool):

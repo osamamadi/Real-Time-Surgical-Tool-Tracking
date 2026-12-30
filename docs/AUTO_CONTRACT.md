@@ -80,6 +80,7 @@ Every motion goes through plan / go / home of ArmMove: no second way to move the
 {"saved": "2026-12-30T...", "source": "C_v2_v3 adjusted | saved on the page", "order": ["..."],
  "slots": {"stick": {"x_mm": 0, "y_mm": 0, "outline_mm": [[x, y], ...]}, "...": {}}}
 ```
+Each slot also has hold_mm, opening_mm (made by tools/tray_layout.py) and either_end.
 x, y = the MIDDLE of the tool's outline (centre of its bounding box along and across the tray). All six classes, straight, handles at the bottom of the
 TRAY picture. Open fingers over any slot touch no other slot's tool and no wall, so that no order can block a slot; `order` is the preferred one.
 

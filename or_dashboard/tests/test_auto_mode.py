@@ -373,6 +373,21 @@ class Tries(Brain):
         self.assertEqual(s["state"], "done", s)
         self.assertEqual(self.variants("stick")[-1], (0, True))
 
+    def test_a_contact_goes_home_and_is_tried_once_more(self):
+        self.make(["stick"])
+        self.arm.script = ["contact", "ok"]
+        s = self.run_it()
+        self.assertEqual(s["message"]["text"], "Done - 1 of 1 in the tray", s)
+        first = self.arm.log.index("PICK stick")
+        self.assertEqual(self.arm.log[first:first + 3], ["PICK stick", "HOME", "PICK stick"])
+
+    def test_a_second_contact_leaves_that_tool_for_good(self):
+        self.make(["stick", "scissors", "tweezers"])
+        self.arm.always = {"stick": "contact"}
+        s = self.run_it()
+        self.assertEqual((s["state"], len(s["done"]), self.picks().count("stick")), ("paused", 2, 2), s)
+        self.assertIn("touched something", s["message"]["text"].lower())
+
     def test_two_tries_a_visit_then_the_others_then_again(self):
         self.make(["stick", "scissors", "tweezers"])
         self.arm.always = {"scissors": "miss"}
