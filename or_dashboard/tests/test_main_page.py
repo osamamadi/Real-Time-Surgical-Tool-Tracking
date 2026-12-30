@@ -340,8 +340,10 @@ class CliTest(unittest.TestCase):
 class PageTest(unittest.TestCase):
     def test_fixed_colours_and_removed_parts(self):
         static = os.path.join(or_dashboard.HERE, "static")
-        with open(os.path.join(static, "control.js"), encoding="utf-8") as f:
-            js = f.read()
+        js = ""
+        for name in ("view.js", "control.js"):                     # the colours are in view.js, shared with the Auto page
+            with open(os.path.join(static, name), encoding="utf-8") as f:
+                js += f.read()
         with open(os.path.join(static, "control.html"), encoding="utf-8") as f:
             html = f.read()
         self.assertNotIn("charCodeAt", js)                         # no hashing of names into colours
