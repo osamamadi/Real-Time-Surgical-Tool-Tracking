@@ -84,9 +84,9 @@ class Limits(unittest.TestCase):
     def test_the_v9_scripts_pass_the_static_check_and_the_constants_match_hand_eye(self):
         import glob
         self.assertEqual(check_files(sorted(glob.glob(os.path.join(V9, "*.script")))), [])
-        he = os.path.join(REPO, "data", "calib", "hand_eye.json")
+        he = os.path.join(REPO, "data", "calib", "backup_old_home", "hand_eye.json")
         if os.path.exists(he):                                      # data/ is git-ignored: only on the lab PC
-            self.assertEqual(MC.main(["--check", "--hand-eye", he]), 0)
+            self.assertEqual(MC.main(["--check", "--hand-eye", he, "--capture", os.path.join(os.path.dirname(he), "capture_pose.json")]), 0)
 
     def test_cap_q_comes_from_capture_pose_json_and_another_pose_is_refused(self):
         deg = [-72.58, -92.6698, 41.5997, -37.2603, -87.0098, 285.4199]
@@ -101,7 +101,7 @@ class Limits(unittest.TestCase):
             MC.constants(doc, capture={"joints_deg": deg[:3] + [deg[3] + 0.5] + deg[4:]})
         with self.assertRaises(MC.ConstantsError):
             MC.constants(doc, capture={})
-        real = os.path.join(REPO, "data", "calib", "capture_pose.json")
+        real = os.path.join(REPO, "data", "calib", "backup_old_home", "capture_pose.json")
         if os.path.exists(real):                                                      # the lab PC: the script holds exactly the file's joints
             with open(os.path.join(V9, "setup.script"), encoding="utf-8") as fh:
                 q = [float(v) for v in re.search(r"CAP_Q\s*=\s*\[([^\]]*)\]", fh.read()).group(1).split(",")]

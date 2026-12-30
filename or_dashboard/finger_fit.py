@@ -338,10 +338,10 @@ def _along(name, tool, frame, mask, color, neighbours, jaw_deg, start_q, info, b
         lo, hi = max(lo, min(near, far)), min(hi, max(near, far))
         limit = 2.0 * TW.FLAT_MM
     elif name == "scissors":                                       # it has finger rings too, but no rule of its own in grasp_point
-        holes = GP.find_holes(mask, color, ppm)
-        if holes is None:
+        pts = GP.ring_points(name, mask, color, ppm)                # the holes that are seen, else the template's ring zone
+        if pts is None:
             return
-        holes = [np.array([frame.from_px(u, v) for u, v in np.argwhere(h["mask"])[::7, ::-1]]) for h in holes if h["kind"] == "ring"]
+        holes = [np.array([frame.from_px(u, v) for u, v in pts[::7]])]
     for q in qs:
         if not lo <= q <= hi:
             continue

@@ -62,7 +62,7 @@ _ERRORS = (
     ("needs a newer robot script", "The robot needs the new script - redeploy", BAD),
     ("rotation_too_big", "Can't turn the gripper that far", WARN),
     ("turn_", "Can't turn the gripper there - move the tool", WARN),                 # before "unreachable": turn_unreachable_turned
-    ("no grasp point", "No grasp point - turn the tool across the jaw line", WARN),
+    ("no grasp point", "No place to grab it - move the tool", WARN),
     ("unreachable", "Out of reach", WARN),
     ("start_outside_box", "The arm is outside the work area - press Home", WARN),
     ("outside_zone", "Out of reach", WARN),

@@ -28,6 +28,7 @@ from . import arm_move as AM
 from . import grasp as G
 from . import grasp_height as GH
 from . import pick_order as PO
+from . import table_zone as TZ
 from . import plain as P
 from . import tray as TR
 from . import tray_path as TP
@@ -1066,11 +1067,14 @@ class AutoMode:
         crop = self.arm.crop_of(g["frame"]) if self.arm.crop_of else None
         x0, y0, x1, y1 = crop or (0, 0, int(g["intr"].get("width") or 640), int(g["intr"].get("height") or 480))
         hull, rows = cv2.convexHull(np.float32(body)).reshape(-1, 2), []
+        zone, far = g["lim"].get("zone"), self.arm._reach_out([hull], (0.0, 0.0))
         for x in np.arange(box["x_lo"] + 5.0, box["x_hi"] - 4.0, GRID_MM):
             for y in np.arange(box["y_lo"] + 5.0, box["y_hi"] - 4.0, GRID_MM):
                 at = np.array([x, y])
                 if not self._on_table(at) or tray.room(body + at) < 20.0 or tray.room(hand + at) < 32.0:
                     continue
+                if zone and TZ.clear_of([hull + at, hand + at], at, far, zone, self.arm.tcp_err_mm)[0]:
+                    continue                                       # the table's edge, the metal part beside it: plan() would refuse
                 a, b = others.room(body + at), others.room(hand + at)
                 if a < 4.0 or b < 3.0:
                     continue

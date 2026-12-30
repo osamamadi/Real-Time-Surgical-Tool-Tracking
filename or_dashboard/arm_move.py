@@ -805,7 +805,7 @@ class ArmMove:
                     if ring is not None:
                         refused, sentence = ring["reject"], P.ring_refused(name, ring["reject"])
                     else:
-                        sentence = "No grasp point - turn the tool across the jaw line"
+                        sentence = "No place to grab the %s - move it" % P.tool(name)
                         refused = ("no grasp point: the %s is nowhere %d ... %d mm wide across the jaw line"
                                    % (name, cfg["min_width_mm"], cfg["max_width_mm"]))
             else:
@@ -1057,12 +1057,8 @@ class ArmMove:
         if tweezers and tweezers.get("ok") and not 11.0 <= tweezers["s_from_joined_mm"] + shift <= tweezers["split_from_joined_mm"] - 11.0:
             return None
         if name == "scissors":                                     # it has finger rings but no rule of its own: as finger_fit._along
-            holes = GP.find_holes(mask, color, ppm)
-            for h in holes or []:
-                hy, hx = np.nonzero(h["mask"])
-                if h["kind"] == "ring" and np.abs(G.table_points(hx, hy, T, intr, z)[:, :2] @ d - at).min() < FF.FINGER_W / 2 + GP.HOLE_CLEAR_MM:
-                    return None
-            if holes is None:
+            rings = GP.ring_points(name, mask, color, ppm)
+            if rings is None or len(rings) and np.abs(G.table_points(rings[:, 0], rings[:, 1], T, intr, z)[:, :2] @ d - at).min() < FF.FINGER_W / 2 + GP.HOLE_CLEAR_MM:
                 return None
         xy = d * at + np.array([-d[1], d[0]]) * (lo + hi) / 2.0
         u, v = (float(k) for k in G.pixel_of([xy[0], xy[1], z], T, intr))

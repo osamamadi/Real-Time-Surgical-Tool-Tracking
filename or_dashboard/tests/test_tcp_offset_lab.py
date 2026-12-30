@@ -24,12 +24,18 @@ from or_dashboard.tests import fake_stack as F
 from or_dashboard.tests.helpers import free_port
 from or_dashboard.tests.test_arm_move import T_CAP, TCP_OFFSET
 from or_dashboard.tests.test_v10_integration import Lab as FakeLab
+from or_dashboard.tests import test_v12_integration as I
 from or_dashboard.tests.test_v12_integration import TRAY
 from or_dashboard.tools import tcp_offset_lab as L
 from robot.tcp_offset import matrix_to_rotvec, rotvec_to_matrix
+from robot import current
 from robot.tests.kin_rig import TCP_ERR
 
 REF = [2.1774, 2.2573, -0.0857]
+NEW = current.VERSION != "v12"                                  # the newest script: its HOME, REF and TCP_ERR, and a spot in the middle of its table zone
+SHIFT = (70.0, 110.0) if NEW else (0.0, 0.0)
+if NEW:
+    REF, TCP_ERR = F.home_of(current.VERSION)["REF"], F.home_of(current.VERSION)["TCP_ERR"]
 JAW = O.jaw_angle_deg(REF, "x")
 N = L.rot(JAW)[:, 0]
 
@@ -179,7 +185,7 @@ class Refusals(unittest.TestCase):
 
     def test_a_lost_reading_is_waited_out_but_not_a_real_reason(self):
         lab = L.Lab.__new__(L.Lab)
-        lab.script, lab.ref, lab.poll_s = os.path.join(paths.REPO, "robot", "versions", "v12", "setup.script"), REF, 0.0
+        lab.script, lab.ref, lab.poll_s = current.SETUP, REF, 0.0
         with open(lab.script, encoding="utf-8") as f:
             version = re.search(r'VERSION = "([^"]*)"', f.read()).group(1)
         good = dict(self.GOOD, arm_move=dict(self.GOOD["arm_move"], robot_script=version))
@@ -219,11 +225,17 @@ class OnTheFakeLab(FakeLab):
     """wrong_mm: the real fingertips stand this much beside where the script's (and the PC's) TCP_ERR says; the hand-eye calibration absorbed it."""
 
     def start(self, wrong_mm, home_mm=(0.0, 0.0), tools=None):
-        self.lab(tools or [F.Tool("round box", -320.0, 140.0, 0.0)], rotate_pc=True, rotate_robot=True, tcp_err_m=TCP_ERR, jaw_axis="x", fixed=True, world=True, version="v12",
+        for t in tools or []:
+            t.xy = (t.xy[0] + SHIFT[0], t.xy[1] + SHIFT[1])
+        tools = tools or [F.Tool("round box", -320.0 + SHIFT[0], 140.0 + SHIFT[1], 0.0)]
+        if NEW:
+            I.WholeDay.day(self, tools, step_s=0.002)
+        else:
+            self.lab(tools, rotate_pc=True, rotate_robot=True, tcp_err_m=TCP_ERR, jaw_axis="x", fixed=True, world=True, version="v12",
                  back=True, tray=TRAY, destinations={}, step_s=0.002)
         self.arm.direction = "tray_to_table"
         tcp = self.capture["tcp_pose"]
-        T = T_CAP.copy()
+        T = (I.LAB.T_CAP if NEW else T_CAP).copy()
         T[:2, 3] += wrong_mm
         self.cam.T_fc = np.linalg.inv(V.flange_matrix(tcp, TCP_OFFSET)) @ T
         self.cam._cache = (None, None)                            # (a picture from before the camera was moved)
@@ -265,9 +277,10 @@ class OnTheFakeLab(FakeLab):
         name = [n for n in os.listdir(self.tmp) if n.startswith("tcp_err_measured_")]
         with open(os.path.join(self.tmp, name[0]), encoding="utf-8") as f:
             doc = json.load(f)
-        self.assertEqual((doc["old_mm"], doc["worth_it"], len(doc["rounds"])), ([0.9, -25.0], False, 8))
-        self.assertLess(math.hypot(doc["measured_mm"][0] - 0.9, doc["measured_mm"][1] + 25.0), 0.5)
-        self.assertEqual((doc["ref_rotvec"], len(doc["home_joints_deg"])), (REF, 6))
+        self.assertEqual((doc["old_mm"], doc["worth_it"], len(doc["rounds"])), ([round(1000.0 * v, 3) for v in TCP_ERR], False, 8))
+        self.assertLess(math.hypot(doc["measured_mm"][0] - 1000.0 * TCP_ERR[0], doc["measured_mm"][1] - 1000.0 * TCP_ERR[1]), 0.5)
+        self.assertEqual(len(doc["home_joints_deg"]), 6)
+        self.assertLess(max(abs(a - b) for a, b in zip(doc["ref_rotvec"], REF)), 1e-3)
         self.assertIn("-tray2", doc["script"])
 
     def test_a_miss_ends_the_run_and_nothing_is_tried_again(self):

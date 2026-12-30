@@ -24,7 +24,7 @@ from or_dashboard.detector import CLASSES, Detected
 from or_dashboard.tests import fake_stack as F
 from or_dashboard.tests import test_v10_integration as V10
 from or_dashboard.tests.test_arm_move import wait_until
-from or_dashboard.tests.test_v12_integration import WholeDay as _Day
+from or_dashboard.tests.test_v12_integration import ERR_MM, WholeDay as _Day
 
 SLOTS = os.path.join(paths.CALIB_DIR, "tray_slots.json")
 SIZE = {"stick": (8, 150), "tweezers": (16, 120), "scissors": (26, 130), "scissors_small": (24, 125), "scissors_large": (36, 150), "round box": (50, 50)}
@@ -67,6 +67,8 @@ class World:
                                    newest=lambda: SimpleNamespace(flange=VIEW[self.at], intr=dict(INTR), depth_mm=None, seq=0))
 
     # ---- facts
+    tcp_err_mm, _reach_out = (0.0, 0.0), staticmethod(AM.ArmMove._reach_out)
+
     def limits(self):
         return {"T": VIEW["home"], "T_fc": np.eye(4), "table_z_mm": -14.14, "ref_rotvec": [2.1774, 2.2573, -0.0857],
                 "box_mm": {"x_lo": -522.0, "x_hi": -174.0, "y_lo": -81.0, "y_hi": 270.0}}, ""
@@ -184,7 +186,7 @@ class World:
         return tuple(float(v) for v in G.pixel_of([xy[0], xy[1], -6.14], VIEW["tray"], INTR))
 
     def slot_ok(self, cls, xy):
-        return (True, "") if xy[0] > -440 else (False, "The arm can't turn that far there")
+        return (True, "") if xy[0] > -437 else (False, "The arm can't turn that far there")
 
     def plan(self, u, v, source="click", avoid=None, shift_mm=0, **kw):
         self.hook("plan")
@@ -864,7 +866,7 @@ class Layout(Brain):
         self.assertEqual(read(self.path), old)
 
     def test_refuses_what_the_arm_cannot_reach_and_changes_nothing(self):
-        self.make({}, tray=[("stick", (-445.0, -100.0))])
+        self.make({}, tray=[("stick", (-439.0, -100.0))])
         self.arm.at = "tray"
         before = read(self.path)
         self.assertIn("cannot put the stick there", self.auto.save_layout()["error"])
@@ -945,12 +947,12 @@ class RealLab(_Day):
 
     def test_three_tools_out_of_the_tray(self):
         slots = A.load_slots(SLOTS)["slots"]
-        s = self.begin([F.Tool(c, slots[c]["x_mm"] + 0.9, slots[c]["y_mm"] - 25.0, -88.0 if c != "round box" else 0.0, tips=c == "tweezers")
+        s = self.begin([F.Tool(c, slots[c]["x_mm"] + ERR_MM[0], slots[c]["y_mm"] + ERR_MM[1], -88.0 if c != "round box" else 0.0, tips=c == "tweezers")
                         for c in ("scissors_large", "tweezers", "round box")], "tray_to_table")
         self.assertEqual((s["state"], s["message"]["text"]), ("done", "Done - 3 of 3 on the table"), s)
         edge = TR.footprint(self.arm._tray_file())
         for t in self.cam.tools:
-            self.assertFalse(TR.in_tray(t.xy[0] - 0.9, t.xy[1] + 25.0, edge, 20.0), t.cls)
+            self.assertFalse(TR.in_tray(t.xy[0] - ERR_MM[0], t.xy[1] - ERR_MM[1], edge, 20.0), t.cls)
 
     def test_a_miss_and_a_taken_slot_into_the_tray(self):
         slots = A.load_slots(SLOTS)["slots"]
@@ -960,7 +962,7 @@ class RealLab(_Day):
             keep(tools)
             self.robot.gripper.surprises = ["miss"]
         self.day = day
-        s = self.begin([F.Tool("scissors_small", -350.0, 150.0, 90.0), F.Tool("round box", slots["scissors_small"]["x_mm"] + 0.9, slots["scissors_small"]["y_mm"] - 25.0, 0.0)], "table_to_tray")
+        s = self.begin([F.Tool("scissors_small", -300.0, 240.0, 90.0), F.Tool("round box", slots["scissors_small"]["x_mm"] + ERR_MM[0], slots["scissors_small"]["y_mm"] + ERR_MM[1], 0.0)], "table_to_tray")
         self.assertEqual((s["state"], s["message"]["text"]), ("done", "Done - 2 of 2 in the tray"), s)
         self.assertIn("nearest free spot", s["done"][0]["note"])
 
