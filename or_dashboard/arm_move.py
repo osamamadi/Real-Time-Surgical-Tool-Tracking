@@ -628,10 +628,11 @@ class ArmMove:
             self._refuse(P.tcp([v * 1000.0 for v in off[:3]], want),
                          "active TCP %s mm is not the calibrated one %s mm" % ([round(v * 1000.0, 1) for v in off[:3]], want), P.BAD)
 
-    def plan(self, u, v, source="click", dz_mm=None, turn=0, avoid=None, shift_mm=0, put_turn=None):
+    def plan(self, u, v, source="click", dz_mm=None, turn=0, avoid=None, shift_mm=0, put_turn=None, careful=False):
         """What a click means: PICK (on a tool), PLACEAT (empty spot while holding) or MOVEABOVE (empty spot). Sends nothing.
         turn: 180 = the page's Flip 180 is on: a put-down with the handles at the other end.
         Second tries of Auto: avoid = pick turns (deg) not to use again; shift_mm = grab this much farther towards the tip (- : the handles).
+        careful = less room to the neighbours (finger_fit.CAREFUL_*), for tools close together when nothing else worked.
         put_turn (round box only, tools/tcp_offset_lab.py): put it down turned exactly this much more than it was picked. Every check stays."""
         stops = self.stops
         turn = 180 if int(turn) else 0
@@ -768,19 +769,21 @@ class ArmMove:
             # how far open, and where along the tool, so that each finger passes beside it and nothing else is touched
             fit = FF.fit_pick(name, shape, [d for d in dets if d is not det], T, intr, lim["table_z_mm"], _deg_of(jaw if turned_jaw is None else turned_jaw), g,
                               color=getattr(f, "color", None), walls=area, keepout=TR.footprint(self._tray_file()),
-                              class_info={"tweezers": extra.get("tweezers"), "axis_px": axis_px, "cut": bool(cut)})
+                              class_info={"tweezers": extra.get("tweezers"), "axis_px": axis_px, "cut": bool(cut)}, careful=careful)
             if boxed and not fit["ok"] and ocfg["rotate"]:              # no room the way the fingers stand: the smallest turn that fits
                 for k in _both_ways(TURN_STEP_DEG, TURN_MAX_DEG):
                     line = _turned(jaw, k)
                     jpx_, ppm_ = G.jaw_in_picture(cu, cv, T, intr, lim["table_z_mm"], line)
                     g_ = G.grasp_point(det.mask, jpx_, ppm_, cfg["min_width_mm"], cfg["max_width_mm"])
                     fit_ = FF.fit_pick(name, shape, [d for d in dets if d is not det], T, intr, lim["table_z_mm"], _deg_of(line), g_, color=getattr(f, "color", None),
-                                       walls=area, keepout=TR.footprint(self._tray_file()), class_info={"cut": bool(cut)})
+                                       walls=area, keepout=TR.footprint(self._tray_file()), class_info={"cut": bool(cut)}, careful=careful)
                     if fit_["ok"]:
                         fit, g, base_turn = fit_, g_, base_turn + k
                         break
             if shift_mm and moved is None and fit["ok"]:
                 fit = dict(fit, ok=False, reason="no other grasp point %+.0f mm along the tool" % shift_mm, sentence="No other place to grab the %s" % P.tool(name))
+            if careful and fit["ok"]:
+                warnings.append("careful pick: %.1f mm to the next tool" % (fit.get("clearance_mm") or 0.0))
             extra.update({k: fit.get(k) for k in ("g", "m", "opening_mm", "clearance_mm", "moved_along_mm", "shift_mm", "neighbour")})
             u, v = (cu, cv) if fit["u"] is None else (fit["u"], fit["v"])
             if not fit["ok"]:

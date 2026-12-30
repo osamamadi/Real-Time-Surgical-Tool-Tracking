@@ -39,6 +39,7 @@ LOOKS = 3                    # frames of a careful look: a tool counts when most
 NEW_FRAME_S = 1.2            # wait this long for the next detection
 NO_PICTURE_S = 8.0           # no detection of a still picture for this long = no picture
 VISIT_TRIES = 2              # real picks per visit to a tool
+CAREFUL_ROUNDS = 3           # rounds with less room to the neighbours between two successes
 MAX_PICKS = 100              # a run never sends more picks than this
 SHIFT_MM = 12.0              # the other grasp points
 _UP = GH.RAISE_MM
@@ -201,6 +202,7 @@ class AutoMode:
         self.seconds, self._t0, self._job_t0 = 0.0, None, None
         self._to_seen = None                                       # the last look at the destination: [(class, outline)]
         self._outside, self._picks = [], 0
+        self._careful, self._careful_rounds = False, 0             # tools close together: the last resort, less room to the neighbours
 
     # ------------------------------------------------------------------ small facts
     def _event(self, event, **kw):
@@ -299,6 +301,7 @@ class AutoMode:
                     j.where, j.reason = "lost", "Lost - look for it"
                     self.jobs = self.jobs + [j]
             self._picks, self._pause, self.message, self._base = 0, False, None, base
+            self._careful, self._careful_rounds, self._careful_picks = False, 0, 0
             self.arm.owner = "auto"
             self._until = self.clock() + self.countdown_s
             self._phase = "countdown"                              # (a STOP in this very moment: _base says so to state() and to the worker's first check)
@@ -710,11 +713,33 @@ class AutoMode:
             rank, text = self._cover(j, [o for o in there if o is not j]) if j.det is not None else (4, "The last one left to try")
             if j.reason:
                 text = "Another chance: the other tools were looked at first"
-            rows.append(((bool(j.reason), rank, order.index(j.cls) if j.cls in order else 99, len(rows)), text, j))
+            if self._careful:
+                text = "Close to the %s: trying carefully, with less room" % _say(j.neighbour) if j.neighbour else text
+            crowd = self._crowd(j, there) if self._careful else 0   # the outer one of a group first
+            rows.append(((bool(j.reason) and not self._careful, rank, crowd, order.index(j.cls) if j.cls in order else 99, len(rows)), text, j))
         if not rows:
             return None
         _key, self.why, tool = min(rows, key=lambda r: r[0])
         return tool
+
+    @staticmethod
+    def _crowd(tool, others):
+        """How much of the other tools lies close around this one (px): the outer one of a group has the least."""
+        if tool.det is None:
+            return 0
+        near = cv2.dilate(np.uint8(tool.det.mask), np.ones((61, 61), np.uint8)) > 0
+        return int(sum((near & o.det.mask).sum() for o in others if o is not tool and o.det is not None))
+
+    def _try_carefully(self):
+        """Nobody has a chance left. Tools that were only refused because of a neighbour get one more round with less room. True: go on."""
+        close = [j for j in self.jobs if j.where == "there" and j.neighbour]
+        if not close or self._careful_rounds >= CAREFUL_ROUNDS:
+            return False
+        self._careful, self._careful_rounds = True, self._careful_rounds + 1
+        for j in close:
+            j.waiting = False
+        self._event("careful", tools=[j.cls for j in close], round=self._careful_rounds)
+        return True
 
     @staticmethod
     def _pixel_on(det, others):
@@ -805,6 +830,8 @@ class AutoMode:
                 kw = {"dz_mm": GH.for_class(tool.cls) + up}
                 if shift:
                     kw["shift_mm"] = shift
+                if self._careful:
+                    kw["careful"] = True
                 if other:
                     if tool.turn is None:                          # (what the usual way would be: only planned, not sent)
                         usual, no = self._plan(*at)
@@ -915,6 +942,7 @@ class AutoMode:
         seconds = self._job_seconds() if tool is self.current else tool.seconds
         self.done = self.done + [{"class": tool.cls, "name": _say(tool.cls), "seconds": round(seconds, 1), "note": note}]
         self.jobs = [j for j in self.jobs if j is not tool]
+        self._careful, self._careful_rounds = False, 0
         for j in self.jobs:
             j.waiting = j.contacts > 1                             # things have changed: everybody gets a new chance
 
@@ -1070,6 +1098,15 @@ class AutoMode:
             if self._picks >= MAX_PICKS:
                 raise _End("paused", "Tried %d times - look at the tools, then press Start" % self._picks, P.WARN)
             tool = self._choose()
+            if tool is None and self._careful and self._careful_picks != self._picks:
+                self._careful = False                              # a careful try has moved things: the normal way once more
+                for j in self.jobs:
+                    j.waiting = j.contacts > 1 or not j.neighbour
+                self._careful_picks = self._picks
+                continue
+            if tool is None and self._try_carefully():
+                self._careful_picks = self._picks
+                continue
             if tool is None:
                 raise _End("paused", self._stuck(), P.WARN)
             self._visit(tool)
