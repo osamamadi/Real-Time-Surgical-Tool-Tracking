@@ -25,5 +25,7 @@ PROFILES = os.path.join(DATA_DIR, "tool_profiles_usb.json")
 OLD_EYES = os.path.join(DATA_DIR, "old_eyes")
 APP_DATA = os.path.join(DATA_DIR, "app")
 CALIB_DIR = os.path.join(DATA_DIR, "calib")       # camera -> robot calibration files
+if os.environ.get("TRACKER_SCRIPT") == "v12":                  # the older tests: script v12 and the calibration files that belong to it
+    CALIB_DIR = os.path.join(CALIB_DIR, "backup_old_home")
 CAPTURE_POSE = os.path.join(CALIB_DIR, "capture_pose.json")   # joints of the wrist camera's capture pose
 REPORTS = os.path.join(DATA_DIR, "reports")

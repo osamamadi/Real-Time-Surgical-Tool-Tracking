@@ -216,7 +216,7 @@ def write_calib(folder, err_mm, reach=True, log=print):
            "tray_position.json": move_tray(docs["tray_position.json"], move), "tray_slots.json": move_slots(docs["tray_slots.json"], move)}
     keep = os.path.join(folder, "backup_old_home")
     os.makedirs(keep, exist_ok=False)
-    for n in names + ["reach_map.json", "calib_session.json"]:
+    for n in names + ["reach_map.json", "calib_session.json", "grasp.json", "orientation.json"]:
         if os.path.exists(os.path.join(folder, n)):
             shutil.copy2(os.path.join(folder, n), os.path.join(keep, n))
     if reach:
