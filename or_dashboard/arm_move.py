@@ -70,6 +70,10 @@ NO_REPLY_S = 5.0                 # the robot says nothing at all after a command
 MOVE_SILENCE_S = 30.0            # a move may take as long as it takes (low speed slider); the robot must not be silent longer than this
 HB_EVERY_S = 0.25                # heartbeat on the stop channel: the robot stops a move when it goes silent
 NEEDS_SCRIPT = "-move"           # the robot's PING answer must carry this (script v9): older scripts cannot do any of this
+HOME_TAG = re.compile(r"-homeB(\d+)")       # the base joint of the script's HOME, in hundredths of a degree below zero: "-homeB9758" = -97.58 deg (v13 on)
+OLD_HOME_DEG = -72.58            # ... of every script without that tag
+HOME_TOL_DEG = 0.05
+MIXED = "The robot's script and this PC's files don't match - deploy the right script"
 NEEDS_PICK = "-pick"             # ... this for PICK ...
 NEEDS_PUT = "-put"               # ... and this for PLACEAT
 NEEDS_DZ1 = "-dz1"               # ... and this for a grasp height below 3 mm: older scripts clamp it UP to 3 mm without refusing
@@ -297,8 +301,8 @@ class ArmMove:
     def __init__(self, cam, capture, hand_eye_path, robot=None, stop_channel=None, log=print, log_path=None, clock=time.time,
                  countdown_s=COUNTDOWN_S, reach_path=None, tools=None, grasp_path=None, dry_run=True, grip_probe=None, tcp_err=None,
                  sequences=False, destinations_path=None, fresh_tools=None, crop_of=None, classes=(),
-                 direction_path=None, refused_dir=None):
-        """refused_dir: folder for the picture of every refused pick / put-down (refused_pictures.py); None: not kept. direction_path: the file that remembers the switch "Tray -> Table" (the page's default) / "Table -> Tray"; None: the latter, not remembered.
+                 direction_path=None, refused_dir=None, grip_read=None):
+        """grip_read: () -> a reading of the gripper made NOW, like GripperProbe.read_once (grip_probe may be 2 s old). refused_dir: folder for the picture of every refused pick / put-down (refused_pictures.py); None: not kept. direction_path: the file that remembers the switch "Tray -> Table" (the page's default) / "Table -> Tray"; None: the latter, not remembered.
         cam: the still-gated camera (camera/still_gate.py). robot: RobotLink or None. stop_channel: StopChannel or None.
         tools: () -> the detections of the CURRENT view, with their masks. grip_probe: () -> GripperProbe.state() or None.
         dry_run: True unless the caller asks for a live arm. tcp_err: (x, y) m, None = the robot script's TCP_ERR_X / _Y.
@@ -316,7 +320,7 @@ class ArmMove:
         self.reach_path = reach_path or os.path.join(os.path.dirname(hand_eye_path), "reach_map.json")
         self._reach = (None, None)                # (mtime key, map)
         self._shade = (None, None)                # (view key, shapes)
-        self.tools, self.grip_probe = tools, grip_probe
+        self.tools, self.grip_probe, self.grip_read = tools, grip_probe, grip_read
         self.grasp_path = grasp_path or os.path.join(os.path.dirname(hand_eye_path), "grasp.json")
         self.orient_path = os.path.join(os.path.dirname(hand_eye_path), "orientation.json")     # {"rotate": true} turns the jaws (default: only shown)
         self.tcp_err_mm = tuple(1000.0 * v for v in (tcp_error_m() if tcp_err is None else tcp_err))
@@ -325,6 +329,7 @@ class ArmMove:
         self.destinations_path = destinations_path or os.path.join(os.path.dirname(hand_eye_path), "destinations.json")
         self._fresh = fresh_tools
         self.direction_path, self.direction = direction_path, self._load_direction(direction_path)
+        self.raise_next = {}                              # tool -> the grasp height of its next automatic try (after "caught more" or a contact)
         self.owner = "manual"                              # who moved the arm last: "manual" or "auto" (control.ControlApp.mode_block)
         self.forced_direction = None                      # the direction of a running Auto; the person's own switch stays as it is
         self.refused_dir, self._last_refused = refused_dir, (None, 0.0)
@@ -437,10 +442,33 @@ class ArmMove:
             why.append("the robot script is %s: a grasp height below 3 mm needs the script with the 1 mm floor (deploy it first)" % (script or "unknown"))
         elif turned and NEEDS_ROT not in script:
             why.append("the robot script is %s: a turned gripper needs the new v9 script (deploy it first)" % (script or "unknown"))
+        if self.mixed():
+            why.append(MIXED)
         if self.stop_ch is None or not self.stop_ch.connected():
             why.append("the STOP channel (port %d) is not connected: STOP would not reach the robot%s"
                        % (STOP_PORT, " (%s)" % self.stop_ch.error if self.stop_ch is not None and self.stop_ch.error else ""))
         return why
+
+    def mixed(self):
+        """True: the script on the robot and this PC's calibration were made for different HOME poses. Every position would then be wrong, and
+        at TRAY no pose gate would notice it (that pose is the same in both)."""
+        script = "" if self.robot is None else self.robot.state().get("script") or ""
+        if not script:
+            return False                                           # nothing connected yet: not_ready() says that
+        tag = HOME_TAG.search(script)
+        theirs = OLD_HOME_DEG if tag is None else -int(tag.group(1)) / 100.0
+        try:
+            return abs(float(self.capture["joints_deg"][0]) - theirs) > HOME_TOL_DEG
+        except (KeyError, IndexError, TypeError, ValueError):
+            return True
+
+    def _match_or_refuse(self):
+        if not self.dry_run and self.mixed():
+            self._refuse(MIXED, kind=P.BAD)
+
+    @staticmethod
+    def _plain(why):
+        return MIXED if MIXED in why else P.not_ready(why)
 
     # -- the view: where the camera is NOW, from a picture taken while the arm stood still
     def _view(self, lim):
@@ -564,7 +592,7 @@ class ArmMove:
             self.msg = None
             self._event("refused", why=detail)
             raise ArmError(detail)
-        self._refuse(P.not_ready(why), detail, P.BAD)
+        self._refuse(self._plain(why), detail, P.BAD)
 
     def _pose_or_refuse(self, lim, frame, held_turn=0):
         """The TCP and the gripper's orientation at the picture (the robot checks both again before it moves). -> the turn the arm
@@ -611,6 +639,7 @@ class ArmMove:
             self.plan_ = self.home_warning = None
             if self.busy():
                 raise ArmError("the arm or the gripper is moving: STOP it or wait")
+            self._match_or_refuse()
             lim, err = self.limits()
             if lim is None:
                 self._refuse("Not calibrated - see the log", err, P.BAD)
@@ -680,7 +709,12 @@ class ArmMove:
         fit = {}                                                   # finger_fit's answer: where between the other tools, and how far open
         if kind == "pick":
             name = det.class_name
-            dz = self._dz(GH.for_class(name) if dz_mm in (None, "") else dz_mm)        # empty field = this tool's own height
+            auto_dz = GH.for_class(name)                         # empty field = this tool's own height ...
+            if self.raise_next.get(name):                        # ... or, once after "caught more" / a contact, higher
+                auto_dz = min(DZ_MAX_MM, max(auto_dz, self.raise_next[name]))
+                if dz_mm in (None, ""):
+                    warnings.append("grasp height %d mm: higher after the failed try" % auto_dz)
+            dz = self._dz(auto_dz if dz_mm in (None, "") else dz_mm)
             ring_tool = GP.handles(name)
             shape = GP.largest_blob(det.mask)                    # a mask may carry bits of a neighbour: ONE shape for the axis (and the rings)
             cut = self._cut_off(det.mask, f, w, h)
@@ -1548,14 +1582,16 @@ class ArmMove:
         why = self.not_ready("PLACEAT" if p["kind"] == "place" else "TDIP" if p["kind"] == "move" else "PICK", bool(info.get("turn_deg")),
                              self._low(info)) if not self.dry_run else []
         if why:
-            self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
+            self._refuse(self._plain(why), "cannot send: " + "; ".join(why), P.BAD)
         if p.get("tray"):                                       # the robot starts from TRAY and comes back to it by itself: no HOME
             if not self.has_tray():
                 self._refuse("The robot needs the new script - redeploy", "the robot script cannot work in the tray from the TRAY pose", P.BAD)
             if p["kind"] == "pick":
-                steps, job = ["pick", "verify_tray_pick"] + (["home"] if self.out() else []), {"pick": (p["command"], info), "place": None, "pick_pixel": p["pixel"]}
+                steps, job = ["pick", "verify_tray_pick"] + (["home", "check_held"] if self.out() else []), {"pick": (p["command"], info), "place": None, "pick_pixel": p["pixel"]}
             elif p["kind"] == "place":
                 steps = ["place", "verify_tray_place"]
+                if not self.out() and self.forced_direction is None and not self._held().get("from_tray"):
+                    steps.append("back_home")                # it came from the table: back for the next one, without a click (Auto goes by itself)
                 job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
             else:
                 steps, job = ["dip"], {"pick": None, "place": None, "dip": (p["command"], info)}
@@ -1565,9 +1601,9 @@ class ArmMove:
             steps = ["pick", "home", "verify_pick"] + (["place", "home", "verify_place"] if place else [])
             job = {"pick": (p["command"], info), "place": place, "pick_pixel": p["pixel"], "straight": straight}
             if straight:                                        # from above the tool straight to TRAY; the table is looked at the next time at HOME
-                steps = ["pick", "check_grip", "tray"]
+                steps = ["pick", "check_grip", "tray", "check_held"]
             elif not place and not self.out() and self.can_carry():
-                steps.append("tray")                            # then to the tray, holding it: click there to put it down
+                steps += ["tray", "check_held"]                 # then to the tray, holding it: click there to put it down
             self.cycle.forget(p["pixel"])                       # (this one is taken on purpose: an older table picture must not miss it)
         else:                                                   # holding: the person clicked where it goes
             steps = ["place", "home", "verify_place"] + (["tray"] if self.out() and self._held().get("from_tray") else [])       # tray -> table: back for the next tool, if it came from there
@@ -1585,13 +1621,14 @@ class ArmMove:
             if self.busy():
                 raise ArmError("the arm or the gripper is moving")
             self.plan_ = None
+            self._match_or_refuse()
             warned, self.home_warning = self.home_warning, None
             turn = None if self.dry_run else self.home_turn()
             far = turn is not None and abs(turn) > 180.0
             if token is not None or far:
                 why = [] if self.dry_run else self.not_ready("HOME")
                 if why:
-                    self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
+                    self._refuse(self._plain(why), "cannot send: " + "; ".join(why), P.BAD)
             if token is not None:
                 now = self.clock()
                 if warned is None or not secrets.compare_digest(str(token), warned["token"]) or now > warned["expires"]:
@@ -1648,6 +1685,7 @@ class ArmMove:
             if self.busy():
                 raise ArmError("the arm or the gripper is moving")
             self.plan_ = self.home_warning = None
+            self._match_or_refuse()
             if not self.dry_run:
                 q = self.joints_now()
                 if self.sequences and TR.near(q, self.capture.get("joints_deg"), TR.NEAR_DEG) and TR.turn_off(q, self.home_deg()):
@@ -1658,12 +1696,12 @@ class ArmMove:
                     self._refuse("The robot needs the new script - redeploy", "this robot script refuses Tray while holding", P.BAD)
             return self._start("VIEW", TR.COMMAND, {})
 
-    def gripper(self, word):
-        """Open (RELEASE) or Close (GRIP): the fingers only. Any time the arm is not moving."""
+    def gripper(self, word, in_cycle=False):
+        """Open (RELEASE) or Close (GRIP): the fingers only. Any time the arm is not moving. in_cycle: asked by the running cycle itself."""
         if word not in ("GRIP", "RELEASE"):
             raise ArmError("only GRIP and RELEASE")
         with self.lock:
-            if self.busy():
+            if self.moving or self.gripping or (self.cycle.running() and not in_cycle):
                 raise ArmError("the arm or the gripper is moving")
             self.plan_ = self.home_warning = None
             if self.dry_run:
@@ -1716,6 +1754,19 @@ class ArmMove:
         if m:
             self.grip = {"pos": int(m.group(1)), "reply": reply, "time": C.now_iso()}
 
+    def grip_now(self):
+        """The gripper's position read right now; the last known one when that fails; None: not known."""
+        if self.dry_run:
+            return None
+        if self.grip_read is not None:
+            try:
+                g = self.grip_read()
+                if g and g.get("known") and g.get("position") is not None:
+                    return int(g["position"])
+            except (OSError, ValueError) as e:
+                self.log("arm: the gripper could not be read now (%s)" % e)
+        return self.gripper_view()["pos"]
+
     def gripper_view(self):
         """-> {"closed": True / False / None (unknown), "pos"}."""
         if self.dry_run:
@@ -1745,7 +1796,7 @@ class ArmMove:
             return {"sent": False, "dry_run": True, "command": cmd}
         why = self.not_ready(word, bool(info.get("turn_deg")), self._low(info))
         if why:
-            self._refuse(P.not_ready(why), "cannot send: " + "; ".join(why), P.BAD)
+            self._refuse(self._plain(why), "cannot send: " + "; ".join(why), P.BAD)
         self.moving = {"cmd": word, "command": cmd, "name": name, "full_turn": bool(info.get("full_turn")), "since": self.clock(), "started": False}      # "started" only when the robot says STEP
         self.msg = None
         mark = self.stop_ch.mark() if self.stop_ch is not None else None
@@ -1902,7 +1953,7 @@ class ArmMove:
         if not self.dry_run:
             why = self.not_ready()
             if why:
-                return line(P.not_ready(why), P.BAD)
+                return line(self._plain(why), P.BAD)
         st = self.cam.status()
         if not st["have_pose"]:
             return line("No robot position", P.BAD)
@@ -1958,7 +2009,7 @@ class ArmMove:
             if p is not None:
                 plan = {x: y for x, y in p.items() if x not in ("flange", "view")}
                 plan["remaining_s"] = round(max(0.0, p["not_before"] - now), 2)
-            return {"present": True, "enabled": lim is not None, "reason": err, "dry_run": self.dry_run, "ready": not why, "not_ready": why,
+            return {"present": True, "enabled": lim is not None, "reason": err, "dry_run": self.dry_run, "ready": not why, "not_ready": why, "grip_ok": all(w == MIXED for w in why),
                     "status": self.status(), "view": self.view(), "holding": self.holding(), "held_turn": self._held().get("rot", 0),
                     "gripper": self.gripper_view(),
                     "gripping": bool(self.gripping), "at_tray": self.at_tray(), "dz_default_mm": DZ_DEFAULT_MM, "dz_range_mm": [DZ_MIN_MM, DZ_MAX_MM],

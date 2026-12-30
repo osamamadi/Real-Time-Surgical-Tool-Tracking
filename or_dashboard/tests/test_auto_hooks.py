@@ -21,6 +21,7 @@ class Hooks(_Day):
 
     def test_the_middle_of_the_tool_lands_in_its_slot_and_home_again(self):
         self.day([F.Tool("scissors_small", -330.0, 140.0, 40.0)])
+        self.arm.forced_direction = "table_to_tray"                  # (as Auto: it stays at TRAY after the put-down)
         self.go(self.pick(self.cam.tools[0], 60.0))
         self.assertEqual(self.arm.cycle.result["code"], "ok", self.arm.cycle.result)
         self.assertTrue(self.arm.at_tray())
@@ -51,6 +52,31 @@ class Hooks(_Day):
             self.assertFalse(self.arm.held)
         self.assertGreater(abs((turns[0] - turns[1] + 180) % 360 - 180), 150)
         self.assertFalse(self.pick(self.cam.tools[0], 75.0, avoid=turns)["allowed"])
+
+    def test_after_caught_more_the_next_try_is_2_mm_higher_once(self):
+        self.day([F.Tool("stick", -330.0, 125.0, 40.0)])
+        heights = []
+        self.robot.gripper.surprises = ["caught_more", "caught_more", ""]
+        for _ in range(3):
+            p = self.pick(self.cam.tools[0], 75.0)
+            heights.append(p["dz_mm"])
+            self.go(p)
+        self.assertEqual(heights, [3, 5, 3])
+        self.assertTrue(self.arm.held)
+        self.assertEqual(self.arm.raise_next, {})
+
+    def test_a_contact_is_told_apart_and_a_typed_height_stays(self):
+        self.day([F.Tool("stick", -330.0, 125.0, 40.0)])
+        c, reply = self.arm.cycle, {"reply": "ERR PICK contact z=-9.0 held=0"}
+        c._next_height({"class": "stick", "dz_mm": 1}, False, reply)
+        self.assertEqual(self.arm.raise_next, {"stick": 5})
+        self.assertEqual(self.pick(self.cam.tools[0], 75.0)["dz_mm"], 5)
+        self.assertEqual(self.pick(self.cam.tools[0], 75.0, dz_mm=2)["dz_mm"], 2)
+        self.arm.last, self.arm.held = reply, False
+        c._stops = self.arm.stops
+        c._send = lambda *a: (False, "Touched something", "bad")
+        c._pick({"pick": ("PICKG#", {"class": "stick", "dz_mm": 5})})
+        self.assertEqual((c.code, self.arm.raise_next), ("contact", {}))
 
     def test_another_point_along_the_tool(self):
         self.day([F.Tool("stick", -330.0, 125.0, 40.0), F.Tool("scissors_small", -250.0, 200.0, 100.0)])

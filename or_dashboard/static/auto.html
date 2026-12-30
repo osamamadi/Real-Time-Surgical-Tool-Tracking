@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Auto</title>
+<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/control.css">
+<link rel="stylesheet" href="/static/auto.css">
+</head>
+<body>
+<div class="ctl auto" id="app">
+  <header class="bar" aria-label="Status">
+    <button class="st" type="button" id="st-robot" data-key="robot" aria-expanded="false">
+      <span class="dot"></span><span class="t">Robot</span><span class="v"></span>
+    </button>
+    <button class="st" type="button" id="st-camera" data-key="camera" aria-expanded="false">
+      <span class="dot"></span><span class="t">Camera</span><span class="v"></span><span class="dev" hidden>dev</span>
+    </button>
+    <button class="st" type="button" id="st-model" data-key="model" aria-expanded="false">
+      <span class="dot"></span><span class="t">Model</span><span class="v"></span>
+    </button>
+    <nav class="links"><a class="menu-link" href="/">Menu</a></nav>
+  </header>
+  <section class="detail" id="detail" hidden></section>
+  <p class="banner warn" id="warn" hidden></p>
+  <p class="banner warn" id="calwarn" hidden></p>
+  <p class="banner bad" id="err" hidden></p>
+  <main class="stage">
+    <figure class="live">
+      <img id="video" alt="" aria-label="Live colour picture from the camera" src="/control/frame.jpg">
+      <svg id="over" aria-hidden="true"></svg>
+      <span class="recon" id="recon" hidden>reconnecting</span>
+      <span class="movebadge" id="moving" role="status" hidden>Arm moving</span>
+      <p class="viewwarn" id="viewwarn" role="status" hidden></p>
+      <p class="bigcount" id="bigcount" role="alert" hidden><b id="bigcount-n">3</b><span>The arm starts moving</span></p>
+    </figure>
+    <aside class="side" aria-label="Auto">
+      <section class="run">
+        <button type="button" class="stopbtn" id="stop" aria-label="STOP the arm (Space)">STOP<small>Space</small></button>
+        <div class="run-row">
+          <button type="button" class="startbtn" id="start" disabled>Start</button>
+          <button type="button" class="pausebtn" id="pause" disabled>Pause<small>finishes the current tool</small></button>
+        </div>
+        <button type="button" class="arm-btn" id="handover" hidden>Continue by hand</button>
+      </section>
+      <section class="panel now">
+        <p class="msg" id="msg" role="status" aria-live="polite" data-kind="busy">Connecting...</p>
+        <p class="whynot" id="whynot" hidden></p>
+        <div class="now-box" id="now-box" hidden>
+          <p class="now-text" id="now"></p>
+          <p class="now-why" id="why"></p>
+          <p class="now-tool" id="tool"></p>
+        </div>
+      </section>
+      <section class="panel prog">
+        <p class="prog-line"><span id="prog-text">-</span><span class="prog-time" id="time"></span></p>
+        <div class="prog-bar" id="prog-bar" role="progressbar" aria-label="Tools put away" aria-valuemin="0"><i id="prog-fill"></i></div>
+        <p class="missing" id="missing" hidden></p>
+        <ul class="results" id="results" aria-label="Done and skipped tools" tabindex="0" hidden></ul>
+      </section>
+      <section class="setup">
+        <div class="arm-dir" role="group" aria-label="Which way the tools go">
+          <button type="button" class="arm-dir-btn" data-dir="table_to_tray" aria-pressed="true" disabled>Table &rarr; Tray</button>
+          <button type="button" class="arm-dir-btn" data-dir="tray_to_table" aria-pressed="false" disabled>Tray &rarr; Table</button>
+        </div>
+        <div class="layout-row">
+          <button type="button" class="arm-btn" id="save" disabled>Save this layout</button>
+          <span class="arm-hint" id="save-why"></span>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+<script src="/static/view.js"></script>
+<script src="/static/auto.js"></script>
+</body>
+</html>

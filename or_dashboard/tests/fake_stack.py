@@ -74,12 +74,27 @@ class WorldGripper(FakeGripper):
         super().__init__()
         self.robot, self.camera, self.held, self.slippery, self.table_z = robot, None, None, False, -14.14
         self.tip_err_m = (0.0, 0.0)
+        self.slips = []                              # per good pick: None or ("lift" | "carry", None = falls under the hand | (x, y) world mm | "gone")
+        self._slip = None
         self.surprises = []                          # what the next closings do instead: "miss", "caught_more" or "" (as usual)
         self.jaw_deg = math.degrees(math.atan2(*G.jaw_direction(REF, "x")[1::-1]))                           # the closing line at REF (base frame): a round box is pushed to the middle of the fingers along it
 
     def jaw(self):
         tcp = list(self.robot.tcp)
         return np.array(tcp[:2]) * 1000.0 + (_rz2(turn_of(tcp)) @ np.array(self.tip_err_m)) * 1000.0
+
+    def follow(self):
+        """Called while the arm moves: does the held tool slip out here? The fingers then close all the way."""
+        if self.held is None or self._slip is None:
+            return
+        when, where = self._slip
+        x, y, z = (1000.0 * v for v in list(self.robot.tcp)[:3])
+        if (when == "lift" and z > self.table_z + 50.0) or (when == "carry" and z > self.table_z + 80.0 and (y < 20.0 or x > -200.0)):
+            t, self.held, self._slip = self.held[0], None, None
+            if where != "gone":
+                at = self.jaw() if where is None else where
+                self.camera.tools = self.camera.tools + [Tool(t.cls, at[0], at[1], t.deg, t.thick, t.tips)]
+            self.pos, self.object_at = 230, None
 
     def stops_at(self, tool):
         """The position the fingers stop at on this tool (robot script v12 looks at it: "caught more than one")."""
@@ -115,6 +130,7 @@ class WorldGripper(FakeGripper):
                         d = np.array([math.cos(a), math.sin(a)])
                         t = Tool(t.cls, *(np.array(t.xy) - d * float((np.array(t.xy) - jaw) @ d)), t.deg, t.thick)
                     self.held = (t, np.array(t.xy) - jaw, turn_of(self.robot.tcp))
+                    self._slip = self.slips.pop(0) if self.slips else None
                     self.camera.tools = [x for x in self.camera.tools if x is not best[1]]
         if self.camera is not None and v.get("POS", 255) < 225 and self.held is not None:        # (v12 opens only partly)
             t, offset, turn = self.held
@@ -187,10 +203,12 @@ class KinematicRobot(Rig):
 
     def _travel(self, to):
         start = P(self.tcp)
+        self.gripper.follow()
         if self.step_s <= 0:
             for i in range(1, 11):                               # follow the joints along the way, also when instant
                 self.tcp = interpolate_pose(start, P(to), i / 10.0)
                 self.joints()
+                self.gripper.follow()
             return
         me = threading.get_ident()
         self._stopped.discard(me)
@@ -206,6 +224,7 @@ class KinematicRobot(Rig):
                     return
                 self.tcp = interpolate_pose(start, P(to), i / 10.0)
                 self.joints()
+                self.gripper.follow()
         finally:
             self._movers.discard(me)
 
@@ -374,7 +393,8 @@ def F_length(cls):
 
 class Tool:
     def __init__(self, cls, x, y, deg, thick=4.0, tips=False):
-        """tips: tweezers drawn with a joined end (x = 0) and two open arms, not as a plain bar."""
+        """tips: drawn with its real ends, not as a plain bar: tweezers with a joined end (x = 0) and two open arms, stick and
+        scissors with a thicker handle end."""
         self.tips = bool(tips)
         self.cls, self.xy, self.deg, self.thick = cls, (float(x), float(y)), float(deg), float(thick)
 
@@ -435,7 +455,10 @@ def render(tools, T, intr, table_z):
         else:
             L, W = BARS[t.cls]
             bodies = [[(0, -W / 2), (L, -W / 2), (L, W / 2), (0, W / 2)]]
-            if t.tips:
+            if t.tips and t.cls != "tweezers":
+                hw, hl = {"stick": (5.5, 60.0), "scissors": (17.0, 24.0)}[t.cls]
+                bodies.append([(0, -hw), (hl, -hw), (hl, hw), (0, hw)])
+            elif t.tips:
                 bodies = [[(0, -W / 2), (50, -W / 2), (50, W / 2), (0, W / 2)]] + [[(45, 0.0), (45, s * W / 2), (L, s * 11.0), (L, s * 8.0)] for s in (-1, 1)]
             for body in bodies:
                 fill(mask, body, 1)
@@ -551,6 +574,8 @@ def calib_copy(src, jaw_axis=None, rotate=False, into=None):
 
 DEMO_TOOLS = (("scissors_small", -300.0, 170.0, 132.0), ("tweezers", -260.0, 80.0, 60.0))          # base mm, heading deg
 DEMO_TRAY = (("stick", -380.0, -95.0, 92.0), ("tweezers", -290.0, -95.0, 88.0), ("scissors", -210.0, -95.0, 100.0))       # --tray
+DEMO_AUTO = (("stick", -455.0, 150.0, 80.0, 4.0, True), ("tweezers", -425.0, 150.0, 90.0, 4.0, True), ("scissors", -385.0, 150.0, 270.0, 4.0, True),
+             ("scissors_small", -340.0, 160.0, 90.0), ("scissors_large", -280.0, 150.0, 90.0), ("round box", -225.0, 205.0, 0.0))       # --auto
 DEMO_DESTINATIONS = {"scissors_small": [{"x_mm": -340.0, "y_mm": 90.0, "axis_deg": 90.0}],
                      "tweezers": [{"x_mm": -230.0, "y_mm": 215.0, "axis_deg": 90.0}]}
 
@@ -578,11 +603,14 @@ def main(argv=None):
     ap.add_argument("--weights", required=True)
     ap.add_argument("--live", action="store_true", help="send commands to the FAKE robot")
     ap.add_argument("--tray", action="store_true", help="robot script v12 with the tools in the tray (use with --live --rotate)")
+    ap.add_argument("--auto", action="store_true", help="six tools on the table for /auto (switches --tray --live --rotate on)")
     ap.add_argument("--rotate", action="store_true", help="gripper rotation on: PC copy of orientation.json AND the fake robot's ROTATE_OK")
     ap.add_argument("--jaw-axis", choices=("x", "y"), default="x", help="written into the private calibration copy only (FAKE fingers)")
     ap.add_argument("--step-s", type=float, default=0.12, help="the fake arm takes 10 x this per straight leg")
     ap.add_argument("--seconds", type=float, default=600.0, help="stop by itself after this long")
     a = ap.parse_args(argv)
+    if a.auto:
+        a.tray = a.live = a.rotate = True
     calib = calib_copy(a.calib, a.jaw_axis, a.rotate)
     data = tempfile.mkdtemp(prefix="v10_data_")
     ports = {k: free_port() for k in ("robot", "dash", "stop")}
@@ -603,7 +631,7 @@ def main(argv=None):
             T = T.copy()
             T[:2, 3] += [0.9, -25.0]
         true_fc = np.linalg.inv(V.flange_matrix(tcp, list(robot.offset) + [0.0, 0.0, 0.0])) @ T
-        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_TRAY if a.tray else DEMO_TOOLS)])
+        camera = SceneCamera(robot, true_fc, intr, table_z, [Tool(*t) for t in (DEMO_AUTO if a.auto else DEMO_TRAY if a.tray else DEMO_TOOLS)])
         robot.gripper.camera, robot.gripper.table_z = camera, table_z
         robot.gripper.tip_err_m = (0.0009, -0.025) if a.tray else (0.0, 0.0)
     rtde = FakeRtde(robot)

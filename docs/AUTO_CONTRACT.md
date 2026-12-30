@@ -65,7 +65,9 @@ arm.slot_pixel(xy_mm) -> (u, v) | None      # holding, at TRAY: the pixel to cli
 arm.slot_ok(cls, xy_mm) -> (bool, sentence) # can the arm put a straight tool of that class there (path, limits, walls)? no tool needed
 arm.outline_of(det) -> {"class", "xy_mm", "outline_mm", "heading_deg"} | None      # a detection in the CURRENT view, middle and outline
 arm.cycle.result = {"ok", "text", "name", "code"}
-    # code: ok | stopped | miss | caught_more | unclear_hold | not_seen | no_picture | table_check | robot_error. After miss / caught_more the
+    # code: ok | stopped | miss | caught_more | unclear_hold | not_seen | no_picture | table_check | contact | robot_error.
+    # contact (a pick only, nothing held): the arm stands 20 mm above the spot: arm.home(), look, try again. arm_move itself plans that next try
+    # 2 mm higher, once (leave dz empty). After miss / caught_more the
     # robot has let go and stands at HOME (table) or TRAY (tray); anything that went wrong on that way is robot_error.
 ```
 `or_dashboard/auto_mode.py` (B): `class AutoMode(arm, tools, slots_path, log=print, clock=time.time, on_event=None, block=lambda: "")`
@@ -78,6 +80,7 @@ Every motion goes through plan / go / home of ArmMove: no second way to move the
 {"saved": "2026-12-30T...", "source": "C_v2_v3 adjusted | saved on the page", "order": ["..."],
  "slots": {"stick": {"x_mm": 0, "y_mm": 0, "outline_mm": [[x, y], ...]}, "...": {}}}
 ```
+Each slot also has hold_mm, opening_mm (made by tools/tray_layout.py) and either_end.
 x, y = the MIDDLE of the tool's outline (centre of its bounding box along and across the tray). All six classes, straight, handles at the bottom of the
 TRAY picture. Open fingers over any slot touch no other slot's tool and no wall, so that no order can block a slot; `order` is the preferred one.
 
@@ -118,3 +121,11 @@ refused_pictures.save(color, dets, clicked, pixel, reason, sentence, extra=None,
 ```
 Lead: arm_move calls `save` for every refused pick or put-down, and with `end_known` False looks again after the pick, before the straight put-down is planned.
 Never loosened: walls, neighbours, reach, force, STOP.
+
+## 9. Addition (30 Dec 2026): slips, memory, no extra clicks
+- cycle code `slipped`: the fingers closed all the way (>= CLOSED_EMPTY, read NOW, not the 2 s old probe) after a pick, on arrival, or right before a
+  put-down. The cycle opens them and goes back to where the next tool comes from. Auto treats it as a failed try. A gripper that is not empty but
+  unclear stays `unclear_hold` = stop.
+- `data/app/auto_memory.jsonl` (`auto_memory.py`): one line per try. The way that worked most often for a type is tried first; the same try is never made
+  twice since Start. A bad file means "nothing remembered".
+- Manual, Table -> Tray: after the put-down the arm goes HOME by itself. Auto (`forced_direction` set) decides that itself.
