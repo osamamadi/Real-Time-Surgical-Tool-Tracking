@@ -263,7 +263,7 @@
     var rg = A.dz_range_mm || [1, 60]; $("arm-dz").min = rg[0]; $("arm-dz").max = rg[1];
     drawDz(planInfo ? planInfo.plan : (refused && refused.plan));
     $("arm-dz").disabled = busy;                              // no height change while the arm moves; the camera stays visible
-    $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
+    $("arm-grip").disabled = busy || !A.enabled || (!A.dry_run && !A.ready && !A.grip_ok);
     $("arm-home").disabled = busy || !A.enabled || (!A.dry_run && !A.ready);
     $("arm-tray").disabled = busy || !A.enabled || A.at_tray || (!A.dry_run && !A.ready);
     drawFlip(); drawDir(busy);
