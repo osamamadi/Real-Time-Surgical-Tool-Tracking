@@ -8,7 +8,8 @@ time the arm stands at HOME ("pending"): a wrong result is a clear warning then.
 Direction "Tray -> Table" (the page's default since 29 Dec 2026): in the tray PICK -> look -> HOME by itself, holding; a click on the table: PLACEAT ->
 HOME -> look -> back to TRAY by itself. A tool on the table can be picked too: PICK -> HOME -> look; put down on the table it stays at HOME, or the
 person presses Tray and puts it in the tray. A miss, a failed look, any error or STOP ends it where it is; nothing goes on by itself.
-In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
+The gripper's width is read again on arrival and before every put-down: empty = "slipped": open, back, ready for the next click.
+Table -> tray: after the put-down HOME by itself (Auto decides for itself). In the tray (from the TRAY pose, robot script v12): PICK or PLACEAT, then a look. The robot comes back to TRAY by itself, also after a miss.
 Every motion goes through ArmMove (all its checks, STOP, dry run). Any reply that is not OK, any failed check and STOP end the cycle:
 nothing is retried and nothing more moves. The next instrument is detected again from HOME.
 
@@ -202,11 +203,11 @@ def found_at(dets, cls, xy_mm, T, intr, z):
 
 # ------------------------------------------------------------------------------------------------ one cycle
 _STEP_TEXT = {"pick": "Picking %s...", "home": "Going home...", "tray": "Going to the tray...", "dip": "Testing the descent...", "check_grip": "Checking the grasp...", "check_table": "Checking the table...",
-              "verify_tray_pick": "Checking the grasp...", "verify_tray_place": "Checking the tray...", "verify_pick": "Checking the grasp...", "place": "Placing %s...",
+              "verify_tray_pick": "Checking the grasp...", "verify_tray_place": "Checking the tray...", "verify_pick": "Checking the grasp...", "place": "Placing %s...", "check_held": "Checking the grasp...", "back_home": "Going home...",
               "verify_place": "Checking the destination..."}
 
 
-_CODE = {"check_grip": "unclear_hold", "verify_tray_pick": "unclear_hold", "verify_pick": "unclear_hold", "verify_tray_place": "not_seen",
+_CODE = {"check_grip": "unclear_hold", "check_held": "unclear_hold", "back_home": "robot_error", "verify_tray_pick": "unclear_hold", "verify_pick": "unclear_hold", "verify_tray_place": "not_seen",
          "verify_place": "not_seen", "check_table": "table_check"}      # any other step: robot_error
 
 
@@ -333,14 +334,58 @@ class Cycle:
         pos, m = int(found.group(1)) if found else self.arm.gripper_view().get("pos"), job["pick"][1].get("m") or 0
         if pos is None:
             return False, "Could not check the grasp - press Home", P.BAD
-        if pos >= CLOSED_EMPTY:
-            return False, "The gripper is empty - press Home", P.BAD
+        if self._empty(pos):
+            return self._slipped(job, "home")
         if pos < m:
             return False, "Caught more than one - press Home", P.BAD
         if self.arm.pending:
             self.arm._event("table_not_checked", cls=self.arm.pending["name"])
         self.arm.pending = {"name": job["name"], "pick_pixel": job["pick_pixel"], "view": job["view"], "held": self.arm.held_info, "placed": False}
         return True, "", P.OK
+
+    # ---- the tool slipped out: proven by the width only (closed all the way). Anything else that is unclear stays a stop.
+    def _empty(self, pos=None):
+        now = self.arm.grip_now()
+        return any(p is not None and p >= CLOSED_EMPTY for p in (pos, now))
+
+    def _slipped(self, job, back):
+        """Nothing between the fingers: open them and go back to where the next tool comes from ("home", "tray"; None: it stands there)."""
+        arm, name = self.arm, P.tool(job["name"])
+        if self.aborted():
+            return False, "Stopped", P.WARN
+        self.code = "slipped"
+        arm.pending = None                                          # (its picture of the table before the pick says nothing any more)
+        arm._event("slipped", cls=job["name"], step=self.step, pos=arm.grip_now())
+        try:
+            opened = arm.gripper("RELEASE", in_cycle=True).get("done", True)
+        except ValueError:                                          # ArmError
+            opened = False
+        if not opened:
+            self.code = "robot_error"
+            return False, "The %s slipped out, and the gripper did not open - press Home" % name, P.BAD
+        if back:
+            self.step = back
+            ok, text, kind = self._home(job) if back == "home" else self._tray(job)
+            if not ok:
+                self.code = "stopped" if self.aborted() else "robot_error"
+                return False, text or "The %s slipped out - press Home" % name, kind
+        return False, "The %s slipped out - click a tool again" % name, P.WARN
+
+    def _check_held(self, job):
+        """On arrival (TRAY, or HOME on the way to the table): is it still between the fingers?"""
+        if self.arm.dry_run or not self._empty():
+            return True, "", P.OK
+        return self._slipped(job, "tray" if job.get("tray") else "home")
+
+    def _back_home(self, job):
+        """Put down in the tray: HOME by itself, and the look at the table that is still open."""
+        for step in (self._home, self._check_table):
+            r = step(job)
+            if not r[0]:
+                if step == self._check_table:
+                    self.code = self.code or "table_check"
+                return r
+        return True, "Placed %s in the tray" % P.tool(job["name"]), P.OK
 
     def forget(self, pixel):
         """A tool picked from the table on purpose: an older table picture that is still to be checked must not miss it."""
@@ -378,6 +423,10 @@ class Cycle:
 
     def _place(self, job):
         p = job["place"]
+        if not self.arm.dry_run and self._empty():                  # never down with empty fingers
+            from_tray = self.arm._held().get("from_tray")
+            here = bool(from_tray) == bool(job.get("tray"))          # it stands where the next tool comes from
+            return self._slipped(job, None if here else "tray" if from_tray else "home")
         if not job.get("tray") and self.arm.pending:
             self.arm.pending["placed"] = True                       # back on the table: the older picture may show it again
         return self._touched(job, *self._send("PLACEAT", p["command"], p["info"]))
@@ -395,9 +444,8 @@ class Cycle:
     def _verify_tray_pick(self, job):
         if self.arm.dry_run:
             return True, "would pick the %s from the tray" % P.tool(job["name"]), P.OK
-        pos = self.arm.gripper_view().get("pos")
-        if pos is not None and pos >= CLOSED_EMPTY:
-            return False, "The gripper is empty - the %s slipped out" % P.tool(job["name"]), P.BAD
+        if self._empty():
+            return self._slipped(job, None)
         bad = self._only_that_one(job, "the tray", "in the tray")
         if bad:
             return bad
@@ -459,9 +507,8 @@ class Cycle:
     def _verify_pick(self, job):
         if self.arm.dry_run:
             return True, "" if job["place"] else "would pick the %s" % P.tool(job["name"]), P.OK
-        pos = self.arm.gripper_view().get("pos")
-        if pos is not None and pos >= CLOSED_EMPTY:
-            return False, "The gripper is empty - the %s slipped out" % P.tool(job["name"]), P.BAD
+        if self._empty():
+            return self._slipped(job, None)
         bad = self._only_that_one(job, "HOME", "on the table")
         if bad:
             return bad

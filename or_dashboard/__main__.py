@@ -207,12 +207,12 @@ def build(argv=None):
         stop_ch = StopChannel(ip, port=a.stop_port, log=say).start() if robot is not None else None
         app.arm_move = ArmMove(page_cam, capture, hand_eye, robot=robot, stop_channel=stop_ch, log=say,
                                log_path=os.path.join(a.data, "arm_commands.jsonl"), tools=app.shown_tools, dry_run=a.dry_run or not a.live,
-                               grip_probe=None if gripper is None else gripper.state, sequences=not a.any_pose,
+                               grip_probe=None if gripper is None else gripper.state, grip_read=None if gripper is None else gripper.read_once, sequences=not a.any_pose,
                                fresh_tools=app.current_tools, classes=CLASSES, direction_path=os.path.join(a.data, "arm_direction.json"),
                                crop_of=lambda f: None if app.arm_move.full_frame(f) else getattr(app.detector, "crop", None))
         app.arm_move.refused_dir = os.path.join(REPO, "data", "reports", "refused") if os.path.abspath(a.data) == os.path.abspath(DATA) else os.path.join(a.data, "refused")
         from .auto_mode import AutoMode
-        app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, on_event=app.arm_move._event, block=lambda: app.mode_block("auto"))
+        app.auto = AutoMode(app.arm_move, app.shown_tools, os.path.join(calib_dir, "tray_slots.json"), log=say, memory_path=os.path.join(a.data, "auto_memory.jsonl"), on_event=app.arm_move._event, block=lambda: app.mode_block("auto"))
         loop.full_frame = app.arm_move.full_frame           # the training crop only in the capture view
 
     if cam.alive():                                    # /collect and /usb need a real stream

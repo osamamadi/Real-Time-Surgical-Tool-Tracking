@@ -74,12 +74,27 @@ class WorldGripper(FakeGripper):
         super().__init__()
         self.robot, self.camera, self.held, self.slippery, self.table_z = robot, None, None, False, -14.14
         self.tip_err_m = (0.0, 0.0)
+        self.slips = []                              # per good pick: None or ("lift" | "carry", None = falls under the hand | (x, y) world mm | "gone")
+        self._slip = None
         self.surprises = []                          # what the next closings do instead: "miss", "caught_more" or "" (as usual)
         self.jaw_deg = math.degrees(math.atan2(*G.jaw_direction(REF, "x")[1::-1]))                           # the closing line at REF (base frame): a round box is pushed to the middle of the fingers along it
 
     def jaw(self):
         tcp = list(self.robot.tcp)
         return np.array(tcp[:2]) * 1000.0 + (_rz2(turn_of(tcp)) @ np.array(self.tip_err_m)) * 1000.0
+
+    def follow(self):
+        """Called while the arm moves: does the held tool slip out here? The fingers then close all the way."""
+        if self.held is None or self._slip is None:
+            return
+        when, where = self._slip
+        x, y, z = (1000.0 * v for v in list(self.robot.tcp)[:3])
+        if (when == "lift" and z > self.table_z + 50.0) or (when == "carry" and z > self.table_z + 80.0 and (y < 20.0 or x > -200.0)):
+            t, self.held, self._slip = self.held[0], None, None
+            if where != "gone":
+                at = self.jaw() if where is None else where
+                self.camera.tools = self.camera.tools + [Tool(t.cls, at[0], at[1], t.deg, t.thick, t.tips)]
+            self.pos, self.object_at = 230, None
 
     def stops_at(self, tool):
         """The position the fingers stop at on this tool (robot script v12 looks at it: "caught more than one")."""
@@ -115,6 +130,7 @@ class WorldGripper(FakeGripper):
                         d = np.array([math.cos(a), math.sin(a)])
                         t = Tool(t.cls, *(np.array(t.xy) - d * float((np.array(t.xy) - jaw) @ d)), t.deg, t.thick)
                     self.held = (t, np.array(t.xy) - jaw, turn_of(self.robot.tcp))
+                    self._slip = self.slips.pop(0) if self.slips else None
                     self.camera.tools = [x for x in self.camera.tools if x is not best[1]]
         if self.camera is not None and v.get("POS", 255) < 225 and self.held is not None:        # (v12 opens only partly)
             t, offset, turn = self.held
@@ -187,10 +203,12 @@ class KinematicRobot(Rig):
 
     def _travel(self, to):
         start = P(self.tcp)
+        self.gripper.follow()
         if self.step_s <= 0:
             for i in range(1, 11):                               # follow the joints along the way, also when instant
                 self.tcp = interpolate_pose(start, P(to), i / 10.0)
                 self.joints()
+                self.gripper.follow()
             return
         me = threading.get_ident()
         self._stopped.discard(me)
@@ -206,6 +224,7 @@ class KinematicRobot(Rig):
                     return
                 self.tcp = interpolate_pose(start, P(to), i / 10.0)
                 self.joints()
+                self.gripper.follow()
         finally:
             self._movers.discard(me)
 

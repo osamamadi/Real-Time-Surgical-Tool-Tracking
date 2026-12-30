@@ -106,6 +106,7 @@ class WholeDay(_Lab):
 
     def test_table_to_tray_to_tray_with_no_home_in_between(self):
         self.day([F.Tool("stick", -330.0, 125.0, 40.0), F.Tool("tweezers", -250.0, 200.0, 100.0)])
+        self.arm.forced_direction = AM.TO_TRAY                                   # (as Auto: by hand it goes HOME after the put-down, test_slips_lab.py)
         stick = self.cam.tools[0]
         self.go(self.click(stick.base(75.0), TABLE + 4))
         self.assertTrue(self.arm.cycle.result["ok"], (self.arm.cycle.result, self.robot.sent[-4:]))

@@ -301,8 +301,8 @@ class ArmMove:
     def __init__(self, cam, capture, hand_eye_path, robot=None, stop_channel=None, log=print, log_path=None, clock=time.time,
                  countdown_s=COUNTDOWN_S, reach_path=None, tools=None, grasp_path=None, dry_run=True, grip_probe=None, tcp_err=None,
                  sequences=False, destinations_path=None, fresh_tools=None, crop_of=None, classes=(),
-                 direction_path=None, refused_dir=None):
-        """refused_dir: folder for the picture of every refused pick / put-down (refused_pictures.py); None: not kept. direction_path: the file that remembers the switch "Tray -> Table" (the page's default) / "Table -> Tray"; None: the latter, not remembered.
+                 direction_path=None, refused_dir=None, grip_read=None):
+        """grip_read: () -> a reading of the gripper made NOW, like GripperProbe.read_once (grip_probe may be 2 s old). refused_dir: folder for the picture of every refused pick / put-down (refused_pictures.py); None: not kept. direction_path: the file that remembers the switch "Tray -> Table" (the page's default) / "Table -> Tray"; None: the latter, not remembered.
         cam: the still-gated camera (camera/still_gate.py). robot: RobotLink or None. stop_channel: StopChannel or None.
         tools: () -> the detections of the CURRENT view, with their masks. grip_probe: () -> GripperProbe.state() or None.
         dry_run: True unless the caller asks for a live arm. tcp_err: (x, y) m, None = the robot script's TCP_ERR_X / _Y.
@@ -320,7 +320,7 @@ class ArmMove:
         self.reach_path = reach_path or os.path.join(os.path.dirname(hand_eye_path), "reach_map.json")
         self._reach = (None, None)                # (mtime key, map)
         self._shade = (None, None)                # (view key, shapes)
-        self.tools, self.grip_probe = tools, grip_probe
+        self.tools, self.grip_probe, self.grip_read = tools, grip_probe, grip_read
         self.grasp_path = grasp_path or os.path.join(os.path.dirname(hand_eye_path), "grasp.json")
         self.orient_path = os.path.join(os.path.dirname(hand_eye_path), "orientation.json")     # {"rotate": true} turns the jaws (default: only shown)
         self.tcp_err_mm = tuple(1000.0 * v for v in (tcp_error_m() if tcp_err is None else tcp_err))
@@ -1587,9 +1587,11 @@ class ArmMove:
             if not self.has_tray():
                 self._refuse("The robot needs the new script - redeploy", "the robot script cannot work in the tray from the TRAY pose", P.BAD)
             if p["kind"] == "pick":
-                steps, job = ["pick", "verify_tray_pick"] + (["home"] if self.out() else []), {"pick": (p["command"], info), "place": None, "pick_pixel": p["pixel"]}
+                steps, job = ["pick", "verify_tray_pick"] + (["home", "check_held"] if self.out() else []), {"pick": (p["command"], info), "place": None, "pick_pixel": p["pixel"]}
             elif p["kind"] == "place":
                 steps = ["place", "verify_tray_place"]
+                if not self.out() and self.forced_direction is None and not self._held().get("from_tray"):
+                    steps.append("back_home")                # it came from the table: back for the next one, without a click (Auto goes by itself)
                 job = {"pick": None, "place": {"command": p["command"], "info": info, "x_mm": p["x_mm"], "y_mm": p["y_mm"], "axis_deg": None}}
             else:
                 steps, job = ["dip"], {"pick": None, "place": None, "dip": (p["command"], info)}
@@ -1599,9 +1601,9 @@ class ArmMove:
             steps = ["pick", "home", "verify_pick"] + (["place", "home", "verify_place"] if place else [])
             job = {"pick": (p["command"], info), "place": place, "pick_pixel": p["pixel"], "straight": straight}
             if straight:                                        # from above the tool straight to TRAY; the table is looked at the next time at HOME
-                steps = ["pick", "check_grip", "tray"]
+                steps = ["pick", "check_grip", "tray", "check_held"]
             elif not place and not self.out() and self.can_carry():
-                steps.append("tray")                            # then to the tray, holding it: click there to put it down
+                steps += ["tray", "check_held"]                 # then to the tray, holding it: click there to put it down
             self.cycle.forget(p["pixel"])                       # (this one is taken on purpose: an older table picture must not miss it)
         else:                                                   # holding: the person clicked where it goes
             steps = ["place", "home", "verify_place"] + (["tray"] if self.out() and self._held().get("from_tray") else [])       # tray -> table: back for the next tool, if it came from there
@@ -1694,12 +1696,12 @@ class ArmMove:
                     self._refuse("The robot needs the new script - redeploy", "this robot script refuses Tray while holding", P.BAD)
             return self._start("VIEW", TR.COMMAND, {})
 
-    def gripper(self, word):
-        """Open (RELEASE) or Close (GRIP): the fingers only. Any time the arm is not moving."""
+    def gripper(self, word, in_cycle=False):
+        """Open (RELEASE) or Close (GRIP): the fingers only. Any time the arm is not moving. in_cycle: asked by the running cycle itself."""
         if word not in ("GRIP", "RELEASE"):
             raise ArmError("only GRIP and RELEASE")
         with self.lock:
-            if self.busy():
+            if self.moving or self.gripping or (self.cycle.running() and not in_cycle):
                 raise ArmError("the arm or the gripper is moving")
             self.plan_ = self.home_warning = None
             if self.dry_run:
@@ -1751,6 +1753,19 @@ class ArmMove:
         m = re.search(r"\bpos=(\d+)", reply or "")
         if m:
             self.grip = {"pos": int(m.group(1)), "reply": reply, "time": C.now_iso()}
+
+    def grip_now(self):
+        """The gripper's position read right now; the last known one when that fails; None: not known."""
+        if self.dry_run:
+            return None
+        if self.grip_read is not None:
+            try:
+                g = self.grip_read()
+                if g and g.get("known") and g.get("position") is not None:
+                    return int(g["position"])
+            except (OSError, ValueError) as e:
+                self.log("arm: the gripper could not be read now (%s)" % e)
+        return self.gripper_view()["pos"]
 
     def gripper_view(self):
         """-> {"closed": True / False / None (unknown), "pos"}."""

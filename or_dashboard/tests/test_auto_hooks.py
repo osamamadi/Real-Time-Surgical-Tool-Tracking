@@ -21,6 +21,7 @@ class Hooks(_Day):
 
     def test_the_middle_of_the_tool_lands_in_its_slot_and_home_again(self):
         self.day([F.Tool("scissors_small", -330.0, 140.0, 40.0)])
+        self.arm.forced_direction = "table_to_tray"                  # (as Auto: it stays at TRAY after the put-down)
         self.go(self.pick(self.cam.tools[0], 60.0))
         self.assertEqual(self.arm.cycle.result["code"], "ok", self.arm.cycle.result)
         self.assertTrue(self.arm.at_tray())

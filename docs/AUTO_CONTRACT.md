@@ -121,3 +121,11 @@ refused_pictures.save(color, dets, clicked, pixel, reason, sentence, extra=None,
 ```
 Lead: arm_move calls `save` for every refused pick or put-down, and with `end_known` False looks again after the pick, before the straight put-down is planned.
 Never loosened: walls, neighbours, reach, force, STOP.
+
+## 9. Addition (30 Dec 2026): slips, memory, no extra clicks
+- cycle code `slipped`: the fingers closed all the way (>= CLOSED_EMPTY, read NOW, not the 2 s old probe) after a pick, on arrival, or right before a
+  put-down. The cycle opens them and goes back to where the next tool comes from. Auto treats it as a failed try. A gripper that is not empty but
+  unclear stays `unclear_hold` = stop.
+- `data/app/auto_memory.jsonl` (`auto_memory.py`): one line per try. The way that worked most often for a type is tried first; the same try is never made
+  twice since Start. A bad file means "nothing remembered".
+- Manual, Table -> Tray: after the put-down the arm goes HOME by itself. Auto (`forced_direction` set) decides that itself.
