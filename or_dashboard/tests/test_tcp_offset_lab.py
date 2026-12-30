@@ -92,6 +92,7 @@ class Fit(unittest.TestCase):
             self.assertFalse(L.verdict(dict(ok, f_mm=f, uncertainty_mm=[u, u]))[0], (f, u))
 
 
+@unittest.skipIf(NEW, "works on a copy of v12: run in the old world (run_all.py does)")
 class WriteTheNumbers(unittest.TestCase):
     """--write-tcp-err, only ever on a copy in a temp folder."""
 
@@ -277,7 +278,7 @@ class OnTheFakeLab(FakeLab):
         name = [n for n in os.listdir(self.tmp) if n.startswith("tcp_err_measured_")]
         with open(os.path.join(self.tmp, name[0]), encoding="utf-8") as f:
             doc = json.load(f)
-        self.assertEqual((doc["old_mm"], doc["worth_it"], len(doc["rounds"])), ([round(1000.0 * v, 3) for v in TCP_ERR], False, 8))
+        self.assertEqual((doc["old_mm"], doc["worth_it"], len(doc["rounds"])), ([round(1000.0 * v, 2) for v in TCP_ERR], False, 8))
         self.assertLess(math.hypot(doc["measured_mm"][0] - 1000.0 * TCP_ERR[0], doc["measured_mm"][1] - 1000.0 * TCP_ERR[1]), 0.5)
         self.assertEqual(len(doc["home_joints_deg"]), 6)
         self.assertLess(max(abs(a - b) for a, b in zip(doc["ref_rotvec"], REF)), 1e-3)

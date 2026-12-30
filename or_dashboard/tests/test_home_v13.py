@@ -74,10 +74,15 @@ class SameTool(I.WholeDay):
                 got.append(a + self.grasps(tray, True))
                 self.doCleanups()
                 self.setUp()
-        for (p, a), (q, b) in zip(*got):
-            self.assertLess(float(np.linalg.norm(p - q)), 3.0, (p, q))      # (whole-mm commands and another pixel grid; the lab check allows 3 mm too)
+        across, along = [], []
+        for t, (p, a), (q, b) in zip(table + tray, *got):
+            d = np.array([math.cos(math.radians(t.deg)), math.sin(math.radians(t.deg))])
+            along.append(abs(float((p - q) @ d)))
+            across.append(abs(float((p - q) @ [-d[1], d[0]])))
+            self.assertLess(across[-1], 2.0, (t.cls, p, q))              # where the fingers close: whole-mm commands, half a pixel
+            self.assertLess(along[-1], 5.0, (t.cls, p, q))               # the class rules choose the place along the tool on another pixel grid
             self.assertLess(abs((a - b + 90.0) % 180.0 - 90.0), 2.5, (a, b))
-        print("\n  grasp points, old against new HOME: worst %.1f mm" % max(float(np.linalg.norm(p - q)) for (p, _a), (q, _b) in zip(*got)))
+        print("\n  grasp points, old against new HOME: worst %.1f mm across the tool, %.1f mm along it" % (max(across), max(along)))
 
     def test_outside_the_line_says_out_of_reach(self):
         self.day([F.Tool("stick", -300.0, 240.0, 90.0)])
