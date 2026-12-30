@@ -37,6 +37,7 @@ from .auto_memory import Memory
 TO_TRAY, TO_TABLE = AM.TO_TRAY, AM.TO_TABLE
 COUNTDOWN_S = 3.0
 LOOKS = 3                    # frames of a careful look: a tool counts when most of them show it
+WRONG_KIND_S = 1.5           # so long a plan that is not the wanted one is asked for again
 NEW_FRAME_S = 1.2            # wait this long for the next detection
 NO_PICTURE_S = 8.0           # no detection of a still picture for this long = no picture
 VISIT_TRIES = 2              # real picks per visit to a tool
@@ -756,8 +757,22 @@ class AutoMode:
         i = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))
         return float(xs[i]), float(ys[i])
 
-    def _plan(self, u, v, **kw):
-        """arm.plan() -> (plan or None, why not). Refused, or the picture was not good enough: never a reason to stop."""
+    def _plan(self, u, v, cls, **kw):
+        """arm.plan() for exactly this: picking that tool, or (holding it) putting it down. -> (plan or None, why not). Refused, or the picture was not good
+        enough: never a reason to stop. A plan for anything else (the detector missed the tool for a moment: an empty move; or another tool lies under
+        that pixel) is thrown away and never sent."""
+        want, end = "place" if self.arm.holding() else "pick", time.monotonic() + WRONG_KIND_S
+        while True:
+            p, no = self._plan_once(u, v, **kw)
+            if p is None or (p.get("kind") == want and (want == "place" or p.get("class") == cls)):
+                return p, no
+            self.arm.cancel()
+            self._event("not_that_plan", want=want, cls=cls, got=p.get("kind"), got_cls=p.get("class"), command=p.get("command"))
+            if time.monotonic() > end:
+                return None, {"sentence": "Not seen clearly enough", "neighbour": None}
+            time.sleep(0.15)
+
+    def _plan_once(self, u, v, **kw):
         self._check()
         try:
             p = self.arm.plan(u, v, source="auto", **kw)
@@ -836,7 +851,7 @@ class AutoMode:
                     kw["careful"] = True
                 if other:
                     if tool.turn is None:                          # (what the usual way would be: only planned, not sent)
-                        usual, no = self._plan(*at)
+                        usual, no = self._plan(*at, tool.cls)
                         if usual is None:
                             told = told or no
                             break
@@ -844,7 +859,7 @@ class AutoMode:
                     kw["avoid"] = [tool.turn]
                 self._tell("picking", "Picking the %s" % _say(tool.cls), chosen if not tool.tried and way == VARIANTS[0] else
                            "Try %d: %s" % (tool.tries + 1, _way_text(way)) if tool.tried else chosen + ". It worked best this way before: " + _way_text(way))
-                p, no = self._plan(*at, **kw)
+                p, no = self._plan(*at, tool.cls, **kw)
                 if p is None:
                     told = told or no
                 elif self._confirm(p, self._gate):
@@ -965,7 +980,7 @@ class AutoMode:
             px = arm.slot_pixel(at) if tray else self._pixel_of(at)
             if px is None:
                 continue
-            got, no = self._plan(*px)
+            got, no = self._plan(*px, tool.cls)
             tried += 1
             if got is not None and self._confirm(got, self._check):
                 p = got

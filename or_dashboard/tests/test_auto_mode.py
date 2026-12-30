@@ -490,6 +490,39 @@ class Slips(Brain):
             self.assertLessEqual(len([w for w in self.arm.log[seen[0]:] if w != "STOP"]), 0, (name, self.arm.log))
 
 
+class OnlyWhatItMeant(Brain):
+    """30 Dec 2026, seen on the whole fake lab: the detector missed the tool for a moment, the plan was a move over the empty table, and it was sent."""
+
+    def wrong(self, make, times):
+        self.make(["stick"])
+        real, sent, left = self.arm.plan, [], [times]
+        go = self.arm.go
+
+        def plan(u, v, **k):
+            p = real(u, v, **k)
+            if left[0] > 0 and p["kind"] == "pick":
+                left[0] -= 1
+                p.update(make)
+            return p
+        self.arm.plan = plan
+        self.arm.go = lambda token: (sent.append((self.arm._plan["kind"], self.arm._plan["class"])), go(token))[1]
+        p = mock.patch.object(A, "WRONG_KIND_S", 0.4)
+        p.start()
+        self.addCleanup(p.stop)
+        return self.run_it(), sent
+
+    def test_an_empty_move_or_another_tool_is_never_sent(self):
+        for make in ({"kind": "move", "class": None}, {"class": "tweezers"}):
+            s, sent = self.wrong(make, 2)
+            self.assertEqual(s["message"]["text"], "Done - 1 of 1 in the tray", s)
+            self.assertEqual(sent, [("pick", "stick"), ("place", None)])
+
+    def test_never_seen_again_ends_without_a_move(self):
+        s, sent = self.wrong({"kind": "move", "class": None}, 10 ** 6)
+        self.assertEqual((s["state"], sent), ("paused", []), s)
+        self.assertIn("not seen clearly enough", s["message"]["text"].lower())
+
+
 class Close(Brain):
     """Tools close together: the others first, then a careful try, and only then the person."""
 
