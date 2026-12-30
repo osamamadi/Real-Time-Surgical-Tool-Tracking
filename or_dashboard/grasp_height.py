@@ -21,10 +21,11 @@ from robot.motion_constants import PICK_DZ_DEFAULT_MM, PICK_DZ_MAX_MM, PICK_DZ_M
 MIN_MM, MAX_MM, DEFAULT_MM = PICK_DZ_MIN_MM, PICK_DZ_MAX_MM, PICK_DZ_DEFAULT_MM
 AMBIGUOUS_BELOW_MM = 3      # the old floor: below this the robot script must have the 1 mm floor (arm_move.py)
 
-# the height used when the field is left empty ("auto"), per tool: 3 mm for all (30 Dec 2026: at 1 mm the fingers were stopped too wide, the same
-# scissors at 2 mm closed right in the same place; tweezers failed once at 2 mm). 1 and 2 can still be typed.
-CLASS_MM = {"scissors": 3, "scissors_small": 3, "scissors_large": 3, "stick": 3, "tweezers": 3, "round box": 3}
-RAISE_MM = 2                # the one automatic try after "caught more than one" or a contact goes this much higher
+# the height used when the field is left empty ("auto"), per tool: 2 mm for all (first real Auto run, 30 Dec 2026: at 3 mm
+# the stick and the large scissors slipped out twice each, at 1 mm the fingers touch the table).
+CLASS_MM = {"scissors": 2, "scissors_small": 2, "scissors_large": 2, "stick": 2, "tweezers": 2, "round box": 2}
+RAISE_MM = 2                # the one automatic try after "caught more than one" or a contact goes this much higher ...
+LOWER_MM = 1                # ... and the one after a tool slipped out this much lower
 PUT_MIN_MM = 3              # a put-down never goes lower than this (robot/versions/v9/setup.script DZ_PUT_MIN, the same number)
 
 

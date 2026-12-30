@@ -28,6 +28,7 @@ FILES = {"live.css": "text/css", "monitor.css": "text/css",      # live.css + mo
          "control.js": "application/javascript", "control.css": "text/css",
          "auto.js": "application/javascript", "auto.css": "text/css",
          "collect.js": "application/javascript", "collect.css": "text/css",
+         "traycollect.js": "application/javascript",                             # /collect "Tray" mode
          "overlap.js": "application/javascript", "overlap.css": "text/css",      # /collect "Overlap" mode
          "usb.js": "application/javascript", "usb.css": "text/css",
          "calib.js": "application/javascript", "calib.css": "text/css"}
@@ -91,6 +92,12 @@ def make_handler(engine):
             if path == "/overlap/last.jpg" and ov is not None:
                 jpeg = ov.last_jpeg()
                 return self._send(200, jpeg, "image/jpeg") if jpeg else self._send(404, "no shot yet", "text/plain")
+            tc = getattr(engine, "tray_collector", None)
+            if path == "/api/traycollect/state":
+                return self._json(tc.snapshot() if tc is not None else {"available": False, "why": "The Tray mode needs the camera, the robot position and a saved HOME position."})
+            if path == "/traycollect/last.jpg" and tc is not None:
+                jpeg = tc.last_jpeg()
+                return self._send(200, jpeg, "image/jpeg") if jpeg else self._send(404, "no picture yet", "text/plain")
             col = getattr(engine, "collector", None)
             if path == "/collect" and col is None:
                 return self._send(404, "Collect data is not available in this mode", "text/plain")
@@ -124,6 +131,15 @@ def make_handler(engine):
             ov = getattr(engine, "overlap", None)
             if path.startswith("/api/overlap/") and ov is not None:
                 f = {"capture": ov.capture, "next": ov.next_scene, "skip": ov.skip, "export": ov.export}.get(path[len("/api/overlap/"):])
+                if f is None:
+                    return self._send(404, "not found", "text/plain")
+                ok, err = f()
+                return self._json({"ok": ok, "error": "" if ok else err, "message": err if ok else ""})
+            tc = getattr(engine, "tray_collector", None)
+            if path.startswith("/api/traycollect/") and tc is not None:
+                if self.client_address[0] not in LOCAL_ONLY:                      # "go" moves the arm
+                    return self._json({"ok": False, "error": "only on the dashboard PC", "message": ""}, 403)
+                f = {"go": tc.go, "capture": tc.capture, "export": tc.export, "tool": lambda: tc.toggle(str(body.get("tool")))}.get(path[len("/api/traycollect/"):])
                 if f is None:
                     return self._send(404, "not found", "text/plain")
                 ok, err = f()

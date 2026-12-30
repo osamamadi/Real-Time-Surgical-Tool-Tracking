@@ -106,7 +106,7 @@
     shownRows = key;
     var ul = $("results");
     ul.textContent = ""; ul.hidden = !done.length && !skipped.length;
-    skipped.forEach(function (t) { ul.appendChild(row("skip", "!", t.name || t["class"], "skipped", t.reason)); });
+    skipped.forEach(function (t) { ul.appendChild(row("skip", t.state === "later" ? "\u2026" : "!", t.name || t["class"], t.state || "skipped", t.reason)); });
     done.slice().reverse().forEach(function (t) { ul.appendChild(row("done", "\u2713", t.name || t["class"], time(t.seconds), t.note)); });   // newest first
   }
   function draw() {

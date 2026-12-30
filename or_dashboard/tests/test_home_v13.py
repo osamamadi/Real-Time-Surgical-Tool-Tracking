@@ -185,11 +185,11 @@ class Files(unittest.TestCase):
             with open(os.path.join(OLD, n), "rb") as f, open(os.path.join(d, n), "wb") as g:
                 g.write(f.read())
         H.write_calib(d, [0.9, -25.0], reach=False, log=lambda s: None)
-        for n in ("hand_eye.json", "capture_pose.json", "tray_position.json", "tray_slots.json"):
+        for n in ("hand_eye.json", "capture_pose.json", "tray_position.json"):       # (the slots were laid out again since: the stick may lie either end up)
             self.assertEqual(json.load(open(os.path.join(d, n))), json.load(open(os.path.join(paths.CALIB_DIR, n))), n)
         with self.assertRaises(SystemExit):
             H.write_calib(d, [0.9, -25.0], reach=False)
-        with open(V12, encoding="utf-8") as f, open(current.SETUP, encoding="utf-8") as g, open(os.path.join(OLD, "tray_position.json"), encoding="utf-8") as t:
+        with open(V12, encoding="utf-8") as f, open(V12.replace("v12", "v13"), encoding="utf-8") as g, open(os.path.join(OLD, "tray_position.json"), encoding="utf-8") as t:
             self.assertEqual(H.script(f.read(), json.load(t)["corners_mm"]), g.read())
 
 

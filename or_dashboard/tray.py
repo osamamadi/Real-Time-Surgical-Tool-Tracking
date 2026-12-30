@@ -173,7 +173,7 @@ EDGE_ROOM_MM = 5.0                                                  # table pick
 
 
 # Which end of a tool must lie at the bottom of the picture. "either": straight is enough, whichever end is up - never a half turn for it.
-ENDS = {"stick": "handles bottom", "scissors": "handles bottom", "scissors_large": "handles bottom", "scissors_small": "handles bottom",
+ENDS = {"stick": "either end", "scissors": "handles bottom", "scissors_large": "handles bottom", "scissors_small": "handles bottom",
         "tweezers": "either end", "round box": "either end"}
 
 

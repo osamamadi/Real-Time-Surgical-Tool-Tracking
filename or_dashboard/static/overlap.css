@@ -24,3 +24,17 @@
 .ov-last[hidden] { display: none; }
 .ov-last img { display: block; width: 100%; }
 .ov-last figcaption { position: absolute; left: 4px; top: 3px; padding: 0 5px; border-radius: 4px; background: var(--ground); font-size: 13px; }
+/* "Tray" mode (traycollect.js) */
+#app[data-place="tray"] .side > :not(.ctop):not(.places):not(.tr) { display: none !important; }
+#app[data-place="tray"] .cam > :not(.tr-cam) { display: none !important; }
+#app[data-place="tray"] .ctot { visibility: hidden; }
+.places { flex: none; display: flex; gap: 10px; }
+.tr[hidden], .tr-cam[hidden], .tr [hidden] { display: none !important; }
+.tr { flex: none; display: flex; flex-direction: column; gap: clamp(8px, 1.3vh, 16px); }
+.tr-cam { position: absolute; inset: 0; }
+.tr-tools { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tr-tool { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border: 0; border-left: 10px solid var(--c); border-radius: 8px;
+  background: var(--surface); color: var(--muted); font: inherit; font-weight: 700; font-size: clamp(15px, min(3.4cqi, 2.2vh), 21px); cursor: pointer; opacity: .55; }
+.tr-tool[aria-pressed="true"] { color: var(--ink); opacity: 1; box-shadow: inset 0 0 0 2px var(--c); }
+.tr-tool .n { font-variant-numeric: tabular-nums; }
+.tr .ready.stop { background: #d00000; color: #fff; }

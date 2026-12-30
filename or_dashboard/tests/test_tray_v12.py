@@ -3,6 +3,7 @@ refused before anything moves; tray_path.py on a grid of the whole tray floor.""
 import math
 import time
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -92,6 +93,7 @@ class OneMotion(Base):
         self.assertEqual(self.link.sent, [])
 
 
+@mock.patch.dict("or_dashboard.tray.ENDS", {"stick": "handles bottom"})      # (these tests use the stick as THE tool with a handle)
 class Flip(Base):
     def test_flip_before_the_click(self):
         self.hold()

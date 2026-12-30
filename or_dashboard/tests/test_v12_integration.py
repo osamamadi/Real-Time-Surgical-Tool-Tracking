@@ -236,7 +236,7 @@ class TrayToTable(_Lab):
             self.go(self.click(spot))
             self.assertTrue(self.arm.cycle.result["ok"], self.arm.cycle.result)
             self.assertEqual(self.sent()[n:], ["PICK", "HOME", "PLACEATG", "HOME", "VIEW"])
-            self.assertTrue(self.arm.at_tray() and not self.arm.held)
+            self.assertTrue(wait_until(self.arm.at_tray, 1.0) and not self.arm.held)      # (the position reading may be a moment behind)
             put = [t for t in self.cam.tools if t.cls == tool.cls][0]
             self.assertLess(min(np.linalg.norm(put.base(s) - np.array(spot)) for s in np.arange(0.0, F.F_length(tool.cls), 1.0)), 8.0)
             up = 92.02 if NEW else TR.up_deg(self.arm.limits()[0]["T"], dict(self.cam.intr), TABLE)      # (new HOME: along the tray's short side)

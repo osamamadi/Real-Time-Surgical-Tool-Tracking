@@ -7,6 +7,7 @@ import math
 import os
 import types
 import unittest
+from unittest import mock
 
 import cv2
 import numpy as np
@@ -26,6 +27,7 @@ def wrap(d):
     return (d + 180.0) % 360.0 - 180.0
 
 
+@mock.patch.dict("or_dashboard.tray.ENDS", {"stick": "handles bottom"})      # (these tests use the stick as THE tool with a handle)
 class Straight(Lab):
     def setUp(self):
         super().setUp()

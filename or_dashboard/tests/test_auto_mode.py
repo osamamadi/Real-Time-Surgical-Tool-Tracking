@@ -69,6 +69,9 @@ class World:
     # ---- facts
     tcp_err_mm, _reach_out = (0.0, 0.0), staticmethod(AM.ArmMove._reach_out)
 
+    def grip_now(self):
+        return None
+
     def limits(self):
         return {"T": VIEW["home"], "T_fc": np.eye(4), "table_z_mm": -14.14, "ref_rotvec": [2.1774, 2.2573, -0.0857],
                 "box_mm": {"x_lo": -522.0, "x_hi": -174.0, "y_lo": -81.0, "y_hi": 270.0}}, ""
@@ -210,6 +213,10 @@ class World:
             for c, (x, y) in self.here().items():
                 if abs(x - xy[0]) < (w + SIZE[c][0]) / 2 and abs(y - xy[1]) < (h + SIZE[c][1]) / 2:
                     p.update(allowed=False, refused="The tool would land on the %s" % c)
+            for c, o in getattr(self, "known_in_tray", []) if self.at == "tray" else []:      # as ArmMove: put down there, seen or not
+                o = np.asarray(o, float)
+                if o[:, 0].min() - w / 2 < xy[0] < o[:, 0].max() + w / 2 and o[:, 1].min() - h / 2 < xy[1] < o[:, 1].max() + h / 2 and c not in self.here():
+                    p.update(allowed=False, refused="The tool would land on the %s" % c)
         self.msg = (p["refused"], "warn", 0.0) if not p["allowed"] else None
         self._plan = p
         return p
@@ -305,7 +312,7 @@ class Brain(unittest.TestCase):
         return [w[5:] for w in self.arm.log if w.startswith("PICK ")]
 
     def variants(self, cls):
-        return [(k[2], bool(k[3])) + ((k[4] - 3,) if k[4] and k[4] > 3 else ()) for k in self.arm.plans if k[0] == "pick" and k[1] == cls and k[4]]
+        return [(k[2], bool(k[3])) + ((k[4] - 2,) if k[4] and k[4] != 2 else ()) for k in self.arm.plans if k[0] == "pick" and k[1] == cls and k[4]]
 
 
 class Rounds(Brain):
@@ -388,7 +395,7 @@ class Slips(Brain):
         self.arm.script = ["slipped", "ok"]
         s = self.run_it()
         self.assertEqual(s["message"]["text"], "Done - 1 of 1 in the tray", s)
-        self.assertEqual(self.variants("stick"), [(0, False), (A.SHIFT_MM, False)])
+        self.assertEqual(self.variants("stick"), [(0, False), (0, False, -1)])      # 1 mm lower after a slip
         r = self.rows()
         self.assertEqual([(x.get("result"), (x.get("after") or {}).get("where")) for x in r[:2]], [("slipped", "same place"), ("ok", "in the tray")])
         self.assertEqual(r[-1]["end"], "done")
@@ -523,17 +530,42 @@ class OnlyWhatItMeant(Brain):
         self.assertIn("not seen clearly enough", s["message"]["text"].lower())
 
 
+class NoRepeats(Brain):
+    def test_the_same_refusal_is_not_planned_again(self):
+        """30 Dec 2026: the small scissors were planned 14 times in 45 s with the same answer."""
+        self.make(["stick", "scissors", "tweezers"])
+        self.arm.refuse = {"scissors": lambda w: ("Too close - no room for the fingers", "stick")}
+        s = self.run_it()
+        plans = [k for k in self.arm.plans if k[0] == "pick" and k[1] == "scissors"]
+        self.assertEqual(len(s["done"]), 2, s)
+        self.assertLessEqual(len(plans), 6)
+        self.assertLessEqual(len(plans), 2 * (1 + len(s["done"])))
+
+    def test_the_neighbour_goes_first(self):
+        self.make({"scissors": (-410.0, 150.0), "stick": (-380.0, 150.0)})
+        self.arm.refuse = {"scissors": lambda w: ("Too close - no room for the fingers", "stick") if "stick" in w.table else None}
+        s = self.run_it()
+        self.assertEqual((s["message"]["text"], self.picks()), ("Done - 2 of 2 in the tray", ["stick", "scissors"]))
+
+    def test_another_chance_is_called_later_while_it_runs(self):
+        self.make(["stick", "scissors"])
+        self.arm.script = ["slipped", "slipped", "slipped", "slipped"]
+        seen = set()
+        self.arm.hook = lambda what: seen.update(t["state"] for t in self.auto.state()["skipped"])
+        self.run_it()
+        self.assertEqual(seen, {"later"})
+
+
 class Close(Brain):
     """Tools close together: the others first, then a careful try, and only then the person."""
 
     @mock.patch.dict(SIZE, {"scissors_large": (20.0, 150.0), "scissors_small": (10.0, 125.0)})   # (full-length boxes are much wider than the real tools: the stick has 8 mm there)
-    def test_careful_only_after_the_others_and_it_solves_it(self):
+    def test_a_careful_try_at_once_and_it_solves_it(self):
         self.make()
         near = lambda other: lambda w: ("Too close - no room for the fingers", other) if other in w.table and not w.careful else None      # noqa: E731
         self.arm.refuse = {"stick": near("tweezers"), "tweezers": near("stick")}
         s = self.run_it()
         self.assertEqual(s["message"]["text"], "Done - 6 of 6 in the tray", s)
-        self.assertEqual(set(self.picks()[:4]), {"scissors", "scissors_small", "scissors_large", "round box"})
         self.assertEqual(len(self.picks()), 6)
 
     def test_a_careful_try_that_moved_them_is_planned_new_the_normal_way(self):
@@ -606,7 +638,7 @@ class Tries(Brain):
         s = self.run_it()
         self.assertEqual((s["state"], len(s["done"])), ("paused", 5))
         self.assertLessEqual(self.picks().count("scissors"), 7 * A.VISIT_TRIES)
-        self.assertRegex(s["message"]["text"], r"^Cannot take the scissors: missed \(\d+ tries\), lies at the same place - move it and press Start$")
+        self.assertRegex(s["message"]["text"], r"^5 of 6 in the tray. Cannot take the scissors: missed \(\d+ tries\), lies at the same place - move it and press Start$")
         self.assertEqual(s["skipped"][0]["tries"], self.picks().count("scissors"))
         self.assertEqual((self.arm.at, self.arm.holding()), ("home", False))
 
@@ -637,7 +669,7 @@ class Tries(Brain):
         self.arm.refuse = {"stick": near, "tweezers": lambda w: ("Too close - no room for the fingers", "stick") if "stick" in w.table else None}
         s = self.run_it()
         self.assertEqual((s["state"], len(s["done"])), ("paused", 4))
-        self.assertRegex(s["message"]["text"], "^(Tweezers and stick|Stick and tweezers) are too close - separate them and press Start$")
+        self.assertRegex(s["message"]["text"], "^4 of 6 in the tray. (Tweezers and stick|Stick and tweezers) are too close - separate them and press Start$")
         self.arm.refuse = {}
         s = self.run_it()
         self.assertEqual((s["state"], len(s["done"]), s["progress"]["total"]), ("done", 6, 6))
@@ -765,7 +797,7 @@ class Stops(Brain):
         self.make(["stick", "scissors"])
         self.arm.home_says = "table_check"
         s = self.run_it()
-        self.assertEqual((s["state"], len(self.picks())), ("stopped", 1))
+        self.assertEqual((s["state"], len(self.picks())), ("done", 2), "a picture of the table never ends the run")
 
     def test_an_error_in_here_stops_the_arm(self):
         self.make()
@@ -791,7 +823,8 @@ class Stops(Brain):
     def test_no_picture_pauses(self):
         self.make()
         self.arm.blind = True
-        s = self.run_it()
+        with mock.patch.object(A, "PATIENCE_S", 1.0):
+            s = self.run_it()
         self.assertEqual(s["state"], "paused")
         self.assertIn("No picture of the table", s["message"]["text"])
 
@@ -811,17 +844,39 @@ class Placing(Brain):
         self.assertEqual((s["state"], self.arm.log), ("paused", []))
         self.assertIn("No room in the tray for the stick", s["message"]["text"])
 
-    def test_put_down_but_not_seen(self):
+    def test_put_down_is_done_whether_the_model_sees_it_or_not(self):
         self.make(["stick", "scissors"])
-        self.arm.after_place, self.arm.hide = "not_seen", {"scissors"}
-        self.arm.hook = lambda what: self.arm.hide.clear() if what.startswith("PICK") and not self.picks()[1:] else self.arm.hide.add(self.arm.held_name) if what.startswith("PLACE") else None
+        self.arm.after_place = "not_seen"
+        self.arm.hook = lambda what: self.arm.hide.add(self.arm.held_name) if what.startswith("PLACE") else None
         s = self.run_it()
-        self.assertEqual((s["state"], self.arm.at), ("paused", "tray"))
-        self.assertRegex(s["message"]["text"], "^Put the .* down but cannot see it in the tray - check, then press Start$")
-        self.assertEqual(s["done"], [])
-        self.arm.hide, self.arm.after_place, self.arm.hook = set(), "ok", lambda what: None      # it was there after all
+        self.assertEqual((s["message"]["text"], s["skipped"], s["missing"]), ("Done - 2 of 2 in the tray", [], []))
+        self.assertEqual({d["note"] for d in s["done"]}, {"own slot - not confirmed by camera"})
+        self.assertEqual(sorted(c for c, _o in self.arm.known_in_tray), ["scissors", "stick"])
+
+    def test_an_unseen_tool_keeps_its_place(self):
+        self.make(["stick", "tweezers"])
+        slot = read(SLOTS)["slots"]["stick"]
+        self.auto._placed = [("scissors", np.array(slot["outline_mm"], float), np.array([slot["x_mm"], slot["y_mm"]]))]
+        self.arm.known_in_tray = [(c, o) for c, o, _xy in self.auto._placed]
         s = self.run_it()
-        self.assertEqual(s["message"]["text"], "Done - 2 of 2 in the tray")
+        self.assertEqual({d["class"]: d["note"] for d in s["done"]}["stick"], "nearest free spot (its slot was taken)")
+
+    def test_the_gripper_that_did_not_open_stops(self):
+        self.make(["stick", "scissors"])
+        self.arm.grip_now = lambda: 210
+        s = self.run_it()
+        self.assertEqual((s["state"], len(self.picks())), ("stopped", 1))
+        self.assertIn("did not open", s["message"]["text"])
+
+    def test_the_picture_before_and_after(self):
+        a = np.full((480, 640, 3), 120, np.uint8)
+        a[::7] += 6
+        b, poly = a.copy(), [[300, 100], [330, 100], [330, 300], [300, 300]]
+        b[110:290, 305:325] = 60
+        self.assertTrue(A.AutoMode._changed(a, b, poly))
+        self.assertFalse(A.AutoMode._changed(a, a + 3, poly), "a change of the light is no tool")
+        self.assertFalse(A.AutoMode._changed(a, a, poly))
+        self.assertFalse(A.AutoMode._changed(None, a, poly))
 
     def test_not_seen_at_first_but_on_the_next_pictures(self):
         self.make(["stick"])
@@ -873,7 +928,7 @@ class Layout(Brain):
 
     def test_saves_the_places_and_moves_a_taken_slot(self):
         old = read(SLOTS)["slots"]
-        self.make({}, tray=[("stick", (old["tweezers"]["x_mm"], old["tweezers"]["y_mm"]))])
+        self.make({}, tray=[("stick", (old["tweezers"]["x_mm"], old["stick"]["y_mm"]))])
         self.arm.at = "tray"
         r = self.auto.save_layout()
         self.assertTrue(r["ok"], r)

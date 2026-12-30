@@ -21,6 +21,7 @@ DATA_DIR = os.path.join(REPO, "data")             # git-ignored (data/README.md 
 RAW_USB = os.path.join(DATA_DIR, "raw_usb")
 CROP_JSON = os.path.join(RAW_USB, "crop.json")
 COLLECT_OVERLAP = os.path.join(DATA_DIR, "collect_overlap")
+COLLECT_TRAY = os.path.join(DATA_DIR, "collect_tray")         # /collect "Tray" mode: the same files, seen from TRAY
 PROFILES = os.path.join(DATA_DIR, "tool_profiles_usb.json")
 OLD_EYES = os.path.join(DATA_DIR, "old_eyes")
 APP_DATA = os.path.join(DATA_DIR, "app")
