@@ -158,6 +158,20 @@ class FakeLab(unittest.TestCase):
                     self.assertGreater(to_tip @ want / np.linalg.norm(to_tip) / np.linalg.norm(want), math.cos(math.radians(10)), (name, deg))
 
 
+    def test_a_blade_like_the_table_is_still_metal(self):
+        for deg in range(0, 360, 15):
+            s = Synth(SMALL, 320, 240, deg + 5)
+            for face in (95, 110, 120, 128):                       # 128: exactly the table's colour, even the rings
+                c = s.color.copy()
+                c[(s.color == 95).all(axis=2)] = face
+                if face == 128:
+                    c[:] = 128
+                r = GP.select("scissors_small", s.mask, c, None, PPM)
+                self.assertTrue(r["ok"] and r["end_known"], (deg, face, r["reject"]))
+                self.assertLess(np.linalg.norm(np.array(r["debug"]["ring_end"]) - s.at(0)), 8)
+                self.assertGreaterEqual(strip(s, r), GP.HOLE_CLEAR_MM - 0.8, (deg, face))
+
+
 class WhichEnd(unittest.TestCase):
     def test_every_heading_without_a_scale(self):
         for ang in range(0, 360, 45):
