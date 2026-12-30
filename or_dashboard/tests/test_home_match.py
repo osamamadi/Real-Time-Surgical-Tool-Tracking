@@ -1,5 +1,6 @@
 """The robot's script and this PC's calibration must belong to the same HOME (arm_move.mixed): else every arm command is refused, from HOME and from
 TRAY; STOP and the gripper still work."""
+import re
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -8,15 +9,16 @@ from or_dashboard import arm_move as AM
 from or_dashboard.tests import fake_stack as F
 from or_dashboard.tests.test_v12_integration import TABLE, WholeDay as _Day
 
+TABLE_XY = (-330.0, 150.0)
+
 
 class HomeMatch(_Day):
     def as_if(self, script_tag, base_deg):
-        """The connected script says this tag (None: as it is), the PC's files this base angle."""
+        """The connected script says this tag ("": the old HOME), the PC's files this base angle."""
         real = self.link.state
-        if script_tag:
-            p = mock.patch.object(self.link, "state", lambda: dict(real(), script=(real()["script"] or "") + script_tag))
-            p.start()
-            self.addCleanup(p.stop)
+        p = mock.patch.object(self.link, "state", lambda: dict(real(), script=re.sub(r"-homeB\d+", "", real()["script"] or "") + script_tag))
+        p.start()
+        self.addCleanup(p.stop)
         self.arm.capture = dict(self.arm.capture, joints_deg=[base_deg] + list(self.arm.capture["joints_deg"][1:]))
 
     def refused(self, xy, z):
@@ -36,7 +38,7 @@ class HomeMatch(_Day):
         self.arm.limits = lambda: (lim, "")
 
     def pair(self, tag, base, tray):
-        self.day([F.Tool("stick", -294.0, -100.0, 90.0) if tray else F.Tool("stick", -330.0, 125.0, 40.0)])
+        self.day([F.Tool("stick", -294.0, -100.0, 90.0) if tray else F.Tool("stick", *TABLE_XY, 40.0)])
         self.limits_ok()
         if tray:
             self.arm.tray()
@@ -44,13 +46,13 @@ class HomeMatch(_Day):
             self.assertTrue(wait_until(lambda: not self.arm.busy() and self.arm.at_tray(), 20.0))
             self.wait_still()
         self.as_if(tag, base)
-        self.refused((-294.0, -100.0) if tray else (-330.0, 125.0), TABLE + (12 if tray else 4))
+        self.refused((-294.0, -100.0) if tray else TABLE_XY, TABLE + (12 if tray else 4))
 
     def test_v12_script_with_the_new_files_from_home(self):
-        self.pair(None, -97.58, False)
+        self.pair("", -97.58, False)
 
     def test_v12_script_with_the_new_files_from_tray(self):
-        self.pair(None, -97.58, True)
+        self.pair("", -97.58, True)
 
     def test_v13_script_with_the_old_files_from_home(self):
         self.pair("-homeB9758", -72.58, False)
