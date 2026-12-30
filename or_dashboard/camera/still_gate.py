@@ -94,7 +94,7 @@ class StillGate:
             window = self.pose.samples(f.t - self.still_s, f.t + 0.02)
             ok, why = stillness(window, f.t, self.still_s)
             if not ok or self._off_capture(window[-1])[0]:
-                self._gap = (self._was_still or self._gap) and not ok and "readings" in why      # a busy PC, not a movement (checked when they come back)
+                self._gap = (self._was_still or self._gap) and not ok and why != "moving"      # a busy PC, not a movement (checked when they come back)
                 self._was_still = False
                 return False
             wrapped = PosedFrame(f, window[-1])

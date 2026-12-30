@@ -11,7 +11,10 @@
   (arm_move.mixed()): else every arm command is refused. BRING_BACK_30DEC.bat brings back the version before (tag v7-before-auto).
 - Pages: / = menu, /manual = the main page, /auto (auto_mode.py, docs/AUTO_CONTRACT.md), /collect, /calib. One owner of the arm: control.mode_block().
 - Table: a target must lie in the ZONE_* of the script (table_zone.py); the detector sees only that at HOME. Straight on the table = along the tray's
-  short side. Tweezers and round box may lie either end up (tray.ENDS). Automatic grasp height 3 mm; one try 2 mm higher after caught more / contact.
+  short side. Tweezers and round box may lie either end up (tray.ENDS). Automatic grasp height 2 mm; one try 1 mm lower after a slip,
+  2 mm higher after caught more / contact. Auto: put down (gripper open) = done, a picture never stops it; it ends for STOP, robot / link errors, a contact while
+  carrying, a gripper that is not empty when it should be.
+- robot/versions/v14 = v13, faster (robot/tools/make_v14.py): PREPARED, not current: only after the user's "go" set robot/current.py to v14 (the icon copies it by itself).
 - Tests: python -m or_dashboard.tests.run_all (older suites run with TRACKER_SCRIPT=v12 and the old files).
 - DEFAULT FLOW "Tray -> Table" (switch on the page, remembered in data/app/arm_direction.json): at TRAY click a tool -> pick,
   look, HOME by itself holding it -> click a free spot on the table -> put down straight (handles at the bottom, Flip 180 before

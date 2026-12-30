@@ -1,0 +1,173 @@
+--- v13/setup.script
++++ v14/setup.script
+@@ -12,7 +12,7 @@
+ # constants HERE (between the HAND_EYE CONSTANTS markers, made from data/calib/hand_eye.json at deploy time).
+ # v9 + PICK#x#y#dz# / PLACEAT#x#y#: one-click pick and put-down with a force guard on every guarded descent (see do_pick / do_place_at / descend).
+ 
+-global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1-homeB9758"
++global VERSION = "v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1-homeB9758-fast1"
+ global PC_IP   = "192.168.1.142"
+ global PC_PORT = 50007
+ 
+@@ -38,6 +38,9 @@
+ global RQ_OPEN        = 0
+ global RQ_CLOSED      = 255
+ global GRIP_FORCE     = 60       # 0 = lowest, 255 = highest. 0 stopped early at 1 mm height (fingertips dragging on the table), 28 Dec 2026
++global GRIP_FORCE_THIN = 120      # v14: a PICK that expects a thin tool (m at least THIN_POS). At 60 the large scissors slipped out 5 of 5 times, 30 Dec 2026
++global THIN_POS       = 120      # gripper position: the round box closes at about 105, every other tool beyond 165
++global gf             = [60]     # the force of the next closing
+ global GRIP_SPEED     = 128      # 0..255, moderate
+ global GRIP_STROKE_MM = 0        # opening of the model in mm (e.g. 50 or 85); 0 = unknown, no mm in the reply
+ global GRIP_POLLS     = 250      # x 0.02 s = give the fingers 5 s to stop moving
+@@ -251,16 +254,20 @@
+ global ZONE_METAL_ROOM = 0.04
+ 
+ # click-to-move limits. Orientation is ALWAYS REF_*: the PC cannot send one (no Rz: the real TCP is not measured yet).
+-global V_MOVE    = 0.10       # m/s travel moves
+-global A_MOVE    = 0.3        # m/s^2
++global V_MOVE    = 0.30       # m/s travel moves (v13: 0.10)
++global A_MOVE    = 0.8        # m/s^2 (v13: 0.3)
++global V_DOWN    = 0.10       # m/s: the upper part of every descent, and A_DOWN: as V_MOVE / A_MOVE were in v13
++global A_DOWN    = 0.3        # m/s^2
++global V_LIFT    = 0.10       # m/s: straight up after a grasp, so that nothing is jerked out of the fingers (with A_DOWN)
+ global V_SLOW    = 0.02       # m/s: the last DZ_SLOW of EVERY descent
+ global A_SLOW    = 0.1        # m/s^2
+-global V_CAP     = 0.15       # m/s HARD CAP: no movel in this program ever uses more (see motion_thread)
++global V_CAP     = 0.30       # m/s HARD CAP: no movel in this program ever uses more (see motion_thread)
+ global A_STOP    = 5.0        # m/s^2 for stopl
+-global JV_HOME   = 0.3        # rad/s the one joint move of HOME (the capture pose)
+-global JV_CAP    = 0.3        # rad/s hard cap for that joint move
+-global JA_HOME   = 0.3        # rad/s^2
+-global DZ_SLOW   = 0.030      # the slow part at the end of a descent
++global JV_HOME   = 1.0        # rad/s the one joint move of HOME (the capture pose)
++global JV_CAP    = 1.0        # rad/s hard cap for that joint move
++global JA_HOME   = 1.2        # rad/s^2 (v13: 0.3)
++global JV_HELD   = 0.7        # rad/s: no joint move is faster than this while a tool is held
++global DZ_SLOW   = 0.015      # the slow part at the end of a descent
+ global DZ_ABOVE  = 0.100      # MOVEABOVE height above TABLE_Z
+ global DZ_LOW    = 0.020      # LOWER height above TABLE_Z (MOVEABOVE / LOWER / HOME never command lower)
+ global DZ_TOP    = 0.340      # nothing is ever commanded higher than TABLE_Z + this (the capture pose is at about +0.28)
+@@ -288,8 +295,8 @@
+ global ROT_PUT_MAX = 270      # ... and a PLACEAT: the long way round (e.g. +268 instead of -92) keeps wrist 3 inside J_LIM when a ring tool
+                               # must end up pointing a set way. Before ROTATE_OK: check the camera cable over that wrist range.
+ global ROT_LEG   = 90.0       # degrees: a larger turn is made in equal legs of at most this: every leg has one shortest way, never ambiguous
+-global V_ROT     = 0.10       # speed of a turn on the spot (movel, position unchanged), V_CAP still caps it
+-global A_ROT     = 0.2
++global V_ROT     = 0.30       # speed of a turn on the spot (movel, position unchanged), V_CAP still caps it
++global A_ROT     = 0.6
+ global J_LIM     = 6.10       # rad (350 deg): no joint may get beyond this on the whole turned path (wrist 3 winds up; the joints stop at 360)
+ global J_STEP    = 0.6        # rad: two samples of that path may differ by at most this in any joint (more = the arm would change configuration)
+ global JOINT_TOL = 0.00035    # rad (0.02 deg): HOME ends AT the capture joints (the pose gate allows 0.1 deg)
+@@ -480,6 +487,9 @@
+     if mt_j > JV_CAP:
+       mt_j = JV_CAP
+     end
++    if st[S_HELD] == 1 and mt_j > JV_HELD:
++      mt_j = JV_HELD
++    end
+     movej(mv_q, a=JA_HOME, v=mt_j)
+   end
+   enter_critical
+@@ -559,7 +569,7 @@
+   if gr_err == "":
+     gr_cmd = str_cat("SET POS ", gr_to)
+     gr_cmd = str_cat(gr_cmd, str_cat(" SPE ", GRIP_SPEED))
+-    gr_cmd = str_cat(gr_cmd, str_cat(" FOR ", GRIP_FORCE))
++    gr_cmd = str_cat(gr_cmd, str_cat(" FOR ", gf[0]))
+     socket_send_line(str_cat(gr_cmd, " GTO 1"), "gripper")
+     gr_sent = True
+     gr_ack = socket_read_byte_list(3, "gripper", 2.0)
+@@ -606,6 +616,7 @@
+ 
+ # GRIP / RELEASE (the two commands of v7, same replies)
+ def gripper_move(word, closing):
++  gf[0] = GRIP_FORCE
+   gm_err = gripper_run(closing)
+   if gm_err != "":
+     say(str_cat(str_cat("ERR ", word), gm_err))
+@@ -897,7 +908,7 @@
+ # straight down from height ad_from to the pose ad_to: travel speed until DZ_SLOW above it, the last DZ_SLOW at V_SLOW
+ def add_down(ad_from, ad_to):
+   if ad_from - ad_to[2] > DZ_SLOW + 0.001:
+-    add_leg(with_z(ad_to, ad_to[2] + DZ_SLOW), V_MOVE, A_MOVE)
++    add_leg(with_z(ad_to, ad_to[2] + DZ_SLOW), V_DOWN, A_DOWN)
+   end
+   add_leg(ad_to, V_SLOW, A_SLOW)
+ end
+@@ -966,10 +977,48 @@
+   return str_cat(str_cat(str_cat(str_cat(str_cat(str_cat(" leg=", dg[0]), str_cat(" sample=", dg[1])), str_cat(" x=", dg[2] * 1000.0)), str_cat(" y=", dg[3] * 1000.0)), str_cat(" z=", dg[4] * 1000.0)), str_cat(" loose_ik=", dg[5]))
+ end
+ 
++# v14: from a pose at least as high as dr_h straight to the above-point, turning on the way (equal legs of at most ROT_LEG). It is only used when the whole
++# line is inside the limits and reachable AND the joints can follow it (mv_follow: J_LIM, J_STEP). "" or the reason; then plan_above goes as in v13.
++def plan_direct(dr_c, dr_x, dr_y, dr_h, dr_f, dr_d):
++  pl[0] = 0
++  dr_e = at_turn(dr_x, dr_y, dr_h, dr_d)
++  dr_n = turn_count(dr_d - dr_f)
++  dr_k = 1
++  while dr_k <= dr_n:
++    dr_s = 1.0 * dr_k / dr_n
++    dr_o = at_turn(dr_x, dr_y, dr_h, dr_f + (dr_d - dr_f) * dr_s)
++    add_leg(p[dr_c[0] + (dr_e[0] - dr_c[0]) * dr_s, dr_c[1] + (dr_e[1] - dr_c[1]) * dr_s, dr_c[2] + (dr_e[2] - dr_c[2]) * dr_s, dr_o[3], dr_o[4], dr_o[5]], V_MOVE, A_MOVE)
++    dr_k = dr_k + 1
++  end
++  dr_q = get_actual_joint_positions()
++  dr_j = 0
++  while dr_j < 6:
++    fq[dr_j] = dr_q[dr_j]
++    dr_j = dr_j + 1
++  end
++  dr_r = ""
++  dr_p = dr_c
++  dr_i = 0
++  while dr_i < pl[0] and dr_r == "":
++    dr_r = mv_line(dr_p, mv_pts[dr_i], 1)
++    if dr_r == "":
++      dr_r = mv_follow(dr_p, mv_pts[dr_i])
++    end
++    dr_p = mv_pts[dr_i]
++    dr_i = dr_i + 1
++  end
++  return dr_r
++end
++
+ # the legs to above (x, y): at TABLE_Z + 100 mm, else 5 mm lower each time down to TABLE_Z + 80 mm (never lower). fa_f = the arm's turn now,
+ # fa_d = the turn to end in. -> "" and hh[0] = the height used (legs in mv_pts), else the reason
+ def find_above(fa_cur, fa_x, fa_y, fa_f, fa_d):
+   hh[0] = Z_ABOVE
++  if fa_cur[2] >= hh[0] - 0.002:                     # v14: in one go where every check allows it
++    if plan_direct(fa_cur, fa_x, fa_y, hh[0], fa_f, fa_d) == "":
++      return ""
++    end
++  end
+   fa_r = plan_above(fa_cur, fa_x, fa_y, hh[0], fa_f, fa_d)
+   if fa_r == "unreachable":
+     fa_info = why_unreachable()                      # the highest height's failure is the one to report
+@@ -1347,6 +1396,7 @@
+ # guarded straight descent from height dc_from to the pose dc_to: zero the force sensor, then down (last 30 mm slow) with the force
+ # guard armed. -> "" arrived, "contact" (stopped and retreated 20 mm up), "stopped" (STOP), or another reason (nothing moved)
+ def descend(dc_from, dc_to):
++  sleep(0.15)                                        # v14: the arm comes faster, let it settle before the sensor is zeroed
+   zero_ftsensor()
+   sleep(0.1)
+   dc_f = get_tcp_force()
+@@ -1699,6 +1749,10 @@
+ # the grasp part of PICK, after every check passed: open, go above (go_above), down, close, lift - and in the tray back to TRAY. pr_deg = the gripper's turn from REF
+ # pr_m = the lowest gripper position that is still the one tool (0 = not checked): a smaller reading = caught more than one: open, up, held=0
+ def pick_run(pr_x, pr_y, pr_to, pr_info, pr_deg, pr_m):
++  gf[0] = GRIP_FORCE
++  if pr_m >= THIN_POS:
++    gf[0] = GRIP_FORCE_THIN
++  end
+   say("STEP Gripper opening")
+   pr_g = gripper_run(False)
+   if pr_g != "":
+@@ -1746,7 +1800,7 @@
+                 end
+               end
+               pl[0] = 0
+-              add_leg(with_z(pr_to, lift_z(pr_to[2])), V_MOVE, A_MOVE)
++              add_leg(with_z(pr_to, lift_z(pr_to[2])), V_LIFT, A_DOWN)
+               if pr_g != "":
+                 say(str_cat(str_cat("ERR PICK release", pr_g), run_tail()))
+               else:

@@ -172,7 +172,7 @@ class KinematicRobot(Rig):
         """at_capture_joints: stand at exactly CAP_Q (the TCP is then where the nominal kinematics put it, about 1 mm from start_tcp).
         back: W3_BACK as v12 ships it, and the arm stands there too (wrist 3 one turn less)."""
         super().__init__([], step_s=step_s, edit=edit, heartbeat=False, start_tcp=start_tcp, port=pc_port, version=version, back=back)
-        self.by_width = version in ("v12", "v13")
+        self.by_width = version in ("v12", "v13", "v14")
         self._klock = threading.RLock()
         self.gripper = WorldGripper(self)
         if at_capture_joints:
