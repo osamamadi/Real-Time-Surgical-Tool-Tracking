@@ -5,8 +5,8 @@
 - UR3e (192.168.1.2) + Robotiq 2F-85 + RealSense D415 on the wrist. 6 tools: stick, scissors, round box,
   scissors_large, scissors_small, tweezers. Model v3, thresholds 0.35.
 - Poses: HOME (table; base joint -97.58 deg since v13, -72.58 before) and TRAY (VIEW#3#). Started from the desktop icon (robot/tracker_app.py ->
-  or_dashboard --live). This PC works with robot script v13 (robot/current.py is the ONE place), prepared 30 Dec 2026, NOT deployed yet: the robot still
-  has v12 until the user types yes at the icon. v13 = v12 + the new HOME (REF, TCP_ERR, CAP_Q turned by -25 deg), the table zone, the tray's numbers
+  or_dashboard --live). This PC works with robot script v13 (robot/current.py is the ONE place), deployed 30 Dec 2026 10:42 (not yet proven on
+  the arm). The icon copies this PC's script by itself when the robot has another one of robot/versions; it asks only for an unknown one. v13 = v12 + the new HOME (REF, TCP_ERR, CAP_Q turned by -25 deg), the table zone, the tray's numbers
   (robot/tools/make_home.py wrote the script and data/calib together; old files: data/calib/backup_old_home). Script and files must match
   (arm_move.mixed()): else every arm command is refused. BRING_BACK_30DEC.bat brings back the version before (tag v7-before-auto).
 - Pages: / = menu, /manual = the main page, /auto (auto_mode.py, docs/AUTO_CONTRACT.md), /collect, /calib. One owner of the arm: control.mode_block().

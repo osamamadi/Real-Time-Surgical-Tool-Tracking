@@ -87,27 +87,45 @@ def home_tag(version):
     return m.group(1) if m else ""
 
 
+def our_folder(hashes, versions=None):
+    """The folder of robot/versions these scripts ({file name: sha256}) are from, "vN"; "" when one of the files is not one of ours, byte for byte."""
+    versions = versions or os.path.join(config.HERE, "versions")
+    found, first = {}, ""
+    for v in sorted(os.listdir(versions), key=lambda n: int(n[1:]) if n[1:].isdigit() else -1, reverse=True):
+        for name in hashes:
+            try:
+                with open(os.path.join(versions, v, name), "rb") as f:
+                    data = f.read().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            except OSError:
+                continue
+            if name not in found and deploy.sha256(data if data.endswith(b"\n") else data + b"\n") == hashes[name]:
+                found[name] = v
+    first = found.get("setup.script", "")
+    return first if hashes and set(found) == set(hashes) else ""
+
+
 def compare_scripts():
-    """None when the robot has exactly these scripts, else (the robot's VERSION, this PC's VERSION). Reads only."""
+    """None when the robot has exactly these scripts, else (the robot's VERSION, this PC's VERSION, the folder in robot/versions the robot's scripts
+    are from or ""). Reads only."""
     env = config.load_env()
     files, _notes = deploy.read_local_scripts(SCRIPTS_DIR)
     ssh = deploy.Ssh(env)
     try:
-        for name, data in files.items():
+        theirs_sha = {}
+        for name in files:
             code, out, _err = ssh.run("sha256sum " + deploy.q(config.REMOTE_DIR + "/" + name), check=False)
-            if code != 0 or out.decode().split()[0] != deploy.sha256(data):
-                break
-        else:
+            theirs_sha[name] = out.decode().split()[0] if code == 0 and out.split() else ""
+        if all(theirs_sha[name] == deploy.sha256(data) for name, data in files.items()):
             return None
         code, out, _err = ssh.run("cat " + deploy.q(config.REMOTE_DIR + "/setup.script"), check=False)
         theirs = version_of(out.decode(errors="replace")) if code == 0 else "unknown"
-        return theirs, version_of(files["setup.script"].decode("utf-8", "replace"))
+        return theirs, version_of(files["setup.script"].decode("utf-8", "replace")), our_folder(theirs_sha)
     finally:
         ssh.close()
 
 
 def may_replace(theirs, ours):
-    """Never replaced without a typed yes: a script can be newer, or fixed, without this program knowing."""
+    """Only for a script that is NOT one of ours (robot/versions): never replaced without a typed yes, it may be somebody's work."""
     print("\nThe robot's scripts are NOT the same as this PC's (versions/%s)." % current.VERSION)
     print("  on the robot: %s" % theirs)
     print("  on this PC  : %s" % ours)
@@ -117,8 +135,11 @@ def may_replace(theirs, ours):
 
 
 def copy_scripts():
-    """deploy.py does it: its checks, a backup, the upload and the verification. It never starts the program."""
-    return subprocess.run([sys.executable, os.path.join(config.HERE, "deploy.py"), "--from", SCRIPTS_DIR], cwd=config.HERE).returncode == 0
+    """deploy.py does it: its checks, a backup, the upload and the verification. It never starts the program. Its steps are shown only when one fails."""
+    r = subprocess.run([sys.executable, os.path.join(config.HERE, "deploy.py"), "--from", SCRIPTS_DIR], cwd=config.HERE, capture_output=True, text=True, errors="replace")
+    if r.returncode != 0:
+        print(r.stdout + r.stderr)
+    return r.returncode == 0
 
 
 def run():
@@ -148,20 +169,21 @@ def run():
                 elif need is not False:
                     if need is None:
                         differ = compare_scripts()
-                        need = bool(differ and may_replace(*differ))
+                        known = differ[2] if differ else ""
+                        need = bool(differ and (known or may_replace(*differ[:2])))
                         if differ and not need:
                             print("Keeping the robot's scripts. Nothing was copied.")
                             if home_tag(differ[0]) != home_tag(differ[1]):
                                 print("THE ARM STAYS BLOCKED: the robot's script has another HOME than this PC's files. Only STOP and open / close work.\n"
                                       "Start this again and type yes to use the arm.")
                     if need and ask("programState").upper().startswith("STOPPED"):
-                        say("Copying the new robot scripts to the robot ...")
                         if not copy_scripts():
                             need = None
                             raise start_robot.Stop("the robot scripts were not copied (see the lines above)")
+                        print("Copied script %s to the robot (it had %s): the old one is saved in robot\\backups, the copy is checked." % (current.VERSION, known or "another one"))
                         need = False
                     if need:
-                        say("Press Stop on the tablet and I will copy the scripts.")
+                        say("Press Stop on the tablet: script %s is then copied to the robot by itself." % current.VERSION)
                     else:
                         continue
                 elif ask("is in remote control").lower() == "true":
