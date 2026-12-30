@@ -16,7 +16,7 @@ Destinations: data/calib/destinations.json  {"tweezers": [{"x_mm": -300, "y_mm":
 class; x, y = where the GRASP point goes; axis_deg = the direction the tool should lie in (base frame, 0 = +x; for ring tools from the ring
 end to the tip). axis_deg needs gripper rotation; without it the tool is put down the way it was picked.
 
-For autonomous sorting later: order_jobs() and AutoSorter run the same cycle tool after tool. Not reachable from the page.
+Auto (auto_mode.py) runs these same cycles tool after tool.
 """
 import json
 import math
@@ -491,68 +491,3 @@ class Cycle:
 
 def job_name(info, fallback):
     return (info or {}).get("class") or (info or {}).get("name") or fallback
-
-
-# ------------------------------------------------------------------------------------------------ later: autonomous sorting
-def order_jobs(dets, destinations):
-    """The instruments that have a destination, the easiest first: those not touching another one, then the surest detection."""
-    out = []
-    for d in dets:
-        if d.class_name not in destinations or getattr(d, "mask", None) is None:
-            continue
-        grown = d.mask.copy()
-        for _ in range(4):                                       # 4 px: "touching"
-            grown[1:] |= grown[:-1].copy()
-            grown[:-1] |= grown[1:].copy()
-            grown[:, 1:] |= grown[:, :-1].copy()
-            grown[:, :-1] |= grown[:, 1:].copy()
-        touching = any(o is not d and getattr(o, "mask", None) is not None and bool((grown & o.mask).any()) for o in dets)
-        out.append((touching, -float(d.score), d))
-    return [d for _t, _s, d in sorted(out, key=lambda x: (x[0], x[1]))]
-
-
-class AutoSorter:
-    """Sort what is on the table, one cycle per instrument, re-detecting from HOME between them; stops at the first failure.
-    For the future autonomous mode: nothing in the page or the command line starts it."""
-
-    def __init__(self, arm, wait=time.sleep):
-        self.arm, self.wait = arm, wait
-
-    def run(self, max_jobs=12):
-        """-> [(class, result text)] of the cycles that ran."""
-        done, tried = [], set()
-        while len(done) < max_jobs:
-            dets = self.arm.cycle._fresh_tools()
-            if dets is None:
-                break
-            plan = None
-            slots = self.arm.destinations()[0]
-            view = self.arm.capture_view()
-            for d in order_jobs(dets, slots):
-                if view and any(covers(d, *_px((s["x_mm"], s["y_mm"]), view["T"], view["intr"], view["table_z_mm"]), ARRIVE_MM)
-                                for s in slots[d.class_name]):
-                    continue                                        # already at its destination
-                ys, xs = d.mask.nonzero()
-                key = (d.class_name, int(xs.mean() / 20), int(ys.mean() / 20))
-                if key in tried:
-                    continue
-                tried.add(key)
-                i = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))         # a pixel ON the tool
-                try:
-                    p = self.arm.plan(float(xs[i]), float(ys[i]), source="auto")
-                except ValueError:
-                    continue
-                if p["allowed"] and p.get("place"):
-                    plan = p
-                    break
-            if plan is None:
-                break
-            self.wait(self.arm.countdown_s + 0.02)
-            self.arm.go(plan["token"])
-            while self.arm.cycle.running():
-                self.wait(0.05)
-            r = self.arm.cycle.result or {"ok": False, "text": "?"}
-            done.append((plan["name"], r["text"]))
-            if not r["ok"]:
-                break
-        return done
