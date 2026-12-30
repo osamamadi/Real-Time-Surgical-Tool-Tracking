@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Surgical Tool Tracker</title>
+<link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/menu.css">
+</head>
+<body>
+<div class="start">
+  <header class="start-top">
+    <h1>Surgical Tool Tracker</h1>
+    <p class="start-robot" id="robot" hidden>Robot: <span id="robot-text"></span></p>
+  </header>
+  <p class="start-line" id="line" role="status" aria-live="polite" data-kind="quiet">Choose what to do</p>
+  <main>
+    <ul class="modes4" id="modes">
+      <li><a class="mode" data-mode="manual" href="/manual"><span class="mode-t">Manual</span>
+        <span class="mode-d">You click a tool, the arm moves it.</span><span class="mode-why" hidden></span></a></li>
+      <li><a class="mode" data-mode="auto" href="/auto"><span class="mode-t">Auto</span>
+        <span class="mode-d">The computer tidies the tools by itself.</span><span class="mode-why" hidden></span></a></li>
+      <li><a class="mode" data-mode="collect" href="/collect"><span class="mode-t">Collect</span>
+        <span class="mode-d">Take training pictures of the tools.</span><span class="mode-why" hidden></span></a></li>
+      <li><a class="mode" data-mode="calib" href="/calib"><span class="mode-t">Calibration</span>
+        <span class="mode-d">Teach the robot where the camera looks.</span><span class="mode-why" hidden></span></a></li>
+    </ul>
+  </main>
+</div>
+<script src="/static/menu.js"></script>
+</body>
+</html>

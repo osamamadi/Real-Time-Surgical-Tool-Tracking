@@ -4,7 +4,9 @@ One program, on the Intel RealSense D415 of this PC:
 
 | page | what it is |
 |---|---|
-| `/` | **Main page**: status items (Robot, Camera, Model), the live picture with the detected tools, the tool count, and the arm: click to pick / put down (**it moves the arm**). |
+| `/` | **Start menu**: 4 big buttons (Manual, Auto, Collect, Calibration). It says why a mode cannot move the arm now. |
+| `/manual` | **Main page**: status items (Robot, Camera, Model), the live picture with the detected tools, the tool count, and the arm: click to pick / put down (**it moves the arm**). |
+| `/auto` | **Auto**: after Start the computer picks the tools and puts them in their places by itself (**it moves the arm**). |
 | `/collect` | **Collect data**: training pictures with the USB camera (step 0, cards, truth, Undo). |
 | `/usb` | camera check: colour + coloured depth side by side, fps, table height and tilt. Linked from `/collect`. |
 
@@ -79,7 +81,8 @@ The model menu and the thresholds only change what this PC detects and shows.
 |---|---|
 | `__main__.py` | the command line; builds the camera, detector, robot link and collector, then serves |
 | `paths.py` | **every data / model path** (models/, data/raw_usb, data/app, data/reports) |
-| `server.py` | the web server (standard library), routes `/`, `/collect`, `/usb`, `/api/...` |
+| `server.py` | the web server (standard library), routes `/`, `/manual`, `/auto`, `/collect`, `/calib`, `/usb`, `/api/...` |
+| `static/menu.*` | the start menu |
 | `control.py`, `thresholds.py`, `static/control.*` | the main page |
 | `arm_move.py`, `grasp.py`, `plain.py`, `reach.py` | click-to-move / pick: targets and checks, grasp point in the mask, the status line's sentences, the reach map |
 | `viewpose.py` | the wrist camera from any pose: camera -> flange, warnings, crop rule, reach shading |
