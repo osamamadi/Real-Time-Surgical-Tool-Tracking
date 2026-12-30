@@ -1,0 +1,126 @@
+==== or_dashboard started 2026-12-30 12:00:53 ====
+gripper: cannot read the gripper driver from this PC (invalid literal for int() with base 10: '?')
+<- HELLO test.urp ready v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1-homeB9758-fast1
+robot connected from 192.168.1.2 (script v4-monitor-robotiq-move-pick-put-rot-dz1-view-safestop3-tray2-open1-short1-homeB9758-fast1)
+<- STEP Arm -> capture pose ch=1 hb_age=1 rise_to_z=85.86
+<- OK HOME q=-97.579406,-92.669446,41.59729,-37.259789,-87.009715,-74.580765 err_deg=0.00241 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=107 z=-12.14 dz=2 held=1 hb_max=1 w3=-74.6,-55.4,-55.5
+<- STEP Arm -> view pose 3 ch=1 hb_age=0
+<- OK VIEW 3 q=-29.771255,-84.111009,29.998399,-37.3698,-87.479878,-120.749839 err_deg=0.001613 hb_max=1
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- STEP Arm -> back to TRAY
+<- OK PLACEAT x=-345 y=-164 z=-3.14 rot=114 held=0 hb_max=1 w3=-120.7,-84,-120.8 q=-29.770189,-84.109028,29.999984,-37.370681,-87.480069,-120.750221
+<- STEP Arm -> capture pose ch=1 hb_age=1 rise_to_z=85.86
+<- OK HOME q=-97.580471,-92.671031,41.600814,-37.260667,-87.009333,-74.578279 err_deg=0.001821 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=188 z=-12.14 dz=2 rot=11 held=1 hb_max=1 w3=-74.6,-35.1,-35.2
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-97.580662,-92.670157,41.599967,-37.259984,-87.009333,-74.580765 err_deg=0.000665 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=187 z=-13.14 dz=1 rot=9 held=1 hb_max=1 w3=-74.6,-33.6,-33.7
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-97.578477,-92.670157,41.598192,-37.26176,-87.009524,-74.578989 err_deg=0.001523 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=209 z=-12.14 dz=2 rot=116 held=1 hb_max=1 w3=-74.6,-132.3,-132.4
+<- STEP Arm -> view pose 3 ch=1 hb_age=1
+<- OK VIEW 3 q=-29.769779,-84.110123,29.999765,-37.3698,-87.479004,-120.750221 err_deg=0.000994 hb_max=1
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- STEP Arm -> back to TRAY
+<- OK PLACEAT x=-248 y=-133 z=-3.14 rot=115 held=0 hb_max=1 w3=-120.8,-88.9,-120.8 q=-29.771063,-84.108742,30.000203,-37.369605,-87.478976,-120.750713
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-97.578695,-92.668354,41.599776,-37.259789,-87.009715,-74.579017 err_deg=0.001447 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=207 z=-12.14 dz=2 rot=67 held=1 hb_max=1 w3=-74.6,-99,-99.1
+<- STEP Arm -> view pose 3 ch=1 hb_age=0
+<- OK VIEW 3 q=-29.769998,-84.110122,29.99911,-37.370886,-87.479878,-120.750904 err_deg=0.000903 hb_max=1
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- STEP Arm -> back to TRAY
+<- OK PLACEAT x=-290 y=-86 z=-3.14 rot=115 held=0 hb_max=1 w3=-120.8,-98,-120.8 q=-29.769506,-84.110124,29.999301,-37.368724,-87.479386,-120.751642
+<- STEP Arm -> capture pose ch=1 hb_age=1 rise_to_z=85.86
+<- OK HOME q=-97.578668,-92.667998,41.599776,-37.260862,-87.009715,-74.579399 err_deg=0.001802 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=207 z=-12.14 dz=2 rot=49 held=1 hb_max=1 w3=-74.6,-89.3,-89.4
+<- STEP Arm -> view pose 3 ch=1 hb_age=1
+<- OK VIEW 3 q=-29.77038,-84.110123,29.999683,-37.37205,-87.479878,-120.749156 err_deg=0.002024 hb_max=1
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- STEP Arm -> back to TRAY
+<- OK PLACEAT x=-216 y=-55 z=-3.14 rot=-65 held=0 hb_max=1 w3=-120.7,-284.1,-120.8 q=-29.769506,-84.109236,29.999984,-37.369318,-87.480752,-120.750221
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-97.580253,-92.669228,41.600814,-37.259984,-87.011081,-74.580082 err_deg=0.001281 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=220 z=-12.14 dz=2 held=1 hb_max=1 w3=-74.6,-38.7,-38.8
+<- STEP Arm -> view pose 3 ch=1 hb_age=1
+<- OK VIEW 3 q=-29.771063,-84.10964,29.999984,-37.368919,-87.479468,-120.750904 err_deg=0.001108 hb_max=1
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper opening
+<- STEP Arm -> lifting
+<- STEP Arm -> back to TRAY
+<- OK PLACEAT x=-368 y=-111 z=-3.14 rot=115 held=0 hb_max=1 w3=-120.7,-93,-120.8 q=-29.768222,-84.109235,29.997962,-37.368509,-87.479878,-120.751615
+<- STEP Arm -> capture pose ch=1 hb_age=1 rise_to_z=85.86
+<- OK HOME q=-97.579979,-92.671031,41.601333,-37.260185,-87.010371,-74.578498 err_deg=0.001634 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=0
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=194 z=-12.14 dz=2 rot=180 held=1 hb_max=1 w3=-74.6,-201.5,-201.6
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-97.579597,-92.670157,41.599967,-37.258423,-87.01018,-74.580301 err_deg=0.001877 hb_max=1
+<- STEP Gripper opening
+<- STEP Arm -> above target z=85.86 ch=1 hb_age=1
+<- STEP Arm -> descending (force guard on)
+<- STEP Gripper closing
+<- STEP Arm -> lifting
+<- OK PICK pos=189 z=-12.14 dz=2 held=1 hb_max=1 w3=-74.6,-26.9,-27
+<- STEP Gripper opening
+<- OK RELEASE pos=3 object=no
+<- STEP Arm -> capture pose ch=1 hb_age=0 rise_to_z=85.86
+<- OK HOME q=-97.581154,-92.670539,41.600623,-37.260667,-87.010371,-74.581831 err_deg=0.001731 hb_max=1
