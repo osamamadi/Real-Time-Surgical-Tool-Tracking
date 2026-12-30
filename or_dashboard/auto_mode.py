@@ -73,6 +73,10 @@ def _say(name):
     return P.tool(name)
 
 
+def _not_ready(why):
+    return AM.MIXED if AM.MIXED in why else P.not_ready(why)
+
+
 def _cap(text):
     return text[:1].upper() + text[1:]
 
@@ -243,7 +247,7 @@ class AutoMode:
             return "The gripper holds the %s - %sput it down in Manual first" % (_say(arm.held_name), "press Continue by hand and " if arm.owner == "auto" else "")
         why = arm.not_ready("PICK", True)
         if why:
-            return P.not_ready(why)
+            return _not_ready(why)
         if not arm.has_tray() or not arm.can_carry():
             return "The robot needs the new script - redeploy"
         if arm.destinations()[0]:
@@ -399,7 +403,7 @@ class AutoMode:
         if self._phase != "countdown":
             why = self.arm.not_ready("PICK", True)
             if why:
-                raise _End("stopped", P.not_ready(why) + ".", P.BAD)
+                raise _End("stopped", _not_ready(why) + ".", P.BAD)
 
     def _gate(self, text="Paused - press Start to go on"):
         """_check() plus Pause: only where nothing is held and nothing moves."""

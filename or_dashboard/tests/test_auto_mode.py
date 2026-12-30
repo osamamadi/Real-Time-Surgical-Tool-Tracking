@@ -654,26 +654,36 @@ class Layout(Brain):
         self.assertIn("No tools", self.auto.save_layout()["error"])
         s = self.auto.state()
         self.assertEqual(sorted(k["class"] for k in s["slots"]), sorted(CLASSES))
+        json.dumps(s)                                                # (what the page gets)
         self.arm._holding, self.arm.held_name = True, "stick"
         self.assertEqual(self.auto.save_layout()["error"], "Put the tool down first")
 
     def test_saves_the_places_and_moves_a_taken_slot(self):
         old = read(SLOTS)["slots"]
-        self.make({}, tray=[("round box", (old["stick"]["x_mm"], old["stick"]["y_mm"]))])
+        self.make({}, tray=[("stick", (old["tweezers"]["x_mm"], old["tweezers"]["y_mm"]))])
         self.arm.at = "tray"
         r = self.auto.save_layout()
         self.assertTrue(r["ok"], r)
-        self.assertIn("New place for the", r["message"])
+        self.assertIn("New place for the tweezers", r["message"])
         new = A.load_slots(self.path)["slots"]
-        self.assertAlmostEqual(new["round box"]["x_mm"], old["stick"]["x_mm"], delta=0.2)
+        self.assertAlmostEqual(new["stick"]["x_mm"], old["tweezers"]["x_mm"], delta=0.2)
         self.assertEqual(set(new), set(CLASSES))
-        self.assertNotEqual((new["stick"]["x_mm"], new["stick"]["y_mm"]), (old["stick"]["x_mm"], old["stick"]["y_mm"]))
+        self.assertNotEqual(new["tweezers"]["x_mm"], old["tweezers"]["x_mm"])
+        for c in ("scissors", "scissors_small", "scissors_large", "round box"):
+            self.assertEqual(new[c], dict(old[c]), c)
         backs = [f for f in os.listdir(os.path.dirname(self.path)) if "_backup_" in f]
         self.assertEqual(len(backs), 1)
         with open(os.path.join(os.path.dirname(self.path), backs[0]), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["slots"], old)
         self.assertFalse(os.path.exists(self.path + ".tmp"))
         check_slots(self, self.path)
+
+    def test_a_layout_that_leaves_no_room_for_the_others_is_not_saved(self):
+        old = read(SLOTS)
+        self.make({}, tray=[("round box", (old["slots"]["stick"]["x_mm"], old["slots"]["stick"]["y_mm"]))])      # the widest one in the middle
+        self.arm.at = "tray"
+        self.assertIn("no room left for the", self.auto.save_layout()["error"])
+        self.assertEqual(read(self.path), old)
 
     def test_refuses_what_the_arm_cannot_reach_and_changes_nothing(self):
         self.make({}, tray=[("stick", (-445.0, -100.0))])
